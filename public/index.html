@@ -316,6 +316,8 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .sprite-btn kbd { margin-left: auto; padding-left: 6px; }
 dialog.picker { width: min(620px, calc(100vw - 32px)); padding: 0; overflow: hidden; }
 .pick-top { display: flex; gap: 8px; padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+.pick-sort { display: flex; gap: 4px; align-items: center; flex: none; }
+.pick-sort .chip { height: 38px; }
 .pick-top input { flex: 1; min-width: 0; height: 38px; font-size: var(--t-m); }
 .pick-groups { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px 0; }
 .pick-groups:empty { display: none; }
@@ -653,8 +655,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <h2 id="pickHead" class="vh">Switch sprite</h2>
     <label class="vh" for="pickSearch">Find a sprite</label>
     <input type="text" id="pickSearch" placeholder="Find a sprite…" autocomplete="off" spellcheck="false" aria-controls="pickList">
-    <label class="vh" for="pickSort">Sort</label>
-    <select id="pickSort"><option value="recent">Recently changed</option><option value="name">Name</option><option value="size">Size</option></select>
+    <div class="pick-sort" id="pickSort" role="group" aria-label="Sort by">
+      <button type="button" class="chip" data-sort="recent" aria-pressed="false" title="Most recently changed first">Recent</button>
+      <button type="button" class="chip" data-sort="name" aria-pressed="false">Name</button>
+      <button type="button" class="chip" data-sort="size" aria-pressed="false" title="Largest first">Size</button>
+    </div>
   </div>
   <div class="pick-groups" id="pickGroups" role="group" aria-label="Show a group"></div>
   <ul class="pick-list" id="pickList" role="listbox" aria-label="Sprites"></ul>
@@ -938,7 +943,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return a < 60 ? ago.format(Math.round(s), 'second') : a < 3600 ? ago.format(Math.round(s / 60), 'minute') : a < 86400 ? ago.format(Math.round(s / 3600), 'hour') : ago.format(Math.round(s / 86400), 'day');
   }
   let pickGroup = store.get('tandem.pickGroup') || '', pickIndex = 0, pickShown = [];
-  $('pickSort').value = store.get('tandem.pickSort') || 'recent';
+  let pickSort = store.get('tandem.pickSort') || 'recent';
+  const markSort = () => $('pickSort').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.sort === pickSort));
+  markSort();
   function renderDocs() {
     const cur = doc && docs.find(d => d.id === doc.id);
     if (cur) { $('docLabel').textContent = `${cur.name} (${cur.width}×${cur.height})`; $('docThumb').src = thumb(cur); }
@@ -956,7 +963,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       b.onclick = () => { pickGroup = g; store.set('tandem.pickGroup', g); pickIndex = 0; renderPicker(); $('pickSearch').focus(); };
       gbox.appendChild(b);
     }
-    const sort = $('pickSort').value;
+    const sort = pickSort;
     pickShown = docs.filter(d => (!pickGroup || groupOf(d) === pickGroup) && terms.every(t => d.name.toLowerCase().includes(t) || d.id.includes(t)))
       .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : sort === 'size' ? (a, b) => b.width * b.height - a.width * a.height || a.name.localeCompare(b.name) : (a, b) => b.updatedAt - a.updatedAt);
     pickIndex = Math.max(0, Math.min(pickIndex, pickShown.length - 1));
@@ -997,10 +1004,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function openPicked(d) { $('pickDialog').close(); if (!doc || d.id !== doc.id) connect(d.id); }
   $('docButton').onclick = openPicker;
   $('pickSearch').oninput = () => { pickIndex = 0; renderPicker(); };
-  $('pickSort').onchange = e => { store.set('tandem.pickSort', e.target.value); renderPicker(); };
+  $('pickSort').onclick = e => {
+    const b = e.target.closest('button[data-sort]'); if (!b) return;
+    pickSort = b.dataset.sort; store.set('tandem.pickSort', pickSort); markSort(); pickIndex = 0; renderPicker();
+  };
   $('pickDialog').addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pickIndex = Math.max(0, Math.min(pickShown.length - 1, pickIndex + (e.key === 'ArrowDown' ? 1 : -1))); markPick(); }
-    else if (e.key === 'Enter' && e.target !== $('pickSort') && pickShown[pickIndex]) { e.preventDefault(); openPicked(pickShown[pickIndex]); }
+    else if (e.key === 'Enter' && !e.target.closest('#pickSort, #pickGroups') && pickShown[pickIndex]) { e.preventDefault(); openPicked(pickShown[pickIndex]); }
   });
   $('pickDialog').addEventListener('click', e => { if (e.target === $('pickDialog')) $('pickDialog').close(); });  // a click on the backdrop closes it
   const dlg = $('docDialog');
