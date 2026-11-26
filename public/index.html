@@ -25,6 +25,7 @@
   --t-xs: 12px; --t-s: 13px; --t-m: 15px; --t-l: 20px;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }  /* .btn and .row set display, which would otherwise beat the hidden attribute */
 html, body { margin: 0; }
 html { background: var(--mat); min-height: 100%; }
 body {
@@ -102,7 +103,8 @@ main { display: grid; grid-template-columns: 52px 252px minmax(0, 1fr) 240px; mi
 main > * { min-height: 0; }
 
 /* tool rail */
-.rail { background: var(--paper); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s2) 0; }
+.rail { background: var(--paper); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s2) 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.rail .tool, .rail .rail-btn, .rail .sep { flex: none; }  /* never squashed: a short window scrolls the rail instead */
 .rail .sep { width: 24px; height: 1px; background: var(--line); margin: var(--s1) 0; }
 .tool, .rail-btn {
   position: relative; width: 38px; height: 38px; display: grid; place-items: center; border-radius: var(--r-m);
@@ -116,9 +118,11 @@ main > * { min-height: 0; }
 .tool kbd { position: absolute; right: 3px; bottom: 1px; font-size: 9px; line-height: 1; }
 .tool[aria-pressed="true"] kbd { color: var(--tape); }
 .tool svg, .rail-btn svg { width: 20px; height: 20px; shape-rendering: crispEdges; }
-.tip { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); z-index: 5; pointer-events: none; opacity: 0;
+/* a rail button's .tip is its tooltip text; one floating copy is shown beside the rail, so the tips never widen it */
+.tip { display: none; }
+.tip-float { position: fixed; z-index: 30; pointer-events: none; transform: translateY(-50%); opacity: 0;
   background: var(--ink); color: var(--paper); font-size: var(--t-xs); font-weight: 600; padding: 4px 8px; border-radius: var(--r-s); white-space: nowrap; transition: opacity .1s; }
-.tool:hover .tip, .tool:focus-visible .tip, .rail-btn:hover .tip, .rail-btn:focus-visible .tip { opacity: 1; transition-delay: .25s; }
+.tip-float.on { opacity: 1; }
 
 /* panels */
 .panel { position: relative; background: var(--paper); overflow: auto; overscroll-behavior: contain; }
@@ -362,6 +366,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   .bar { position: sticky; bottom: 0; order: 4; height: 30px; gap: var(--s3); overflow: hidden; }
   .bar .coords { min-width: 0; }
   .bar #curHex { display: none; }
+  .sprites { flex-wrap: wrap; height: auto; min-width: 0; max-width: 100%; }
+  .sprite-btn { min-width: 0; }
   .zoombox input[type=range] { display: none; }
 }
 @media (pointer: coarse) {
@@ -652,6 +658,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   <span class="msg" id="status" role="status" aria-live="polite"></span>
   <span class="conn" id="conn" role="status" aria-live="polite">Connecting…</span>
 </footer>
+
+<div class="tip-float" id="tipFloat" aria-hidden="true"></div>
 
 <dialog id="pickDialog" class="picker" aria-labelledby="pickHead">
   <div class="pick-top">
@@ -1840,6 +1848,27 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return `<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">${r}</svg>`;
   }
   document.querySelectorAll('[data-icon]').forEach(b => b.insertAdjacentHTML('afterbegin', iconSvg(ICONS[b.dataset.icon])));
+  // One tooltip, fixed beside the rail: tips inside the rail used to widen it (scrollWidth 205 against 51)
+  // and would be clipped now that a short window lets the rail scroll.
+  {
+    const tip = $('tipFloat'); let t = null;
+    const show = (b, delay) => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const text = b.querySelector('.tip')?.textContent; if (!text || matchMedia('(max-width: 960px)').matches) return;
+        const r = b.getBoundingClientRect(); tip.textContent = text;
+        tip.style.left = r.right + 8 + 'px'; tip.style.top = r.top + r.height / 2 + 'px'; tip.classList.add('on');
+      }, delay);
+    };
+    const hide = () => { clearTimeout(t); tip.classList.remove('on'); };
+    for (const b of document.querySelectorAll('.rail .tool, .rail .rail-btn')) {
+      b.addEventListener('pointerenter', () => show(b, 250));
+      b.addEventListener('pointerleave', hide);
+      b.addEventListener('focus', () => { if (b.matches(':focus-visible')) show(b, 0); });
+      b.addEventListener('blur', hide);
+    }
+    document.querySelector('.rail').addEventListener('scroll', hide, { passive: true });
+  }
   function gridLinesTileOnly(s) {
     const t = tile(); ctx.strokeStyle = 'rgba(22,34,30,.55)'; ctx.lineWidth = 1.5; ctx.beginPath();
     for (let x = t; x < W; x += t) { ctx.moveTo(x * s + .5, 0); ctx.lineTo(x * s + .5, H * s); }
