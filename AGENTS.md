@@ -47,6 +47,8 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `events` | Server-Sent Events: `reset`, `op`, `palette`, `presence`, `docs`, `refs` |
 | `/api/refs` | The project's reference library: `[{name, url}]`. A sprite's own references are `refs` in `canvas`; attach with `POST refs {"add": name}` |
 | `activity` | This sprite's recent edits: who did what, and when |
+| `lint?frame=&layer=` | **Run after painting.** Stray pixels, doubled corners on 1-pixel lines, lone-colour specks, near-duplicate and unused colours, each with coordinates and a fix |
+| `compare?ref=<png>&frame=` | Your frame against a reference PNG: size, shape, colour count, dark-pixel share, fill, plus plain notes on what differs |
 
 ## Paint (POST, JSON body)
 
@@ -92,7 +94,8 @@ EOF
   Lock it (`{"locked": true}`) once it is settled, so stray colours snap into it.
 - Read `canvas.txt` before you paint, and again before a big edit: the person may have moved on.
 - Don't paint over their pixels unless asked. Use `rows` with `.` for gaps to keep what is underneath.
-- After painting, read it back (text and PNG at scale 1 and 8) and fix stray pixels.
+- After painting, read it back (text and PNG at scale 1 and 8), run `lint`, and fix what it finds.
+  With a reference, run `compare` and act on its notes (shape, darkness, fill).
 - References are for proportions, palette and outline weight. Paint original work; never copy a
   reference pixel for pixel.
 - Never clear or delete a sprite unless the person asked for it.

@@ -258,6 +258,17 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .preview figcaption { font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .preview.dark figcaption { color: var(--mat-dim); }
 
+/* check results */
+.issues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); max-height: 220px; overflow: auto; overscroll-behavior: contain; }
+.issues:empty { display: none; }
+.issues button { width: 100%; text-align: left; border: 0; border-radius: var(--r-s); background: var(--paper-2); padding: 6px 8px; line-height: 1.35; display: grid; grid-template-columns: auto 1fr; gap: 6px; }
+.issues button:hover { background: #d8dfd7; }
+.issues .sev { font-weight: 700; font-variant-numeric: tabular-nums; }
+.issues .warn .sev { color: var(--danger); }
+.issues .info .sev { color: var(--muted); }
+.issues .ok { background: #e3f1e6; padding: 6px 8px; border-radius: var(--r-s); }
+.issues .note { background: var(--paper-2); padding: 6px 8px; border-radius: var(--r-s); line-height: 1.4; }
+
 /* layers */
 .layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .layer { display: grid; grid-template-columns: 28px 28px minmax(0, 1fr); gap: 2px; align-items: center; border-radius: var(--r-m); padding: 2px; }
@@ -554,6 +565,22 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       </div>
     </section>
     <section class="group">
+      <h2>Check</h2>
+      <div class="body">
+        <div class="row">
+          <button class="btn" id="runLint">Check this frame</button>
+          <button class="btn quiet" id="clearLint" hidden>Clear</button>
+        </div>
+        <ul class="issues" id="lintList" aria-live="polite"></ul>
+        <div class="row" id="cmpRow" hidden>
+          <label for="cmpRef" style="font-size:13px;font-weight:600">Compare with</label>
+          <select id="cmpRef" style="flex:1;min-width:0"></select>
+          <button class="btn" id="runCmp">Compare</button>
+        </div>
+        <ul class="issues" id="cmpList" aria-live="polite"></ul>
+      </div>
+    </section>
+    <section class="group">
       <h2>Layers <span class="count" id="layerCount"></span></h2>
       <div class="body">
         <ul class="layers" id="layerList" aria-label="Layers, top first"></ul>
@@ -791,7 +818,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const switched = !doc || doc.id !== s.id;
       const resized = switched || doc.width !== s.width || doc.height !== s.height;
       doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
-      if (switched) { loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
+      if (switched) { lintMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
       W = s.width; H = s.height; layers = s.layers; frames = s.frames;
       if (!layers.some(l => l.id === curLayer)) curLayer = ([...layers].reverse().find(l => !l.draft) || layers[layers.length - 1]).id;
       curFrame = Math.min(curFrame, frames.length - 1);
@@ -1079,7 +1106,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
   function goFrame(i) {
     if (!frames.length) return;
-    dropFloat(); flush();
+    dropFloat(); flush(); if (lintMarks.length) { lintMarks = []; $('lintList').innerHTML = ''; }
     curFrame = (i + frames.length) % frames.length;
     recomposite(); renderFrames(); draw();
   }
@@ -1297,6 +1324,48 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
   $('refSize').onchange = e => { refView.size = refView.size || {}; refView.size[refView.trace] = e.target.value; saveView(); draw(); };
 
+  // ---- check: lint this frame, compare with a reference ----
+  let lintMarks = [];
+  async function runLint() {
+    const r = await fetch(`/api/d/${encodeURIComponent(doc.id)}/lint?frame=${curFrame}`).then(r => r.json()).catch(() => null);
+    const ul = $('lintList'); ul.innerHTML = ''; lintMarks = [];
+    if (!r || r.error) { note((r && r.error) || 'The check did not run. Try again.', true); return; }
+    const shown = r.issues.filter(i => i.kind !== 'unused' && !(i.kind === 'speck' && r.issues.length > 60));
+    if (!shown.length) { const li = document.createElement('li'); li.className = 'ok'; li.textContent = `No problems found. ${r.colours} colours in use.`; ul.appendChild(li); }
+    for (const i of shown.slice(0, 80)) {
+      const li = document.createElement('li'), b = document.createElement('button'); b.className = i.severity;
+      const sev = document.createElement('span'); sev.className = 'sev'; sev.textContent = i.x !== undefined ? `${i.x}, ${i.y}` : (i.severity === 'warn' ? 'Check' : 'Note');
+      const msg = document.createElement('span'); msg.textContent = i.message;
+      b.append(sev, msg); li.appendChild(b); ul.appendChild(li);
+      if (i.x !== undefined) { lintMarks.push([i.x, i.y, i.severity]); b.onclick = () => { kcur = [i.x, i.y]; cv.focus(); announce(); draw(); }; }
+      else if (i.slots) b.onclick = () => selectSlot(i.slots[0]);
+    }
+    const unused = r.issues.filter(i => i.kind === 'unused').length;
+    if (unused) { const li = document.createElement('li'); li.className = 'note'; li.textContent = `${unused} palette colour${unused === 1 ? ' is' : 's are'} unused on this frame.`; ul.appendChild(li); }
+    $('clearLint').hidden = false;
+    note(`Check: ${shown.filter(i => i.severity === 'warn').length} to look at, ${shown.filter(i => i.severity === 'info').length} notes.`);
+    draw();
+  }
+  $('runLint').onclick = runLint;
+  $('clearLint').onclick = () => { lintMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
+  function renderCmpRefs() {
+    const pngs = refs().filter(r => /\.png$/i.test(r.name));
+    $('cmpRow').hidden = !pngs.length;
+    const sel = $('cmpRef'), keep = sel.value; sel.innerHTML = '';
+    for (const r of pngs) sel.add(new Option(r.name, r.name, false, r.name === keep));
+  }
+  $('runCmp').onclick = async () => {
+    const r = await fetch(`/api/d/${encodeURIComponent(doc.id)}/compare?frame=${curFrame}&ref=${encodeURIComponent($('cmpRef').value)}`).then(r => r.json()).catch(() => null);
+    const ul = $('cmpList'); ul.innerHTML = '';
+    if (!r || r.error) { note((r && r.error) || 'The comparison did not run.', true); return; }
+    const head = document.createElement('li'); head.className = 'note';
+    const m = r.sprite, t = r.reference;
+    head.textContent = `Yours: ${m.box ? `${m.box.w}×${m.box.h}` : 'empty'}, ${m.colours} colours, ${Math.round(m.darkShare * 100)}% dark. Reference: ${t.box ? `${t.box.w}×${t.box.h}` : 'empty'}, ${t.colours} colours, ${Math.round(t.darkShare * 100)}% dark.`;
+    ul.appendChild(head);
+    for (const n of r.notes) { const li = document.createElement('li'); li.className = 'note'; li.textContent = n; ul.appendChild(li); }
+    $('clearLint').hidden = false;
+  };
+
   // ---- tools ----
   const isBrush = () => ['pencil', 'eraser', 'dither', 'shade'].includes(tool);
   const isShape = () => ['line', 'rect', 'ellipse'].includes(tool);
@@ -1440,6 +1509,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       acts.append(use, del); li.append(im, name, acts); ll.appendChild(li);
     }
     $('refCount').textContent = refs().length || '';
+    renderCmpRefs();
     $('traceTools').hidden = !refView.trace;
     if (refView.trace) $('refSize').value = (refView.size || {})[refView.trace] ?? '1';
   }
@@ -1628,6 +1698,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (mirX) { ctx.moveTo(W * s / 2, 0); ctx.lineTo(W * s / 2, H * s); }
       if (mirY) { ctx.moveTo(0, H * s / 2); ctx.lineTo(W * s, H * s / 2); }
       ctx.stroke(); ctx.restore();
+    }
+    for (const [x, y, sev] of lintMarks) {
+      ctx.strokeStyle = sev === 'warn' ? '#f2c14e' : 'rgba(242,193,78,.5)'; ctx.lineWidth = 2;
+      ctx.strokeRect(x * s - 2, y * s - 2, s + 4, s + 4);
     }
     drawRulers(); schedulePreview();
     if (mark) { ctx.strokeStyle = '#14201c'; ctx.lineWidth = 2; ctx.strokeRect(mark[0] * s + 1, mark[1] * s + 1, s - 2, s - 2);

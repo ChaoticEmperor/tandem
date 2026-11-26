@@ -11,6 +11,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const check = require('./lib/check');
 
 const args = parseArgs(process.argv.slice(2));
 const PORT = Number(args.port ?? process.env.TANDEM_PORT ?? 7480);
@@ -791,6 +792,16 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'anim.gif') return send(res, 200, gif(doc, url), 'image/gif', download(url, `${doc.id}.gif`));
     if (route === 'presence') return send(res, 200, [...doc.presence.values()]);
     if (route === 'activity') return send(res, 200, doc.activity);
+    if (route === 'lint') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...check.lint(slots, doc.width, doc.height, doc.palette) }); }
+    if (route === 'compare') {
+      const name = refName(url.searchParams.get('ref') || '');
+      let ref;
+      try { ref = check.decodePng(fs.readFileSync(path.join(REFS, name))); } catch (e) { throw httpError(e.code === 'ENOENT' ? 404 : 400, e.code === 'ENOENT' ? `No reference called "${name}".` : `Could not read ${name}: ${e.message}`); }
+      const { frame } = viewSlots(doc, url);
+      const mine = check.stats(rgbaFrame(doc, frame, { drafts: url.searchParams.get('drafts') !== '0' }), doc.width, doc.height);
+      const theirs = check.stats(ref.rgba, ref.width, ref.height);
+      return send(res, 200, { sprite: mine, reference: { name, ...theirs }, notes: check.compare(mine, theirs) });
+    }
     if (route === 'events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       sse(res, 'reset', state(doc));
@@ -853,7 +864,7 @@ async function docRoute(req, res, url, doc, route) {
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['lint', 'compare', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {

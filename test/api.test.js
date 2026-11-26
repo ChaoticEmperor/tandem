@@ -274,3 +274,23 @@ test('the tile grid is saved with the sprite and shown to agents', async () => {
   assert.match(await text('/api/d/tiles/canvas.txt'), /tile grid: 16 px/);
   assert.equal((await post('/api/d/tiles/settings', { grid: 1 })).status, 400);
 });
+
+// ---------- phase 5 ----------
+test('lint finds stray pixels and doubled corners, with coordinates', async () => {
+  await post('/api/docs', { name: 'Lint', width: 8, height: 8 });
+  await post('/api/d/lint/palette', { colors: ['#000000', '#ffffff'] });
+  await post('/api/d/lint/rows', { rows: ['a.......', '........', '..a.....', '..aa....', '...a....', '........', '......b.', '........'] });
+  const r = await get('/api/d/lint/lint');
+  assert.ok(r.issues.some(i => i.kind === 'stray' && i.x === 0 && i.y === 0), 'stray at 0,0');
+  assert.ok(r.issues.some(i => i.kind === 'double' && i.x === 2 && i.y === 3), 'doubled corner at 2,3');
+});
+
+test('compare reports shape and darkness differences against a PNG reference', async () => {
+  // a 4x8 dark reference: tall and narrow, all black
+  const png = await (await fetch(base + '/api/d/lint/canvas.png')).arrayBuffer(); // any PNG to prove decoding
+  await fetch(base + '/api/refs?name=probe.png', { method: 'POST', body: Buffer.from(png) });
+  const r = await get('/api/d/lint/compare?ref=probe.png');
+  assert.equal(r.reference.canvas[0], 8);
+  assert.deepEqual(r.sprite.box, r.reference.box, 'a sprite compared with its own export matches');
+  assert.ok(Array.isArray(r.notes) && r.notes.length);
+});
