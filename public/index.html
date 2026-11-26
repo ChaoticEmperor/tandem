@@ -516,6 +516,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         </div>
         <div class="trace-tools ref-tools" id="traceTools" role="group" aria-labelledby="rtName" hidden>
           <h3 id="rtName"></h3>
+          <label class="toggle" title="For references whose licence allows measuring and comparing but not copying. Saved in the project library, so agents see it too."><input type="checkbox" id="rtMeasureOnly"> Measure only</label>
           <p class="hint" id="rtMeasure" hidden>Measure only: its licence allows measuring and comparing, not tracing or copying, so Trace and Onion are off.</p>
           <div class="row">
             <span class="lbl" id="rtCellLbl">Cell</span>
@@ -1708,8 +1709,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     diffMarks = (j.mismatches || []).filter(m => m[0] >= 0 && m[1] >= 0 && m[0] < W && m[1] < H);
     const add = t => { const li = document.createElement('li'); li.className = 'note'; li.textContent = t; ul.appendChild(li); };
     add(`Frame ${curFrame + 1} against ${name}${c && !c.whole ? `, cell ${c.index + 1}` : ''}: exact ${pct(j.exact)}, silhouette ${pct(j.silhouette)}, placement ${pct(j.placement)}.`);
-    const n = (j.mismatches || []).length;
-    add(n ? `${n} pixel${n === 1 ? '' : 's'} differ, outlined in red. Point at one to see both colours.` : 'Every pixel matches.');
+    const n = j.mismatchCount ?? (j.mismatches || []).length, off = (j.mismatches || []).length - diffMarks.length;
+    add(n ? `${n} pixel${n === 1 ? '' : 's'} differ, outlined in red${j.truncated ? ` (the first ${(j.mismatches || []).length} shown)` : ''}${off ? `; ${off} lie outside the sprite` : ''}. Point at one to see both colours.` : 'Every pixel matches.');
+    if (j.size && !j.size.same) add(j.size.note || `Sizes differ: yours ${j.size.mine.join('×')}, the reference ${j.size.theirs.join('×')}.`);
+    for (const t of (j.ref && j.ref.notes) || []) if (!/^Measured cell/.test(t)) add(t);
     const b = j.bestShift;
     if (b && (b.dx || b.dy)) add(`Moved ${shiftWords(b.dx, b.dy)}, yours would match ${pct(b.exact)} exactly: the shape may be right but misplaced.`);
     $('clearLint').hidden = false;
@@ -1927,7 +1930,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('traceTools').hidden = !r || !r.img; if (!r || !r.img) return;
     const m = refMeta(r.name), c = refCell(r), mo = measureOnly(r);
     $('rtName').textContent = `${r.name}, ${r.img.width}×${r.img.height}`;
-    $('rtMeasure').hidden = !mo;
+    $('rtMeasure').hidden = !mo; $('rtMeasureOnly').checked = mo;
     if (document.activeElement !== $('rtCw')) $('rtCw').value = c.w;
     if (document.activeElement !== $('rtCh')) $('rtCh').value = c.h;
     $('rtWhole').setAttribute('aria-pressed', c.whole);
@@ -1959,6 +1962,16 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
   $('rtPrev').onclick = () => stepCell(-1);
   $('rtNext').onclick = () => stepCell(1);
+  // The tag lives on the server (GET /api/refs rows), so agents' import, paste and trace refuse it too.
+  $('rtMeasureOnly').onchange = async e => {
+    const r = focused(); if (!r) return;
+    const on = e.target.checked, res = await refPost('/api/refs', { tag: { name: r.name, measureOnly: on } }).catch(() => null);
+    if (!res || !res.ok) { e.target.checked = !on; note(((res && (await res.json().catch(() => ({}))).error)) || 'The tag was not saved. Try again.', true); return; }
+    r.measureOnly = on;
+    if (on) { if (refView.trace === r.name) { refView.trace = null; setMove(false); } if (refView.onion === r.name) refView.onion = null; saveView(); }
+    note(on ? `${r.name} is measure only: Trace and Onion are off for it.` : `${r.name} can be traced again.`);
+    renderRefList(); draw(); drawRef();
+  };
   $('rtFollow').onchange = e => { const r = focused(); if (r) setMeta(r.name, { follow: e.target.checked }); };
   $('rtRuler').onchange = e => { const r = focused(); if (r) setMeta(r.name, { ruler: e.target.checked }); };
   $('rtOnion').onchange = e => { const r = focused(); if (!r) return; if (measureOnly(r)) { e.target.checked = false; note(MEASURE_WHY, true); return; }
