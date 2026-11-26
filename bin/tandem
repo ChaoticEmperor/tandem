@@ -6,12 +6,14 @@ const fs = require('fs');
 const BASE = (process.env.TANDEM_URL || 'http://localhost:7480').replace(/\/$/, '');
 const AUTHOR = process.env.TANDEM_AUTHOR || 'agent';
 const TOKEN_H = process.env.TANDEM_TOKEN ? { 'x-tandem-token': process.env.TANDEM_TOKEN } : {};
-const [cmd, ...rest] = process.argv.slice(2);
 const flags = {}, pos = [];
-for (let i = 0; i < rest.length; i++) {
-  if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split('='); flags[k] = v ?? (rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true); }
-  else pos.push(rest[i]);
+const BOOL = new Set(['json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft']); // flags that take no value
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i].startsWith('--')) { const [k, v] = argv[i].slice(2).split('='); flags[k] = v ?? (!BOOL.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true); }
+  else pos.push(argv[i]);
 }
+const cmd = pos.shift();
 const DOC = flags.doc || process.env.TANDEM_DOC || 'main';
 const D = route => `/api/d/${encodeURIComponent(DOC)}/${route}`;
 const n = s => { const v = Number(s); if (!Number.isInteger(v)) die(`not a whole number: ${s}`); return v; };
@@ -46,7 +48,8 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   ascii [--plain] [--frame i] [--layer l]   the canvas as text: fixed palette letters, with rulers unless --plain
   png <out.png> [--scale 8] [--grid]
   palette                        list the palette slots
-  palette add <colour>... | replace <colour>... | set <slot> <colour> | remove <slot> | lock | unlock
+  palette add <colour>... | replace <colour>... | set <slot> <colour> | remove <slot>... [--into s] | lock | unlock
+    (replace moves each pixel to the nearest new colour; to recolour a slot in place, use set)
   palette lospec <name> [--append]     load a Lospec palette (replaces it unless --append)
   new <W>x<H> [--fill colour] [--keep] resize (--keep) or clear this sprite for everyone
   set <x> <y> <colour> [<x> <y> <colour> ...]
@@ -83,10 +86,11 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
     case 'palette': {
       const [sub, a, b] = pos;
       if (!sub) { const s = await (await get(D('canvas'))).json(); s.palette.forEach((h, i) => console.log(`${String(i).padStart(3)}  ${h}`)); if (s.locked) console.log('(locked)'); break; }
-      if (sub === 'add') { for (const col of pos.slice(1)) await call(D('palette'), { add: col }); console.log(JSON.stringify(await (await get(D('canvas'))).json().then(s => ({ ok: true, palette: s.palette })))); }
-      else if (sub === 'replace') await post(D('palette'), { colors: pos.slice(1) });
-      else if (sub === 'set') await post(D('palette'), { set: { index: n(a), color: b } });
-      else if (sub === 'remove') await post(D('palette'), { remove: n(a) });
+      const brief = j => console.log(JSON.stringify({ ok: true, colours: j.palette.length, locked: j.locked, version: j.version }));
+      if (sub === 'add') { let j; for (const col of pos.slice(1)) j = await call(D('palette'), { add: col }); brief(j); }
+      else if (sub === 'replace') brief(await call(D('palette'), { colors: pos.slice(1) }));
+      else if (sub === 'set') brief(await call(D('palette'), { set: { index: n(a), color: b } }));
+      else if (sub === 'remove') brief(await call(D('palette'), { remove: pos.slice(1).map(n), ...(flags.into !== undefined ? { into: n(flags.into) } : {}) }));
       else if (sub === 'lock' || sub === 'unlock') await post(D('palette'), { locked: sub === 'lock' });
       else if (sub === 'lospec') await post(D('palette'), { lospec: a, mode: flags.append ? 'append' : 'replace' });
       else die('palette [add <c>... | replace <c>... | set | remove | lock | unlock | lospec]');

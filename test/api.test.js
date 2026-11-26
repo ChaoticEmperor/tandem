@@ -15,7 +15,7 @@ before(async () => {
     proc.on('exit', c => reject(new Error('server exited ' + c)));
   });
 });
-after(() => { proc.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+after(async () => { const gone = new Promise(r => proc.once('exit', r)); proc.kill(); await gone; fs.rmSync(dataDir, { recursive: true, force: true }); }); // the server saves on exit
 
 const post = async (route, body) => {
   const r = await fetch(base + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: 'test', ...body }) });
@@ -323,4 +323,34 @@ test('undo history is written to disk so a restart keeps it', async () => {
   await new Promise(r => setTimeout(r, 450)); // past the save debounce
   const h = JSON.parse(fs.readFileSync(path.join(dataDir, 'docs', 'clash.history.json'), 'utf8'));
   assert.ok(h.history.some(e => e.author === 'keep'));
+});
+
+test('a palette change can be undone while nobody has edited since', async () => {
+  await post('/api/docs', { name: 'PalUndo', width: 4, height: 4 });
+  await post('/api/d/palundo/palette', { colors: ['#000000', '#884422', '#223388'] });
+  await post('/api/d/palundo/pixels', { pixels: [[0, 0, 1], [1, 0, 2]] });
+  await post('/api/d/palundo/palette', { remove: 1, into: 2, author: 'pa' });
+  assert.equal((await get('/api/d/palundo/canvas')).rows[0][0], '#223388', 'merged');
+  const u = await post('/api/d/palundo/undo', { author: 'pa' });
+  assert.equal(u.body.undid, 'palette');
+  const s = await get('/api/d/palundo/canvas');
+  assert.deepEqual(s.palette, ['#000000', '#884422', '#223388']);
+  assert.equal(s.rows[0][0], '#884422', 'the brown pixel is back');
+  // after someone else edits, the palette undo is refused rather than overwriting their work
+  await post('/api/d/palundo/palette', { set: { index: 0, color: '#111111' }, author: 'pa' });
+  await post('/api/d/palundo/pixels', { pixels: [[3, 3, 0]], author: 'other' });
+  const refused = await post('/api/d/palundo/undo', { author: 'pa' });
+  assert.equal(refused.body.undid, null);
+  assert.match(refused.body.reason, /changed since/);
+});
+
+test('batch paints several layers in one request; png can flatten onto a backdrop', async () => {
+  await post('/api/docs', { name: 'Batch', width: 2, height: 1 });
+  await post('/api/d/batch/layers', { add: { name: 'Top' } });
+  const r = await post('/api/d/batch/batch', { ops: [{ op: 'rows', layer: 0, rows: ['a.'] }, { op: 'rows', layer: 'Top', rows: ['.b'] }] });
+  assert.equal(r.body.results.length, 2);
+  const s = await get('/api/d/batch/canvas');
+  assert.deepEqual(s.rows[0], [s.palette[0], s.palette[1]]);
+  const png = Buffer.from(await (await fetch(base + '/api/d/batch/canvas.png?bg=ff0000')).arrayBuffer());
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
 });

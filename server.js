@@ -77,7 +77,7 @@ function makeDoc(src) {
   let { layers, frames } = src;
   if (!layers || !frames) { // a single-layer sprite from before layers existed
     layers = [{ id: 'l1', name: 'Layer 1', visible: true, locked: false, opacity: 1 }];
-    frames = [{ id: 'f1', duration: 100, cels: src.pixels && src.pixels.length === width * height ? { l1: src.pixels } : {} }];
+    frames = [{ id: 'f1', duration: 150, cels: src.pixels && src.pixels.length === width * height ? { l1: src.pixels } : {} }];
   }
   const doc = {
     id, name: String(name || id).slice(0, 60), width, height,
@@ -98,7 +98,7 @@ function writeNow(doc) {
   fs.mkdirSync(DOCS, { recursive: true });
   // undo and redo live in a side file, so a restart keeps them
   const hfile = path.join(DOCS, doc.id + '.history.json');
-  fs.writeFileSync(hfile + '.tmp', JSON.stringify({ history: doc.history, redo: Object.fromEntries(doc.redo) }));
+  fs.writeFileSync(hfile + '.tmp', JSON.stringify({ history: doc.history.filter(h => h.kind !== 'palette' || h.after === doc.version), redo: Object.fromEntries(doc.redo) }));
   fs.renameSync(hfile + '.tmp', hfile);
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
   const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid } = doc;
@@ -353,7 +353,7 @@ const ops = {
     const { x = 0, y = 0, rows, legend } = b, w = new Map();
     if (!Array.isArray(rows)) throw httpError(400, 'rows must be a list of strings.');
     let map;
-    if (legend && Object.keys(legend).length) map = new Map(Object.entries(legend).map(([k, v]) => [k, slotOf(doc, v)]));
+    if (legend && Object.keys(legend).length) { map = new Map(Object.entries(legend).map(([k, v]) => [k, slotOf(doc, v)])); if (!map.has('_')) map.set('_', EMPTY); }
     else {
       map = new Map(doc.palette.map((_, i) => [GLYPHS[i], i]).filter(([g]) => g));
       map.set('_', EMPTY);
@@ -396,6 +396,18 @@ function replay(doc, author, entry, dir) {
 function undo(doc, author) {
   for (let k = doc.history.length - 1; k >= 0; k--) {
     if (doc.history[k].author !== author) continue;
+    if (doc.history[k].kind === 'palette') {
+      const e = doc.history[k];
+      if (doc.version !== e.after) return { changed: 0, version: doc.version, undid: null,
+        reason: 'The sprite has changed since your palette edit, so undoing it would overwrite later work. Fix it by hand, or ask the others to undo theirs first.' };
+      doc.history.splice(k, 1);
+      doc.palette = e.before.palette;
+      doc.frames.forEach((f, i) => { f.cels = e.before.cels[i] || {}; });
+      doc.version++;
+      record(doc, author, 'undid a palette change');
+      paletteChanged(doc); resetAll(doc, author);
+      return { changed: 1, version: doc.version, undid: 'palette' };
+    }
     const [entry] = doc.history.splice(k, 1);
     const res = replay(doc, author, entry, 'undo');
     if (!res) continue;
@@ -483,8 +495,10 @@ function frameOp(doc, b, author) {
     if (doc.frames.length >= MAX_FRAMES) throw httpError(400, `A sprite can have at most ${MAX_FRAMES} frames.`);
     const a = b.add === true ? {} : b.add || {}, after = a.after === undefined ? doc.frames.length - 1 : Number(a.after);
     const src = doc.frames[after] || doc.frames[doc.frames.length - 1];
-    const f = { id: newId('f'), duration: src ? src.duration : 100, cels: {} };
-    if (a.copy && src) for (const [k, c] of Object.entries(src.cels)) f.cels[k] = c.slice();
+    const from = typeof a.copy === 'number' ? doc.frames[a.copy] : a.copy ? src : null;
+    if (typeof a.copy === 'number' && !from) throw httpError(404, `No frame ${a.copy} to copy.`);
+    const f = { id: newId('f'), duration: (from || src) ? (from || src).duration : 150, cels: {} };
+    if (from) for (const [k, c] of Object.entries(from.cels)) f.cels[k] = c.slice();
     doc.frames.splice(after + 1, 0, f);
     out.frame = after + 1;
   }
@@ -533,7 +547,10 @@ async function lospec(slugName) {
 function remapAll(doc, fn) {
   for (const [f, k] of allCels(doc)) f.cels[k] = f.cels[k].map(s => (s === EMPTY ? EMPTY : fn(s)));
 }
+const cloneCels = doc => doc.frames.map(f => Object.fromEntries(Object.entries(f.cels).map(([k, c]) => [k, c.slice()])));
 async function paletteOp(doc, b) {
+  const changes = !b.nested && (b.set || b.add !== undefined || b.remove !== undefined || b.insert || b.lospec || b.colors);
+  const before = changes ? { palette: doc.palette.slice(), cels: cloneCels(doc) } : null;
   if (b.locked !== undefined) doc.locked = !!b.locked;
   if (b.set) { // {index, color}: recolours every pixel in that slot
     const { index } = b.set, hex = color(b.set.color ?? b.set.colour);
@@ -557,14 +574,21 @@ async function paletteOp(doc, b) {
     const hex = color(b.add);
     if (hex && !doc.palette.includes(hex)) doc.palette.push(hex);
   }
-  if (b.remove !== undefined) { // {remove: index, into?: index}: its pixels move to `into`, or are cleared
+  if (Array.isArray(b.remove)) { // several merges: [{slot, into?}] or [slot, ...], applied from the highest slot down
+    const list = b.remove.map(x => (typeof x === 'number' ? { slot: x, into: b.into } : x)).sort((p, q) => q.slot - p.slot);
+    let into = list.map(x => x.into ?? EMPTY);
+    for (let n = 0; n < list.length; n++) {
+      await paletteOp(doc, { remove: list[n].slot, into: into[n], author: b.author, nested: true });
+      into = into.map(t => (t > list[n].slot ? t - 1 : t)); // later targets shift down once a lower slot goes
+    }
+  } else if (b.remove !== undefined) { // {remove: index, into?: index}: its pixels move to `into`, or are cleared
     const r = b.remove, into = b.into ?? EMPTY;
     if (!Number.isInteger(r) || r < 0 || r >= doc.palette.length) throw httpError(400, `Palette slot ${r} does not exist.`);
     if (into === r) throw httpError(400, 'A slot cannot be merged into itself.');
     doc.palette.splice(r, 1);
     const target = into === EMPTY ? EMPTY : into > r ? into - 1 : into;
     remapAll(doc, s => (s === r ? target : s > r ? s - 1 : s));
-    doc.history = []; doc.redo.clear(); // slot numbers moved, so old steps no longer line up
+    doc.history = []; doc.redo.clear(); // slot numbers moved, so older pixel steps no longer line up
     resetAll(doc);
   }
   if (b.lospec || b.colors) { // replace or extend the palette; with replace, pixels snap to the nearest new colour
@@ -582,6 +606,11 @@ async function paletteOp(doc, b) {
     }
   }
   doc.version++;
+  if (before) { // one undo step that puts the palette and every pixel back, while nobody has edited since
+    doc.history.push({ author: b.author || 'anonymous', label: 'palette', kind: 'palette', before, after: doc.version });
+    if (doc.history.length > HISTORY) doc.history.shift();
+    doc.redo.delete(b.author || 'anonymous');
+  }
   record(doc, b.author || 'anonymous', b.lospec ? `loaded the palette ${b.lospec}` : 'changed the palette');
   paletteChanged(doc);
   return { palette: doc.palette, locked: doc.locked, version: doc.version };
@@ -706,8 +735,10 @@ function png(doc, url) {
   const { frame } = viewSlots(doc, url);
   const lref = url.searchParams.get('layer');
   const px = rgbaFrame(doc, frame, lref === null ? {} : { only: findLayer(doc, /^\d+$/.test(lref) ? Number(lref) : lref) });
+  const bg = url.searchParams.get('bg') ? rgb(color(url.searchParams.get('bg').startsWith('#') ? url.searchParams.get('bg') : '#' + url.searchParams.get('bg'))) : null;
   return encodePng(doc.width * scale, doc.height * scale, (x, y, raw, o) => {
     const i = (Math.floor(y / scale) * doc.width + Math.floor(x / scale)) * 4;
+    if (bg) { const a = px[i + 3] / 255; raw[o] = px[i] * a + bg[0] * (1 - a); raw[o + 1] = px[i + 1] * a + bg[1] * (1 - a); raw[o + 2] = px[i + 2] * a + bg[2] * (1 - a); raw[o + 3] = 255; return; }
     if (grid && scale >= 4 && (x % scale === 0 || y % scale === 0)) { raw[o] = 128; raw[o + 1] = 128; raw[o + 2] = 128; raw[o + 3] = 90; }
     if (px[i + 3]) { raw[o] = px[i]; raw[o + 1] = px[i + 1]; raw[o + 2] = px[i + 2]; raw[o + 3] = px[i + 3]; }
   });
@@ -899,6 +930,17 @@ async function docRoute(req, res, url, doc, route) {
       else { doc.presence.delete(author); broadcast(doc, 'presence', [...doc.presence.values()]); }
       return send(res, 200, { ok: true });
     }
+    if (route === 'batch') { // {ops: [{op: "rows", ...body}, ...]}: e.g. every layer of a frame in one request
+      if (!Array.isArray(b.ops) || !b.ops.length) throw httpError(400, 'batch needs ops: a list of {op, ...} paint calls.');
+      const results = [];
+      for (const [n, o] of b.ops.entries()) {
+        const fn = ops[o.op];
+        if (!fn) throw httpError(400, `batch op ${n}: "${o.op}" is not a paint op (pixels, rows, rect, line, ellipse, fill). Ops before it were applied.`);
+        const t = resolveTarget(doc, o, author);
+        results.push(commit(doc, author, t, fn(doc, o, t), o.op));
+      }
+      return send(res, 200, { ok: true, results });
+    }
     if (ops[route]) {
       const target = resolveTarget(doc, b, author);
       const label = route === 'pixels' && ['stroke', 'shade', 'move'].includes(b.label) ? b.label : route;
@@ -908,7 +950,7 @@ async function docRoute(req, res, url, doc, route) {
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['lint', 'compare', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['batch', 'lint', 'compare', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {

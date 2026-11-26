@@ -39,7 +39,7 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | GET | Returns |
 |---|---|
 | `canvas.txt?frame=&layer=` | **Start here.** The palette as `letter=#hex` lines, then the pixels as rows of those letters, with column and row rulers. `?rulers=0` gives bare rows. Each palette slot keeps its letter (slot 0 is `a`, 1 is `b` …) |
-| `canvas.png?scale=8&grid&frame=&layer=` | A PNG to look at |
+| `canvas.png?scale=8&grid&frame=&layer=&bg=` | A PNG to look at; `bg=1b2420` flattens it onto a backdrop, to check readability |
 | `sheet.png?scale=&columns=` + `sheet.json` | Sprite sheet of every frame, and its Aseprite-style data (positions, durations) |
 | `anim.gif?scale=` | The animation as a GIF (drafts left out) |
 | `canvas` | JSON: `width`, `height`, `version`, `palette`, `locked`, `layers`, `frames` (with each layer's cel), and `pixels` / `rows` for frame 0 flattened |
@@ -62,6 +62,7 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `fill` | `{"x", "y", "color", "mode"}`: `touching` (default), `diagonal` (corners too) or `all` (every pixel of that colour on the layer) |
 | `undo` / `redo` | `{}` undoes or redoes your own last edit (pixels painted over since are left alone; a new edit ends your redo trail) |
 | `palette` | `{"add": "#hex"}`, `{"set": {"index", "color"}}` (recolours every pixel in that slot), `{"remove": n, "into"?: m}`, `{"insert": {"at", "colors"}}` (later slots shift up; pixels keep their colours), `{"locked": true}`, `{"lospec": "endesga-32"}` or `{"colors": [...]}` (replace; pixels snap to the nearest new colour; `"mode": "append"` adds instead) |
+| `batch` | `{"ops": [{"op": "rows", "layer": 0, ...}, {"op": "rows", "layer": 1, ...}]}`: several paint calls in one request, in order (each its own undo step) |
 | `canvas` | `{"width", "height", "keep": true}` resizes. Without `keep` it clears the sprite for everyone: ask first |
 | `presence` | `{"x", "y"}` shows your cursor without painting |
 | `settings` | `{"grid": 16}` sets the sprite's tile size (0 turns it off); `canvas.txt` and `canvas` report it. Keep tiles and parts on its lines |
