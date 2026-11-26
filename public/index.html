@@ -25,6 +25,7 @@
   --t-xs: 12px; --t-s: 13px; --t-m: 15px; --t-l: 20px;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }  /* .btn and .row set display, which would otherwise beat the hidden attribute */
 html, body { margin: 0; }
 html { background: var(--mat); min-height: 100%; }
 body {
@@ -102,7 +103,8 @@ main { display: grid; grid-template-columns: 52px 252px minmax(0, 1fr) 240px; mi
 main > * { min-height: 0; }
 
 /* tool rail */
-.rail { background: var(--paper); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s2) 0; }
+.rail { background: var(--paper); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s2) 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.rail .tool, .rail .rail-btn, .rail .sep { flex: none; }  /* never squashed: a short window scrolls the rail instead */
 .rail .sep { width: 24px; height: 1px; background: var(--line); margin: var(--s1) 0; }
 .tool, .rail-btn {
   position: relative; width: 38px; height: 38px; display: grid; place-items: center; border-radius: var(--r-m);
@@ -113,12 +115,17 @@ main > * { min-height: 0; }
 .tool:active, .rail-btn:active { transform: translateY(1px); }
 .tool[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .tool[aria-pressed="true"] svg { --icon-hi: var(--tape); }
+.rail-btn[aria-pressed="true"] { background: var(--paper-2); border-color: var(--line); }
+/* a check view that is on is marked in tape yellow, like the badge on the mat that says so */
+#flipBtn[aria-pressed="true"], #greyBtn[aria-pressed="true"], #squintBtn[aria-pressed="true"] { background: var(--tape); border-color: #d9a630; }
 .tool kbd { position: absolute; right: 3px; bottom: 1px; font-size: 9px; line-height: 1; }
 .tool[aria-pressed="true"] kbd { color: var(--tape); }
 .tool svg, .rail-btn svg { width: 20px; height: 20px; shape-rendering: crispEdges; }
-.tip { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); z-index: 5; pointer-events: none; opacity: 0;
+/* a rail button's .tip is its tooltip text; one floating copy is shown beside the rail, so the tips never widen it */
+.tip { display: none; }
+.tip-float { position: fixed; z-index: 30; pointer-events: none; transform: translateY(-50%); opacity: 0;
   background: var(--ink); color: var(--paper); font-size: var(--t-xs); font-weight: 600; padding: 4px 8px; border-radius: var(--r-s); white-space: nowrap; transition: opacity .1s; }
-.tool:hover .tip, .tool:focus-visible .tip, .rail-btn:hover .tip, .rail-btn:focus-visible .tip { opacity: 1; transition-delay: .25s; }
+.tip-float.on { opacity: 1; }
 
 /* panels */
 .panel { position: relative; background: var(--paper); overflow: auto; overscroll-behavior: contain; }
@@ -177,7 +184,19 @@ main > * { min-height: 0; }
 .refs li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px var(--s2); align-items: center; font-size: var(--t-s); }
 .refs img { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; background: #fff; border: 1px solid var(--line); border-radius: var(--r-s); grid-row: span 2; }
 .refs .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.refs .acts { display: flex; gap: 4px; }
+.refs .acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.refs .name { border: 0; background: none; padding: 0; text-align: left; font: inherit; font-weight: 600; color: inherit; min-width: 0; border-radius: 2px; }
+.refs button.name { cursor: pointer; }
+.refs button.name:hover { text-decoration: underline; }
+.refs li.focus .name { color: var(--trace); }
+.refs .chip[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.mtag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 700; letter-spacing: .02em; color: #7a1f40; background: #fbe9ef; box-shadow: inset 0 0 0 1px #f0b8ca; vertical-align: 1px; white-space: nowrap; }
+.ref-tools h3 { margin: 0; font-size: var(--t-s); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-tools .lbl { font-size: var(--t-s); font-weight: 600; }
+.ref-tools input[type=number] { width: 56px; }
+.ref-tools output { font-size: var(--t-s); font-variant-numeric: tabular-nums; min-width: 56px; text-align: center; }
+.ref-tools [hidden] { display: none !important; }
+.ref-tools hr { border: 0; border-top: 1px dashed #f0b8ca; margin: 2px 0; width: 100%; }
 .refs .empty { display: block; }
 .trace-tools { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-radius: var(--r-m); background: #fbe9ef; box-shadow: inset 3px 0 0 var(--trace); }
 .trace-tools[hidden] { display: none; }
@@ -213,9 +232,21 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
   border-radius: 4px 4px 4px 0; color: #fff; white-space: nowrap; transition: transform .12s linear; }
 .refshelf { display: contents; }
 .refcard { margin: 0; position: relative; }
-.refcard canvas { display: block; image-rendering: pixelated; background: #f7f9f6; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.refcard canvas { display: block; image-rendering: pixelated; }
 .refcard figcaption { position: absolute; top: 100%; left: 0; margin-top: 6px; color: var(--mat-ink); font-size: var(--t-xs); white-space: nowrap; }
 .refcard::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; background: var(--trace); border-radius: 2px; opacity: .8; }
+
+/* check views (flip, greyscale, squint): view only, the pixels are never changed */
+#cv, .refcard canvas, .preview canvas { filter: var(--vf, none); }
+.preview canvas { filter: var(--vf-small, var(--vf, none)); }
+.v-flip #cv { transform: scaleX(-1); }
+.v-flip .preview canvas { transform: scaleX(-1); }
+.viewbadge { position: absolute; left: var(--s3); top: calc(44px + var(--s3)); z-index: 4; display: flex; align-items: center; gap: 6px;
+  padding: 3px 3px 3px 10px; border-radius: var(--r-m); background: var(--tape); color: var(--ink); font-size: var(--t-xs); font-weight: 700;
+  box-shadow: 0 6px 16px -6px rgba(0,0,0,.4); }
+.viewbadge[hidden] { display: none; }
+.viewbadge button { border: 0; background: rgba(22,34,30,.12); border-radius: var(--r-s); font-size: var(--t-xs); font-weight: 700; padding: 3px 8px; }
+.viewbadge button:hover { background: rgba(22,34,30,.22); }
 
 /* ---- stage: the mat above, the frame timeline below ---- */
 .stage { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
@@ -256,11 +287,18 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 /* preview: the sprite at real size, the size players will see */
 .preview { display: flex; gap: var(--s3); align-items: flex-end; flex-wrap: wrap; padding: var(--s3); border-radius: var(--r-m);
   background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; overflow: auto; max-height: 320px; }
-.preview.dark { background: #1b2420; }
+.preview.dark, .preview[data-bg="dark"] { background: #1b2420; }
+.preview[data-bg="grey"] { background: #808080; }
+.preview[data-bg="brown"] { background: #5b4a3a; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip.bgc { display: inline-flex; align-items: center; gap: 5px; }
+.chip.bgc i { width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.3); }
+.chip.bgc[aria-pressed="true"] i { box-shadow: 0 0 0 1px rgba(255,255,255,.55); }
 .preview figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .preview canvas { image-rendering: pixelated; display: block; }
 .preview figcaption { font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
-.preview.dark figcaption { color: var(--mat-dim); }
+.preview.dark figcaption, .preview[data-bg="dark"] figcaption, .preview[data-bg="brown"] figcaption { color: var(--mat-dim); }
+.preview[data-bg="grey"] figcaption { color: #1b2420; }
 
 /* check results */
 .issues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); max-height: 220px; overflow: auto; overscroll-behavior: contain; }
@@ -362,6 +400,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   .bar { position: sticky; bottom: 0; order: 4; height: 30px; gap: var(--s3); overflow: hidden; }
   .bar .coords { min-width: 0; }
   .bar #curHex { display: none; }
+  .sprites { flex-wrap: wrap; height: auto; min-width: 0; max-width: 100%; }
+  .sprite-btn { min-width: 0; }
   .zoombox input[type=range] { display: none; }
 }
 @media (pointer: coarse) {
@@ -411,6 +451,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <button class="rail-btn" id="undo" data-icon="undo" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
     <button class="rail-btn" id="redo" data-icon="redo" aria-label="Redo" aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z"><span class="tip">Redo</span></button>
     <button class="rail-btn" id="gridBtn" data-icon="grid" aria-label="Grid lines" aria-pressed="true" aria-keyshortcuts="#"><span class="tip">Grid lines (#)</span></button>
+    <span class="sep" aria-hidden="true"></span>
+    <div role="group" aria-label="Check views" style="display:contents">
+      <button class="rail-btn" id="flipBtn" data-icon="flip" aria-label="Flip the view left to right" aria-pressed="false" aria-keyshortcuts="F"><span class="tip">Flip the view, not the pixels (F)</span></button>
+      <button class="rail-btn" id="greyBtn" data-icon="grey" aria-label="Greyscale view" aria-pressed="false" aria-keyshortcuts="V"><span class="tip">Greyscale: check values (V)</span></button>
+      <button class="rail-btn" id="squintBtn" data-icon="squint" aria-label="Squint: blur the view" aria-pressed="false" aria-keyshortcuts="Q"><span class="tip">Squint: blur to catch banding (Q)</span></button>
+    </div>
   </nav>
 
   <aside class="panel left" aria-label="Sprite settings">
@@ -468,15 +514,40 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <label class="btn" for="refFile">Add images…</label>
           <input type="file" id="refFile" class="vh" multiple accept="image/png,image/gif,image/jpeg,image/webp">
         </div>
-        <div class="trace-tools" id="traceTools" hidden>
-          <label class="toggle" for="refOpacity">Trace opacity</label>
-          <input type="range" id="refOpacity" min="10" max="100" value="45">
+        <div class="trace-tools ref-tools" id="traceTools" role="group" aria-labelledby="rtName" hidden>
+          <h3 id="rtName"></h3>
+          <p class="hint" id="rtMeasure" hidden>Measure only: its licence allows measuring and comparing, not tracing or copying, so Trace and Onion are off.</p>
           <div class="row">
-            <label for="refSize" style="font-size:13px;font-weight:600">Size</label>
-            <select id="refSize"><option value="1">Actual</option><option value="fit">Fit the sprite</option><option value="0.5">Half</option><option value="2">Double</option><option value="4">4×</option></select>
+            <span class="lbl" id="rtCellLbl">Cell</span>
+            <label class="vh" for="rtCw">Cell width in pixels</label>
+            <input type="number" id="rtCw" min="1" max="1024" inputmode="numeric">
+            <span aria-hidden="true">×</span>
+            <label class="vh" for="rtCh">Cell height in pixels</label>
+            <input type="number" id="rtCh" min="1" max="1024" inputmode="numeric">
+            <button class="chip" id="rtWhole" aria-pressed="false" title="Use the whole image, not one cell">Whole</button>
           </div>
-          <button class="btn" id="moveTrace" aria-pressed="false">Move trace</button>
-          <p class="hint">The trace sits on top of your pixels. Drag it in Move mode, or nudge it with Option and the arrow keys.</p>
+          <div class="row" id="rtIdxRow">
+            <button class="chip" id="rtPrev" aria-label="Previous cell" title="Previous cell ([)">‹</button>
+            <output id="rtIdx" aria-live="polite"></output>
+            <button class="chip" id="rtNext" aria-label="Next cell" title="Next cell (])">›</button>
+            <label class="toggle"><input type="checkbox" id="rtFollow"> Follow frame</label>
+          </div>
+          <label class="toggle"><input type="checkbox" id="rtRuler" checked> Numbered pixel grid</label>
+          <hr>
+          <label class="toggle"><input type="checkbox" id="rtOnion"> Onion-skin over the frame</label>
+          <label class="vh" for="rtOnionOp">Onion opacity</label>
+          <input type="range" id="rtOnionOp" min="5" max="90" value="35">
+          <div id="rtTrace">
+            <hr>
+            <label class="toggle" for="refOpacity">Trace opacity</label>
+            <input type="range" id="refOpacity" min="10" max="100" value="45">
+            <div class="row" style="margin-top:8px">
+              <label for="refSize" style="font-size:13px;font-weight:600">Size</label>
+              <select id="refSize"><option value="1">Actual</option><option value="fit">Fit the sprite</option><option value="0.5">Half</option><option value="2">Double</option><option value="4">4×</option></select>
+            </div>
+            <button class="btn" id="moveTrace" aria-pressed="false" style="margin-top:8px">Move trace</button>
+          </div>
+          <p class="hint">Trace and onion sit on top of your pixels. Drag them in Move mode, or nudge with Option and the arrow keys. Show puts the cell beside the canvas at the same pixel size.</p>
         </div>
       </div>
     </details>
@@ -565,6 +636,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <p class="vh" id="cvHelp">Arrow keys move the cursor, Shift with an arrow moves 8 pixels. Space or Enter uses the current tool. For Line and Box, press Space at each end. Escape cancels.</p>
     <div class="refshelf" id="refShelf"></div>
   </div>
+  <div class="viewbadge" id="viewBadge" hidden><span id="viewBadgeText" role="status"></span><button id="viewReset" title="Turn off flip, greyscale and squint">Reset view</button></div>
   <div class="zoombox" role="group" aria-label="Zoom">
     <button id="zoomOut" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−, or ⌘ scroll)">−</button>
     <input type="range" id="zoom" min="1" max="64" value="16" aria-label="Zoom level">
@@ -596,7 +668,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <figure><canvas id="pv1" role="img" aria-label="Preview at real size"></canvas><figcaption>1×</figcaption></figure>
           <figure><canvas id="pv2" role="img" aria-label="Preview at double size"></canvas><figcaption>2×</figcaption></figure>
         </div>
-        <label class="toggle"><input type="checkbox" id="pvDark"> Dark backdrop</label>
+        <div class="chips" role="group" aria-label="Backdrop, for the preview and the canvas" id="bgChips">
+          <button class="chip bgc" data-bg="checker" aria-pressed="true" title="Checkerboard: shows what is transparent (K cycles)"><i style="background:repeating-conic-gradient(#c9d0c8 0 25%,#fff 0 50%) 0 0/6px 6px"></i>Checker</button>
+          <button class="chip bgc" data-bg="grey" aria-pressed="false" title="Neutral grey #808080: catches contrast drops (K cycles)"><i style="background:#808080"></i>Grey</button>
+          <button class="chip bgc" data-bg="brown" aria-pressed="false" title="Muddy brown #5b4a3a, like a game floor (K cycles)"><i style="background:#5b4a3a"></i>Brown</button>
+          <button class="chip bgc" data-bg="dark" aria-pressed="false" title="Dark #1b2420 (K cycles)"><i style="background:#1b2420"></i>Dark</button>
+        </div>
       </div>
     </section>
     <section class="group">
@@ -609,8 +686,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         <ul class="issues" id="lintList" aria-live="polite"></ul>
         <div class="row" id="cmpRow" hidden>
           <label for="cmpRef" style="font-size:13px;font-weight:600">Compare with</label>
-          <select id="cmpRef" style="flex:1;min-width:0"></select>
+          <select id="cmpRef" style="flex:1 1 100%;min-width:0"></select>
           <button class="btn" id="runCmp">Compare</button>
+          <button class="btn" id="runDiff" hidden title="Mark every pixel that differs from the reference (its chosen cell)">Diff</button>
         </div>
         <ul class="issues" id="cmpList" aria-live="polite"></ul>
       </div>
@@ -652,6 +730,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   <span class="msg" id="status" role="status" aria-live="polite"></span>
   <span class="conn" id="conn" role="status" aria-live="polite">Connecting…</span>
 </footer>
+
+<div class="tip-float" id="tipFloat" aria-hidden="true"></div>
 
 <dialog id="pickDialog" class="picker" aria-labelledby="pickHead">
   <div class="pick-top">
@@ -893,7 +973,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const switched = !doc || doc.id !== s.id;
       const resized = switched || doc.width !== s.width || doc.height !== s.height;
       doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
-      if (switched) { lintMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
+      if (switched) { lintMarks = []; diffMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
       W = s.width; H = s.height; layers = s.layers; frames = s.frames;
       if (!layers.some(l => l.id === curLayer)) curLayer = ([...layers].reverse().find(l => !l.draft) || layers[layers.length - 1]).id;
       curFrame = Math.min(curFrame, frames.length - 1);
@@ -946,7 +1026,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (p) {
         if (Number.isInteger(p.frame) && p.frame !== curFrame && frames[p.frame]) goFrame(p.frame);
         const m = $('mat'), r = cv.getBoundingClientRect(), mr = m.getBoundingClientRect();
-        const px = r.left + (p.x + .5) * cell, py = r.top + (p.y + .5) * cell;
+        const px = r.left + (flipX(p.x) + .5) * cell, py = r.top + (p.y + .5) * cell;
         if (px < mr.left + 40 || px > mr.right - 40 || py < mr.top + 40 || py > mr.bottom - 40) { m.scrollLeft += px - (mr.left + mr.width / 2); m.scrollTop += py - (mr.top + mr.height / 2); }
       }
     });
@@ -1310,8 +1390,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function goFrame(i) {
     if (!frames.length) return;
     dropFloat(); flush(); if (lintMarks.length) { lintMarks = []; $('lintList').innerHTML = ''; }
+    if (diffMarks.length) { diffMarks = []; $('cmpList').innerHTML = ''; }
     curFrame = (i + frames.length) % frames.length;
     recomposite(); renderFrames(); draw();
+    if (refs().some(r => refMeta(r.name).follow)) { drawRef(); renderRefTools(); }
   }
   $('addFrame').onclick = async () => { const j = await api('frames', { add: { after: curFrame, copy: true } }); if (j && j.frame !== undefined) { curFrame = j.frame; recomposite(); renderFrames(); draw(); } };
   armed($('delFrame'), 'Delete it?', () => api('frames', { remove: curFrame }));
@@ -1477,8 +1559,42 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('pvSingle').onclick = () => setPv('single');
   $('pvTile').onclick = () => setPv('tile');
   $('pvOffset').onclick = () => { pvOffset = !pvOffset; $('pvOffset').setAttribute('aria-pressed', pvOffset); drawPreview(); };
-  $('pvDark').checked = store.get('tandem.pvDark') === '1'; $('preview').classList.toggle('dark', $('pvDark').checked);
-  $('pvDark').onchange = e => { store.set('tandem.pvDark', e.target.checked ? '1' : '0'); $('preview').classList.toggle('dark', e.target.checked); };
+
+  // ---- check views (pixel-art-engineer §1: flip, greyscale, squint, neutral backdrops) ----
+  // View only: nothing here changes a pixel. Remembered in this browser.
+  const BGS = { checker: null, grey: '#808080', brown: '#5b4a3a', dark: '#1b2420' };
+  const BG_NAMES = { checker: 'checkerboard', grey: 'neutral grey', brown: 'muddy brown', dark: 'dark' };
+  let view = { flip: false, grey: false, squint: false, bg: 'checker' };
+  try { view = { ...view, ...JSON.parse(store.get('tandem.view') || '{}') }; } catch {}
+  if (!BGS.hasOwnProperty(view.bg)) view.bg = 'checker';
+  if (store.get('tandem.pvDark') === '1' && !store.get('tandem.view')) view.bg = 'dark'; // the old dark-backdrop toggle
+  const flipX = x => (view.flip ? W - 1 - x : x);  // data column <-> screen column on the main canvas
+  function applyView(changed) {
+    store.set('tandem.view', JSON.stringify(view));
+    document.body.classList.toggle('v-flip', view.flip);
+    for (const [id, on] of [['flipBtn', view.flip], ['greyBtn', view.grey], ['squintBtn', view.squint]]) $(id).setAttribute('aria-pressed', on);
+    $('bgChips').querySelectorAll('[data-bg]').forEach(b => b.setAttribute('aria-pressed', b.dataset.bg === view.bg));
+    $('preview').dataset.bg = view.bg;
+    viewFilters();
+    const on = [view.flip && 'Flipped', view.grey && 'Greyscale', view.squint && 'Squint'].filter(Boolean);
+    $('viewBadge').hidden = !on.length; $('viewBadgeText').textContent = on.length ? `${on.join(' · ')} view` : '';
+    if (changed) note(changed);
+    draw(); drawRef(); renderTags(); drawPreview();
+  }
+  // Squint blurs by under half a sprite pixel at the current zoom, so it reads the same at any zoom.
+  function viewFilters() {
+    const f = k => [view.grey && 'grayscale(1)', view.squint && `blur(${Math.max(1, k).toFixed(1)}px)`].filter(Boolean).join(' ') || 'none';
+    document.body.style.setProperty('--vf', f((cell || 8) * 0.4));
+    document.body.style.setProperty('--vf-small', f(1));
+  }
+  const toggleView = (k, label) => { view[k] = !view[k]; applyView(`${label} ${view[k] ? 'on' : 'off'}. The pixels are unchanged.`); };
+  $('flipBtn').onclick = () => toggleView('flip', 'Flipped view');
+  $('greyBtn').onclick = () => toggleView('grey', 'Greyscale');
+  $('squintBtn').onclick = () => toggleView('squint', 'Squint');
+  $('viewReset').onclick = () => { view.flip = view.grey = view.squint = false; applyView('View reset.'); cv.focus(); };
+  const setBg = bg => { view.bg = bg; applyView(`Backdrop: ${BG_NAMES[bg]}.`); };
+  $('bgChips').onclick = e => { const b = e.target.closest('[data-bg]'); if (b) setBg(b.dataset.bg); };
+  const cycleBg = () => { const k = Object.keys(BGS); setBg(k[(k.indexOf(view.bg) + 1) % k.length]); };
   function schedulePreview() { if (pvPending) return; pvPending = true; requestAnimationFrame(() => { pvPending = false; drawPreview(); }); }
   function drawPreview() {
     if (!doc || !W) return;
@@ -1521,12 +1637,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   const snapNear = v => (snapOn() ? Math.round(v / tile()) * tile() : v);
 
   // ---- reference size ----
-  function refScale(img) {
-    const v = (refView.size || {})[refView.trace] ?? '1';
-    if (v === 'fit') return Math.min(W / img.width, H / img.height);
+  function refScale(r) {
+    const v = (refView.size || {})[refView.trace] ?? '1', c = refCell(r);
+    if (v === 'fit') return Math.min(W / c.w, H / c.h);
     return Number(v) || 1;
   }
-  $('refSize').onchange = e => { refView.size = refView.size || {}; refView.size[refView.trace] = e.target.value; saveView(); draw(); };
+  $('refSize').onchange = e => { refView.size = refView.size || {}; refView.size[refView.focus] = e.target.value; saveView(); draw(); };
 
   // ---- check: lint this frame, compare with a reference ----
   let lintMarks = [];
@@ -1551,10 +1667,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     draw();
   }
   $('runLint').onclick = runLint;
-  $('clearLint').onclick = () => { lintMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
+  $('clearLint').onclick = () => { lintMarks = []; diffMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
   function renderCmpRefs() {
     const pngs = refs().filter(r => /\.png$/i.test(r.name));
-    $('cmpRow').hidden = !pngs.length;
+    $('cmpRow').hidden = !pngs.length; probeDiff();
     const sel = $('cmpRef'), keep = sel.value; sel.innerHTML = '';
     for (const r of pngs) sel.add(new Option(r.name, r.name, false, r.name === keep));
   }
@@ -1568,6 +1684,37 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     ul.appendChild(head);
     for (const n of r.notes) { const li = document.createElement('li'); li.className = 'note'; li.textContent = n; ul.appendChild(li); }
     $('clearLint').hidden = false;
+  };
+
+  // ---- diff: pixel by pixel against the reference's chosen cell (needs the server's diff route) ----
+  let diffMarks = [], hasDiff = null;
+  async function probeDiff() {
+    if (hasDiff !== null || !doc) return;
+    try {
+      const r = await fetch(`${base()}/diff?ref=__probe__.png&frame=0`), j = await r.json().catch(() => ({}));
+      hasDiff = !(r.status === 404 && /^No route/.test(j.error || ''));
+    } catch { hasDiff = null; }
+    $('runDiff').hidden = !hasDiff;
+  }
+  const pct = v => (typeof v === 'number' ? `${Math.round(v <= 1 ? v * 100 : v)}%` : '–');
+  const shiftWords = (dx, dy) => [dx && `${Math.abs(dx)} px ${dx > 0 ? 'right' : 'left'}`, dy && `${Math.abs(dy)} px ${dy > 0 ? 'down' : 'up'}`].filter(Boolean).join(' and ');
+  $('runDiff').onclick = async () => {
+    const name = $('cmpRef').value, r = refs().find(x => x.name === name), q = new URLSearchParams({ ref: name, frame: curFrame });
+    const c = r && r.img ? refCell(r) : null;
+    if (c && !c.whole) { q.set('cell', `${c.w}x${c.h}`); q.set('index', c.index); }
+    const j = await fetch(`${base()}/diff?${q}`).then(r => r.json()).catch(() => null);
+    const ul = $('cmpList'); ul.innerHTML = '';
+    if (!j || j.error) { note((j && j.error) || 'The diff did not run.', true); return; }
+    diffMarks = (j.mismatches || []).filter(m => m[0] >= 0 && m[1] >= 0 && m[0] < W && m[1] < H);
+    const add = t => { const li = document.createElement('li'); li.className = 'note'; li.textContent = t; ul.appendChild(li); };
+    add(`Frame ${curFrame + 1} against ${name}${c && !c.whole ? `, cell ${c.index + 1}` : ''}: exact ${pct(j.exact)}, silhouette ${pct(j.silhouette)}, placement ${pct(j.placement)}.`);
+    const n = (j.mismatches || []).length;
+    add(n ? `${n} pixel${n === 1 ? '' : 's'} differ, outlined in red. Point at one to see both colours.` : 'Every pixel matches.');
+    const b = j.bestShift;
+    if (b && (b.dx || b.dy)) add(`Moved ${shiftWords(b.dx, b.dy)}, yours would match ${pct(b.exact)} exactly: the shape may be right but misplaced.`);
+    $('clearLint').hidden = false;
+    note(`Diff: exact ${pct(j.exact)}, ${n} pixel${n === 1 ? '' : 's'} differ.`);
+    draw();
   };
 
   // ---- tools ----
@@ -1672,7 +1819,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   // ---- references ----
   // Images live in one project library; each sprite attaches the ones it uses.
   // Which are shown or traced, and where the trace sits, is remembered per sprite in this browser.
-  let library = [];        // [{name, url, img}] every image in the library
+  let library = [], libLoaded = false;  // [{name, url, img}] every image in the library
   let refView = { shown: [], trace: null, pos: {} };
   const viewKey = () => `tandem.refs.${doc ? doc.id : docId}`;
   function loadView() { try { refView = JSON.parse(store.get(viewKey()) || 'null') || { shown: [], trace: null, pos: {} }; } catch { refView = { shown: [], trace: null, pos: {} }; } refView.pos = refView.pos || {}; }
@@ -1687,24 +1834,73 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       library = await Promise.all(list.map(r => old.get(r.name)?.url === r.url ? old.get(r.name) : new Promise(res => {
         const img = new Image(); img.onload = () => res({ ...r, img }); img.onerror = () => res({ ...r, img: null }); img.src = r.url;
       })));
-      renderRefList(); draw(); drawRef();
+      libLoaded = true; renderRefList(); draw(); drawRef();
     } catch {}
   }
   const refPost = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, ...body }) });
+  // ---- reference cells: one frame of a sheet, chosen per reference (remembered in this browser) ----
+  let refCells = {};
+  try { refCells = JSON.parse(store.get('tandem.refcells') || '{}') || {}; } catch {}
+  const refMeta = name => refCells[name] || {};
+  function setMeta(name, patch) {
+    refCells[name] = { ...refMeta(name), ...patch }; store.set('tandem.refcells', JSON.stringify(refCells));
+    renderRefTools(); drawRef(); draw();
+  }
+  const measureOnly = r => !!(r && (r.measureOnly ?? r.meta?.measureOnly));
+  const MEASURE_WHY = 'Measure only: this reference’s licence allows measuring and comparing, not tracing, onion-skinning or copying.';
+  // The crop of the image to use: its chosen cell (row by row, from 0), or the whole image.
+  function refCell(r) {
+    const iw = r.img.width, ih = r.img.height, m = refMeta(r.name);
+    if (m.w > 0 && m.h > 0 && m.w <= iw && m.h <= ih && !(m.w === iw && m.h === ih)) {
+      const cols = Math.floor(iw / m.w), count = cols * Math.floor(ih / m.h);
+      const index = m.follow ? curFrame % count : Math.max(0, Math.min(count - 1, m.index || 0));
+      return { sx: (index % cols) * m.w, sy: Math.floor(index / cols) * m.h, w: m.w, h: m.h, index, count, whole: false };
+    }
+    return { sx: 0, sy: 0, w: iw, h: ih, index: 0, count: 1, whole: true };
+  }
+  // A first guess at the cell: the sprite's size if the sheet divides into it, a "sheetN" name, or square cells in a strip.
+  function guessCell(r) {
+    const iw = r.img.width, ih = r.img.height, n = Number((r.name.match(/sheet[_-]?(\d+)/i) || [])[1]);
+    if (iw % W === 0 && ih % H === 0 && (iw > W || ih > H)) return { w: W, h: H };
+    if (n > 1 && iw % n === 0) return { w: iw / n, h: ih };
+    if (iw > ih && iw % ih === 0) return { w: ih, h: ih };
+    return null;
+  }
+  const refRuler = name => refMeta(name).ruler !== false;
+  function focusRef(name) {
+    refView.focus = name; saveView();
+    const r = refs().find(x => x.name === name);
+    if (r && r.img && !refCells[name]) { const g = guessCell(r); if (g) { setMeta(name, { ...g, index: 0 }); } }
+    renderRefList(); drawRef(); draw();
+  }
   function renderRefList() {
     if (!doc) return;
-    if (refView.trace && !refs().some(r => r.name === refView.trace)) refView.trace = null;
+    // forget a detached reference, but only once the library has loaded (before that every name looks detached)
+    if (libLoaded) for (const k of ['trace', 'onion', 'focus']) if (refView[k] && !refs().some(r => r.name === refView[k])) refView[k] = null;
+    if (!refView.focus && refView.trace) refView.focus = refView.trace;
     const ul = $('refList'); ul.innerHTML = '';
     for (const r of refs()) {
-      const li = document.createElement('li');
+      const mo = measureOnly(r);
+      const li = document.createElement('li'); if (refView.focus === r.name) li.className = 'focus';
       const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 36; im.height = 36;
-      const name = document.createElement('span'); name.className = 'name'; name.textContent = r.name; name.title = r.name + (r.img ? ` (${r.img.width}×${r.img.height})` : '');
+      const head = document.createElement('span'); head.style.cssText = 'display:flex;align-items:center;min-width:0';
+      const name = document.createElement('button'); name.className = 'name'; name.textContent = r.name;
+      name.title = `${r.name}${r.img ? ` (${r.img.width}×${r.img.height})` : ''}: cell, grid and onion settings`;
+      name.setAttribute('aria-pressed', refView.focus === r.name); name.setAttribute('aria-label', `Settings for ${r.name}`);
+      name.onclick = () => focusRef(refView.focus === r.name ? null : r.name);
+      head.appendChild(name);
+      if (mo) { const t = document.createElement('span'); t.className = 'mtag'; t.textContent = 'measure only'; t.title = MEASURE_WHY; head.appendChild(t); }
       const acts = document.createElement('span'); acts.className = 'acts';
       const btn = (label, pressed, fn, aria) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; if (pressed !== null) b.setAttribute('aria-pressed', pressed); b.setAttribute('aria-label', `${aria} ${r.name}`); b.onclick = fn; acts.appendChild(b); return b; };
-      btn('Show', refView.shown.includes(r.name), () => { toggle(refView.shown, r.name); saveView(); renderRefList(); drawRef(); }, 'Show beside the canvas:');
-      btn('Trace', refView.trace === r.name, () => { refView.trace = refView.trace === r.name ? null : r.name; if (!refView.trace) setMove(false); saveView(); renderRefList(); draw(); }, 'Trace over the canvas:');
+      btn('Show', refView.shown.includes(r.name), () => { toggle(refView.shown, r.name); if (refView.shown.includes(r.name)) refView.focus = r.name; saveView(); focusRef(refView.focus); }, 'Show beside the canvas:');
+      const tb = btn('Trace', refView.trace === r.name && !mo, () => {
+        if (mo) { note(MEASURE_WHY, true); return; }
+        refView.trace = refView.trace === r.name ? null : r.name; if (!refView.trace) setMove(false); else refView.focus = r.name;
+        saveView(); focusRef(refView.focus);
+      }, 'Trace over the canvas:');
+      if (mo) { tb.setAttribute('aria-disabled', 'true'); tb.title = MEASURE_WHY; tb.setAttribute('aria-describedby', 'rtMeasure'); }
       armed(btn('Detach', null, () => {}, 'Detach from this sprite:'), 'Sure?', () => api('refs', { remove: r.name }));
-      li.append(im, name, acts); ul.appendChild(li);
+      li.append(im, head, acts); ul.appendChild(li);
     }
     if (!refs().length) { const li = document.createElement('li'); li.className = 'hint empty'; li.textContent = 'No references on this sprite. Add images, drop them on the mat, or use one from the library.'; ul.appendChild(li); }
     // the rest of the library, ready to attach here
@@ -1723,10 +1919,51 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       acts.append(use, del); li.append(im, name, acts); ll.appendChild(li);
     }
     $('refCount').textContent = refs().length || '';
-    renderCmpRefs();
-    $('traceTools').hidden = !refView.trace;
-    if (refView.trace) $('refSize').value = (refView.size || {})[refView.trace] ?? '1';
+    renderCmpRefs(); renderRefTools();
   }
+  // The panel under the list: settings for the reference whose name was picked (or the traced one).
+  function renderRefTools() {
+    const r = refs().find(x => x.name === refView.focus);
+    $('traceTools').hidden = !r || !r.img; if (!r || !r.img) return;
+    const m = refMeta(r.name), c = refCell(r), mo = measureOnly(r);
+    $('rtName').textContent = `${r.name}, ${r.img.width}×${r.img.height}`;
+    $('rtMeasure').hidden = !mo;
+    if (document.activeElement !== $('rtCw')) $('rtCw').value = c.w;
+    if (document.activeElement !== $('rtCh')) $('rtCh').value = c.h;
+    $('rtWhole').setAttribute('aria-pressed', c.whole);
+    $('rtIdxRow').hidden = c.whole;
+    $('rtIdx').textContent = `${c.index + 1} of ${c.count}`;
+    $('rtFollow').checked = !!m.follow; $('rtPrev').disabled = $('rtNext').disabled = !!m.follow;
+    $('rtRuler').checked = refRuler(r.name);
+    $('rtOnion').checked = refView.onion === r.name && !mo; $('rtOnion').disabled = mo;
+    $('rtOnionOp').value = refView.onionOp ?? 35; $('rtOnionOp').disabled = mo || refView.onion !== r.name;
+    $('rtTrace').hidden = refView.trace !== r.name || mo;
+    $('refSize').value = (refView.size || {})[r.name] ?? '1';
+  }
+  const focused = () => refs().find(x => x.name === refView.focus);
+  function setCellSize() {
+    const r = focused(); if (!r || !r.img) return;
+    const w = Math.round(Number($('rtCw').value)), h = Math.round(Number($('rtCh').value));
+    if (!(w >= 1 && h >= 1 && w <= r.img.width && h <= r.img.height)) { note(`A cell is 1 to ${r.img.width} wide and 1 to ${r.img.height} high: the image is ${r.img.width}×${r.img.height}.`, true); renderRefTools(); return; }
+    setMeta(r.name, { w, h, index: 0 });
+    const c = refCell(r); note(c.whole ? `${r.name}: whole image.` : `${r.name}: ${c.count} cells of ${w}×${h}.`);
+  }
+  $('rtCw').onchange = $('rtCh').onchange = setCellSize;
+  $('rtWhole').onclick = () => { const r = focused(); if (!r || !r.img) return;
+    if (refCell(r).whole) { const g = guessCell(r); if (g) setMeta(r.name, { ...g, index: 0 }); else { $('rtCw').focus(); note('Type a cell size to split this image into frames.'); } }
+    else setMeta(r.name, { w: 0, h: 0, index: 0 }); };
+  function stepCell(d) {
+    const r = focused(); if (!r || !r.img) return false; const c = refCell(r); if (c.whole) return false;
+    if (refMeta(r.name).follow) { note('The cell follows the frame. Turn off “Follow frame” to pick one.'); return true; }
+    setMeta(r.name, { index: (c.index + d + c.count) % c.count }); return true;
+  }
+  $('rtPrev').onclick = () => stepCell(-1);
+  $('rtNext').onclick = () => stepCell(1);
+  $('rtFollow').onchange = e => { const r = focused(); if (r) setMeta(r.name, { follow: e.target.checked }); };
+  $('rtRuler').onchange = e => { const r = focused(); if (r) setMeta(r.name, { ruler: e.target.checked }); };
+  $('rtOnion').onchange = e => { const r = focused(); if (!r) return; if (measureOnly(r)) { e.target.checked = false; note(MEASURE_WHY, true); return; }
+    refView.onion = e.target.checked ? r.name : null; if (!movingRef()) setMove(false); saveView(); renderRefTools(); draw(); };
+  $('rtOnionOp').oninput = e => { refView.onionOp = Number(e.target.value); saveView(); draw(); };
   const toggle = (arr, v) => { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); };
   async function addRefs(files) {
     for (const f of files) {
@@ -1738,28 +1975,74 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
     saveView(); loadRefs();
   }
+  // Numbered pixel grid over a reference: a line per pixel at useful zoom, heavier every 4 or 8, numbers on the edges.
+  // inside: numbers inside the top and left edges (over the canvas); otherwise in a 16px margin above and left.
+  const TRACE = '#e8618c';
+  function pixelRuler(c, w, h, s, o = {}) {
+    const step = s >= 16 ? 4 : 8, bx = i => Math.round((o.flip ? w - i : i) * s) + .5, by = j => Math.round(j * s) + .5;
+    if (step * s < 6) return;
+    c.save(); c.lineWidth = 1;
+    if (s >= 4) {
+      c.strokeStyle = 'rgba(232,97,140,.3)'; c.beginPath();
+      for (let i = 1; i < w; i++) if (i % step) { c.moveTo(bx(i), 0); c.lineTo(bx(i), h * s); }
+      for (let j = 1; j < h; j++) if (j % step) { c.moveTo(0, by(j)); c.lineTo(w * s, by(j)); }
+      c.stroke();
+    }
+    c.strokeStyle = 'rgba(232,97,140,.9)'; c.beginPath();
+    for (let i = step; i < w; i += step) { c.moveTo(bx(i), 0); c.lineTo(bx(i), h * s); }
+    for (let j = step; j < h; j += step) { c.moveTo(0, by(j)); c.lineTo(w * s, by(j)); }
+    c.stroke();
+    c.font = '700 10px "Bricolage Grotesque", system-ui, sans-serif'; c.textBaseline = 'top';
+    const every = step * Math.max(1, Math.ceil(20 / (step * s)));  // labels never run into each other
+    const label = (t, x, y, align) => {
+      c.save(); c.translate(x, y); if (o.mirrorText) c.scale(-1, 1);
+      c.textAlign = o.mirrorText ? (align === 'right' ? 'left' : 'right') : align;
+      if (o.inside) { c.lineWidth = 3; c.strokeStyle = 'rgba(22,34,30,.85)'; c.strokeText(t, 0, 0); c.fillStyle = '#ffd6e3'; }
+      else c.fillStyle = '#ffd6e3';
+      c.fillText(t, 0, 0); c.restore();
+    };
+    for (let i = 0; i < w; i += every) { const x = (o.flip ? w - 1 - i : i) * s; o.inside ? label(String(i), x + (o.mirrorText ? 2 : 2), 2, 'left') : label(String(i), x + 1, -13, 'left'); }
+    for (let j = o.inside ? every : 0; j < h; j += every) o.inside ? label(String(j), 2, j * s + 2, 'left') : label(String(j), -3, j * s + 1, 'right');
+    c.restore();
+  }
   function drawRef() {
     const shelf = $('refShelf'); shelf.innerHTML = '';
-    const dpr = window.devicePixelRatio || 1, s = cell;
+    if (!doc) return;
+    const dpr = window.devicePixelRatio || 1;
     for (const r of refs()) {
       if (!r.img || !refView.shown.includes(r.name)) continue;
-      const fig = document.createElement('figure'); fig.className = 'refcard';
-      const rc = document.createElement('canvas'), w = r.img.width, h = r.img.height;
-      rc.width = w * s * dpr; rc.height = h * s * dpr; rc.style.width = w * s + 'px'; rc.style.height = h * s + 'px';
-      rc.setAttribute('role', 'img'); rc.setAttribute('aria-label', `Reference ${r.name}`);
-      const c = rc.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingEnabled = false;
-      c.drawImage(r.img, 0, 0, w * s, h * s);
-      if (showGrid && s >= 6) gridLines(c, w, h, s);
-      const cap = document.createElement('figcaption'); cap.textContent = `${r.name}, ${w}×${h}`;
+      const cl = refCell(r), ruler = refRuler(r.name);
+      let s = cell; while (s > 1 && Math.max(cl.w, cl.h) * s * dpr > 8192) s--;  // a huge image at a big zoom would not fit in a canvas
+      const M = ruler ? 16 : 0, w = cl.w * s, h = cl.h * s;
+      const fig = document.createElement('figure'); fig.className = 'refcard'; if (M) fig.style.marginTop = `-${M}px`;
+      const rc = document.createElement('canvas');
+      rc.width = (w + M) * dpr; rc.height = (h + M) * dpr; rc.style.width = w + M + 'px'; rc.style.height = h + M + 'px';
+      if (M) rc.style.marginLeft = `-${M}px`;
+      rc.setAttribute('role', 'img');
+      rc.setAttribute('aria-label', `Reference ${r.name}${cl.whole ? '' : `, cell ${cl.index + 1} of ${cl.count}`}${view.flip ? ', flipped' : ''}`);
+      const c = rc.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingEnabled = false; c.translate(M, M);
+      if (BGS[view.bg]) { c.fillStyle = BGS[view.bg]; c.fillRect(0, 0, w, h); }
+      else { const k = Math.max(4, s / 2); for (let y = 0; y < h; y += k) for (let x = 0; x < w; x += k) { c.fillStyle = ((x / k + y / k) & 1) ? '#e4e8e3' : '#f7f9f6'; c.fillRect(x, y, k, k); } }
+      c.save(); if (view.flip) { c.translate(w, 0); c.scale(-1, 1); }
+      c.drawImage(r.img, cl.sx, cl.sy, cl.w, cl.h, 0, 0, w, h); c.restore();
+      if (ruler) pixelRuler(c, cl.w, cl.h, s, { flip: view.flip });
+      else if (showGrid && s >= 6 && !view.squint) gridLines(c, cl.w, cl.h, s);
+      c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1; c.strokeRect(-.5, -.5, w + 1, h + 1);
+      const cap = document.createElement('figcaption'); if (M) cap.style.left = '0';
+      cap.textContent = `${r.name}, ${cl.whole ? `${cl.w}×${cl.h}` : `cell ${cl.index + 1}/${cl.count}, ${cl.w}×${cl.h}`}${s !== cell ? `, ${s}×` : ''}${measureOnly(r) ? ', measure only' : ''}`;
       fig.append(rc, cap); shelf.appendChild(fig);
+      fig.onclick = () => { if (refView.focus !== r.name) focusRef(r.name); };
     }
   }
-  const traceImg = () => refs().find(r => r.name === refView.trace)?.img;
-  const tracePos = () => refView.pos[refView.trace] || [0, 0];
+  const traceRef = () => { const r = refs().find(x => x.name === refView.trace); return r && r.img && !measureOnly(r) ? r : null; };
+  const onionRef = () => { const r = refs().find(x => x.name === refView.onion); return r && r.img && !measureOnly(r) ? r : null; };
+  const movingRef = () => traceRef() || onionRef();  // what Move and Option-drag move: the trace, else the onion
+  const traceImg = () => movingRef()?.img;
+  const tracePos = () => (movingRef() && refView.pos[movingRef().name]) || [0, 0];
   function moveTrace(x, y) {
-    if (!refView.trace) return;
-    refView.pos[refView.trace] = [x, y]; saveView();
-    note(`Trace at ${x}, ${y}`); draw();
+    const r = movingRef(); if (!r) return;
+    refView.pos[r.name] = [x, y]; saveView();
+    note(`${r === traceRef() ? 'Trace' : 'Onion'} at ${x}, ${y}`); draw();
   }
   function setMove(on) { moveMode = on && !!traceImg(); $('moveTrace').setAttribute('aria-pressed', moveMode); cv.classList.toggle('moving', moveMode); }
   $('moveTrace').onclick = () => { setMove(!moveMode); cv.focus(); };
@@ -1774,7 +2057,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return Math.max(1, Math.min(64, Math.floor(avail / Math.max(W, H, 1))));
   }
   function layout() {
-    $('zoom').value = cell; $('zoomVal').textContent = `${cell}×`;
+    viewFilters(); $('zoom').value = cell; $('zoomVal').textContent = `${cell}×`;
     const dpr = window.devicePixelRatio || 1;
     cv.width = W * cell * dpr; cv.height = H * cell * dpr;
     cv.style.width = W * cell + 'px'; cv.style.height = H * cell + 'px';
@@ -1793,25 +2076,26 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       rc.width = w * dpr; rc.height = h * dpr; rc.style.width = w + 'px'; rc.style.height = h + 'px';
       const c = rc.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.font = '600 10px "Bricolage Grotesque", system-ui, sans-serif'; c.textBaseline = 'middle';
-      const at = mark ? (axis === 'x' ? mark[0] : mark[1]) : -1;
+      const fl = axis === 'x' && view.flip, cx = i => (fl ? n - 1 - i : i);  // screen slot of pixel i
+      const at0 = mark ? (axis === 'x' ? mark[0] : mark[1]) : -1, at = at0 >= 0 ? cx(at0) : -1;
       const pill = Math.max(s, 20), off = at * s + s / 2 - pill / 2; // the highlight is never narrower than its number
       if (at >= 0) { c.fillStyle = 'rgba(242,193,78,.95)'; axis === 'x' ? c.fillRect(off, 0, pill, T - 3) : c.fillRect(0, off, T - 3, pill); }
       for (let i = 0; i <= n; i++) {
         const major = i % step === 0, minor = s >= 6;
         if (!major && !minor) continue;
-        const k = major ? 7 : 3, p = i * s + .5;
+        const k = major ? 7 : 3, p = (fl ? n - i : i) * s + .5, lp = cx(i) * s + .5;  // tick at the boundary, label inside pixel i
         c.fillStyle = major ? '#d3e6da' : 'rgba(211,230,218,.45)';
         axis === 'x' ? c.fillRect(p, T - k, 1, k) : c.fillRect(T - k, p, k, 1);
-        if (major && i < n && !(at >= 0 && Math.abs(i * s - (at * s + s / 2)) < 22)) {
+        if (major && i < n && !(at >= 0 && Math.abs(cx(i) * s - (at * s + s / 2)) < 22)) {
           c.fillStyle = '#d3e6da';
-          if (axis === 'x') { c.textAlign = 'left'; c.fillText(String(i), p + 2, 5); }
+          if (axis === 'x') { c.textAlign = 'left'; c.fillText(String(i), lp + 2, 5); }
           else { c.save(); c.translate(6, p + 2); c.rotate(-Math.PI / 2); c.textAlign = 'right'; c.fillText(String(i), 0, 0); c.restore(); }
         }
       }
       if (at >= 0) {
         c.fillStyle = '#16221e'; c.font = '700 10px "Bricolage Grotesque", system-ui, sans-serif';
-        if (axis === 'x') { c.textAlign = 'center'; c.fillText(String(at), at * s + s / 2, 6); }
-        else { c.save(); c.translate(7, at * s + s / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText(String(at), 0, 0); c.restore(); }
+        if (axis === 'x') { c.textAlign = 'center'; c.fillText(String(at0), at * s + s / 2, 6); }
+        else { c.save(); c.translate(7, at * s + s / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText(String(at0), 0, 0); c.restore(); }
       }
     }
   }
@@ -1829,6 +2113,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     ellipse:['....####....', '..##....##..', '.#........#.', '.#........#.', '#..........#', '#..........#', '#..........#', '#..........#', '.#........#.', '.#........#.', '..##....##..', '....####....'],
     dither: ['#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#'],
     shade:  ['############', '#++++++++++#', '#++++++++++#', '#+++++++++.#', '#++++++++..#', '#+++++++...#', '#++++++....#', '#+++++.....#', '#++++......#', '#+++.......#', '#++........#', '############'],
+    flip:   ['.....#......', '..#..#..#...', '.##..#..##..', '###..#..#+#.', '###..#..#.+#', '###..#..#..#', '###..#..#.+#', '###..#..#+#.', '.##..#..##..', '..#..#..#...', '.....#......', '............'],
+    grey:   ['############', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '############'],
+    squint: ['............', '............', '............', '.##########.', '#..........#', '#.+.####.+.#', '#..######..#', '.##########.', '............', '............', '............', '............'],
     grid:   ['#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..'],
   };
   function iconSvg(rows) {
@@ -1840,6 +2127,27 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return `<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">${r}</svg>`;
   }
   document.querySelectorAll('[data-icon]').forEach(b => b.insertAdjacentHTML('afterbegin', iconSvg(ICONS[b.dataset.icon])));
+  // One tooltip, fixed beside the rail: tips inside the rail used to widen it (scrollWidth 205 against 51)
+  // and would be clipped now that a short window lets the rail scroll.
+  {
+    const tip = $('tipFloat'); let t = null;
+    const show = (b, delay) => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const text = b.querySelector('.tip')?.textContent; if (!text || matchMedia('(max-width: 960px)').matches) return;
+        const r = b.getBoundingClientRect(); tip.textContent = text;
+        tip.style.left = r.right + 8 + 'px'; tip.style.top = r.top + r.height / 2 + 'px'; tip.classList.add('on');
+      }, delay);
+    };
+    const hide = () => { clearTimeout(t); tip.classList.remove('on'); };
+    for (const b of document.querySelectorAll('.rail .tool, .rail .rail-btn')) {
+      b.addEventListener('pointerenter', () => show(b, 250));
+      b.addEventListener('pointerleave', hide);
+      b.addEventListener('focus', () => { if (b.matches(':focus-visible')) show(b, 0); });
+      b.addEventListener('blur', hide);
+    }
+    document.querySelector('.rail').addEventListener('scroll', hide, { passive: true });
+  }
   function gridLinesTileOnly(s) {
     const t = tile(); ctx.strokeStyle = 'rgba(22,34,30,.55)'; ctx.lineWidth = 1.5; ctx.beginPath();
     for (let x = t; x < W; x += t) { ctx.moveTo(x * s + .5, 0); ctx.lineTo(x * s + .5, H * s); }
@@ -1864,7 +2172,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const s = cell;
     ctx.clearRect(0, 0, W * s, H * s);
     const k = Math.max(4, s / 2);
-    for (let y = 0; y < H * s; y += k) for (let x = 0; x < W * s; x += k) {
+    if (BGS[view.bg]) { ctx.fillStyle = BGS[view.bg]; ctx.fillRect(0, 0, W * s, H * s); }
+    else for (let y = 0; y < H * s; y += k) for (let x = 0; x < W * s; x += k) {
       ctx.fillStyle = ((x / k + y / k) & 1) ? '#e4e8e3' : '#f7f9f6'; ctx.fillRect(x, y, k, k);
     }
     const paint = (slots, alpha) => {
@@ -1883,17 +2192,31 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const c = colourOf(drag && drag.erase ? EMPTY : slot);
       for (const [x, y] of preview) { ctx.fillStyle = c || '#f7f9f6'; ctx.fillRect(x * s, y * s, s, s); }
     }
-    if (showGrid && s >= 6) gridLines(ctx, W, H, s);
-    else if (tile()) { const keep = showGrid; ctx.save(); gridLinesTileOnly(s); ctx.restore(); }
+    // Onion: the reference's cell over the frame, at sprite scale, faint enough to paint against.
+    const on = onionRef();
+    if (on) {
+      const c = refCell(on), [ox, oy] = refView.pos[on.name] || [0, 0];
+      ctx.save(); ctx.globalAlpha = (refView.onionOp ?? 35) / 100; ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(on.img, c.sx, c.sy, c.w, c.h, ox * s, oy * s, c.w * s, c.h * s); ctx.restore();
+    }
+    if (showGrid && s >= 6 && !view.squint) gridLines(ctx, W, H, s);
+    else if (tile() && !view.squint) { ctx.save(); gridLinesTileOnly(s); ctx.restore(); }
     drawSelection(s);
     // The trace sits on top of the pixels, so it stays visible over finished areas.
-    const ti = traceImg();
-    if (ti) {
-      const [tx, ty] = tracePos(), k = refScale(ti);
+    const tr = traceRef();
+    if (tr) {
+      const [tx, ty] = tracePos(), k = refScale(tr), c = refCell(tr);
       ctx.save(); ctx.globalAlpha = $('refOpacity').value / 100; ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(ti, tx * s, ty * s, ti.width * k * s, ti.height * k * s); ctx.restore();
-      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--trace'); ctx.lineWidth = moveMode ? 2.5 : 1.5;
-      ctx.strokeRect(tx * s + .5, ty * s + .5, ti.width * k * s - 1, ti.height * k * s - 1); ctx.restore();
+      ctx.drawImage(tr.img, c.sx, c.sy, c.w, c.h, tx * s, ty * s, c.w * k * s, c.h * k * s); ctx.restore();
+      if (refRuler(tr.name)) { ctx.save(); ctx.translate(tx * s, ty * s); pixelRuler(ctx, c.w, c.h, k * s, { inside: true, mirrorText: view.flip }); ctx.restore(); }
+      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = TRACE; ctx.lineWidth = moveMode ? 2.5 : 1.5;
+      ctx.strokeRect(tx * s + .5, ty * s + .5, c.w * k * s - 1, c.h * k * s - 1); ctx.restore();
+    }
+    // Diff: every pixel that differs from the reference cell, outlined in red.
+    if (diffMarks.length) {
+      ctx.save(); ctx.lineWidth = Math.max(1.5, Math.min(3, s / 6));
+      for (const [x, y] of diffMarks) { ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x * s + .5, y * s + .5, s - 1, s - 1); ctx.strokeStyle = '#d6243a'; ctx.strokeRect(x * s + 1.5, y * s + 1.5, s - 3, s - 3); }
+      ctx.restore();
     }
     const now = performance.now();
     flashes = flashes.filter(f => now - f.t < 1400);
@@ -1936,7 +2259,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       let t = tagEls.get(p.author);
       if (!t) { t = document.createElement('div'); t.className = 'tag'; t.setAttribute('aria-hidden', 'true'); $('board').appendChild(t); tagEls.set(p.author, t); }
       t.textContent = p.author; t.style.background = tagOf(p.author);
-      t.style.transform = `translate(${p.x * cell - 1}px, calc(${p.y * cell}px - 100%))`;
+      t.style.transform = `translate(${flipX(p.x) * cell - 1}px, calc(${p.y * cell}px - 100%))`;
     }
     for (const [k, t] of tagEls) if (!live.has(k)) { t.remove(); tagEls.delete(k); }
     draw();
@@ -1978,7 +2301,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function pick(x, y) { const s = px[y * W + x]; if (s !== undefined && s !== EMPTY) { selectSlot(s); note(`Picked colour ${s + 1}`); } }
 
   // ---- pointer ----
-  const cellAt = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / cell), Math.floor((e.clientY - r.top) / cell)]; };
+  const cellAt = e => { const r = cv.getBoundingClientRect(); return [flipX(Math.floor((e.clientX - r.left) / cell)), Math.floor((e.clientY - r.top) / cell)]; };
   let traceDrag = null;
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('pointerdown', e => {
@@ -2014,7 +2337,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       sel = normRect(x0, y0, x1, y1); draw(); return;
     }
     if (x < 0 || y < 0 || x >= W || y >= H) { if (hover) { hover = null; draw(); } return; }
-    if (!hover || hover[0] !== x || hover[1] !== y) { hover = [x, y]; $('coords').textContent = `${x}, ${y}`; sendCursor(x, y); }
+    if (!hover || hover[0] !== x || hover[1] !== y) {
+      hover = [x, y]; $('coords').textContent = `${x}, ${y}`; sendCursor(x, y);
+      const d = diffMarks.find(m => m[0] === x && m[1] === y);
+      if (d) note(`${x}, ${y} differs: yours ${d[2] ?? 'empty'}, the reference ${d[3] ?? 'empty'}.`);
+    }
     if (drag) {
       if (isBrush() && stroke) for (const [a, b] of lineCells(drag.x, drag.y, x, y).slice(1)) strokePoint(a, b);
       if (isBrush()) { drag.x = x; drag.y = y; }
@@ -2032,6 +2359,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   cv.addEventListener('pointerleave', () => { hover = null; $('coords').textContent = '–'; draw(); });
 
   // ---- keyboard drawing on the canvas ----
+  // Arrows move the way they point on screen, so in the flipped view Left moves to a higher column.
+  const screenArrow = key => { const a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key]; return a && view.flip ? [-a[0], a[1]] : a; };
   cv.addEventListener('focus', () => { if (!kcur) kcur = [Math.floor(W / 2), Math.floor(H / 2)]; announce(); draw(); });
   cv.addEventListener('blur', () => draw());
   function announce() {
@@ -2043,7 +2372,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   cv.addEventListener('keydown', e => {
     if (tool === 'select') return; // the selection's own keys (arrows, Enter, Escape) are handled page-wide
     if (!kcur) kcur = [Math.floor(W / 2), Math.floor(H / 2)];
-    const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    const arrow = screenArrow(e.key);
     if (arrow) {
       e.preventDefault();
       if (moveMode || e.altKey) { if (traceImg()) { const [tx, ty] = tracePos(); moveTrace(tx + arrow[0], ty + arrow[1]); } return; }
@@ -2080,7 +2409,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (e.key === 'Enter' && (float || sel)) { e.preventDefault(); dropFloat(); sel = null; draw(); return; }
       if (e.key === 'Escape' && (float || sel)) { e.preventDefault(); if (float) cancelFloat(); else { sel = null; draw(); } return; }
       if (e.shiftKey && ['H', 'V', 'R'].includes(e.key)) { e.preventDefault(); transform(e.key.toLowerCase()); return; }
-      const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      const arrow = screenArrow(e.key);
       if (arrow && (float || sel) && !e.altKey) { e.preventDefault(); if (lift()) { const n = snapOn() ? tile() : e.shiftKey ? 8 : 1; float.x += arrow[0] * n; float.y += arrow[1] * n; draw(); } return; }
     }
     if ((e.metaKey || e.ctrlKey) && k === 'v') { e.preventDefault(); selPaste(); return; }
@@ -2092,6 +2421,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const t = { m: 'select', b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', o: 'ellipse', d: 'dither', s: 'shade' }[k];
     if (t) setTool(t);
     if (e.key === '#') $('gridBtn').click();
+    if (k === 'f') $('flipBtn').click();
+    if (k === 'v' && !e.shiftKey) $('greyBtn').click();
+    if (k === 'q') $('squintBtn').click();
+    if (k === 'k') cycleBg();
+    if ((e.key === '[' || e.key === ']') && stepCell(e.key === '[' ? -1 : 1)) e.preventDefault();
     if (e.key === '+' || e.key === '=') $('zoomIn').click();
     if (e.key === '-') $('zoomOut').click();
     if (e.key === '0') $('zoomFit').click();
@@ -2100,7 +2434,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   addEventListener('resize', () => { if (!store.get('tandem.zoom') && doc) { cell = fitCell(); layout(); } });
 
   // ---- start ----
-  setTool('pencil'); renderPeople(); loadRefs(); setPv(pvMode);
+  setTool('pencil'); renderPeople(); loadRefs(); setPv(pvMode); applyView();
   fetch('/api/docs').then(r => r.json()).then(list => {
     docs = list;
     if (!list.some(d => d.id === docId)) docId = list[0]?.id;
