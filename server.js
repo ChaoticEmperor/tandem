@@ -3,9 +3,9 @@
 // Zero dependencies. Browsers get live updates over Server-Sent Events; everyone
 // (browser, agent, CLI) writes through the same small HTTP API.
 //
-// A project is a folder of documents ("sprites"). Each document has its own size,
-// palette and pixels. Pixels store a palette slot, not a colour, so changing a slot
-// recolours every pixel that uses it.
+// A project is a folder of sprites. A sprite has a palette, layers and frames; each
+// (frame, layer) pair is a "cel" of palette slots. Pixels store a slot, not a colour,
+// so changing a slot recolours every pixel that uses it.
 
 const http = require('http');
 const fs = require('fs');
@@ -22,6 +22,8 @@ const REFS = path.join(DATA, 'refs');
 const REF_TYPES = { '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 const MAX_SIDE = 256;
 const MAX_COLOURS = 256;
+const MAX_LAYERS = 32;
+const MAX_FRAMES = 256;
 const HISTORY = 500;
 const EMPTY = -1;
 // One fixed character per palette slot, used by the text view and by `rows` without a legend.
@@ -33,6 +35,8 @@ const DEFAULT_PALETTE = ['#14201c', '#3b4a45', '#7c8b84', '#c3ccc6', '#f4f6f2', 
 // ---------- documents ----------
 const docs = new Map(); // id -> doc
 const allClients = new Set(); // every SSE response, for project-wide events
+let seq = 0;
+const newId = p => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 function httpError(status, message) { const e = new Error(message); e.status = status; return e; }
 function checkSize(w, h) {
@@ -45,14 +49,19 @@ function slug(name) {
   while (docs.has(id)) id = `${base}-${n++}`;
   return id;
 }
-function makeDoc({ id, name, width, height, palette, locked, pixels, version, updatedAt }) {
+function makeDoc(src) {
+  const { id, name, width, height, palette, locked, version, updatedAt } = src;
   checkSize(width, height);
+  let { layers, frames } = src;
+  if (!layers || !frames) { // a single-layer sprite from before layers existed
+    layers = [{ id: 'l1', name: 'Layer 1', visible: true, locked: false, opacity: 1 }];
+    frames = [{ id: 'f1', duration: 100, cels: src.pixels && src.pixels.length === width * height ? { l1: src.pixels } : {} }];
+  }
   const doc = {
     id, name: String(name || id).slice(0, 60), width, height,
     palette: (palette || DEFAULT_PALETTE).slice(0, MAX_COLOURS), locked: !!locked,
-    pixels: pixels && pixels.length === width * height ? pixels : new Array(width * height).fill(EMPTY),
-    version: version || 0, updatedAt: updatedAt || Date.now(),
-    history: [], clients: new Set(), presence: new Map(), saveTimer: null,
+    layers, frames, version: version || 0, updatedAt: updatedAt || Date.now(),
+    history: [], redo: new Map(), clients: new Set(), presence: new Map(), saveTimer: null,
   };
   docs.set(id, doc);
   return doc;
@@ -65,8 +74,8 @@ function writeNow(doc) {
   clearTimeout(doc.saveTimer); doc.saveTimer = null;
   fs.mkdirSync(DOCS, { recursive: true });
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
-  const { id, name, width, height, palette, locked, pixels, version, updatedAt } = doc;
-  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, pixels, version, updatedAt }));
+  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt } = doc;
+  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt }));
   fs.renameSync(tmp, file);
 }
 function loadAll() {
@@ -76,16 +85,17 @@ function loadAll() {
     try { makeDoc(JSON.parse(fs.readFileSync(path.join(DOCS, f), 'utf8'))); }
     catch (e) { console.error(`skipped ${f}: ${e.message}`); }
   }
-  // One-time move of the single-canvas file (data/canvas.json, colours stored as hex) into a document.
+  // One-time move of the single-canvas file (data/canvas.json, colours stored as hex) into a sprite.
   const legacy = path.join(DATA, 'canvas.json');
   if (!docs.size && fs.existsSync(legacy)) {
     const old = JSON.parse(fs.readFileSync(legacy, 'utf8'));
     const palette = [...new Set(old.pixels.filter(Boolean))].slice(0, MAX_COLOURS);
-    const doc = makeDoc({ id: 'main', name: 'Main', width: old.width, height: old.height, palette: palette.length ? palette : null, version: old.version });
-    doc.pixels = old.pixels.map(c => (c ? doc.palette.indexOf(c) : EMPTY));
-    save(doc);
+    const pal = palette.length ? palette : DEFAULT_PALETTE;
+    makeDoc({ id: 'main', name: 'Main', width: old.width, height: old.height, palette: pal, version: old.version,
+      pixels: old.pixels.map(c => (c ? pal.indexOf(c) : EMPTY)) });
+    writeNow(docs.get('main'));
     fs.renameSync(legacy, legacy + '.migrated');
-    console.log(`moved ${legacy} into document "main"`);
+    console.log(`moved ${legacy} into sprite "main"`);
   }
   if (!docs.size) {
     const [w, h] = sizeArg();
@@ -95,13 +105,51 @@ function loadAll() {
 function sizeArg() { return [Number(args.width || 32), Number(args.height || args.width || 32)]; }
 function docList() {
   return [...docs.values()].sort((a, b) => a.name.localeCompare(b.name))
-    .map(d => ({ id: d.id, name: d.name, width: d.width, height: d.height, colours: d.palette.length, version: d.version, updatedAt: d.updatedAt }));
+    .map(d => ({ id: d.id, name: d.name, width: d.width, height: d.height, colours: d.palette.length,
+      layers: d.layers.filter(l => !l.draft).length, frames: d.frames.length, version: d.version, updatedAt: d.updatedAt }));
 }
 function getDoc(id) {
   const doc = docs.get(id);
   if (!doc) throw httpError(404, `No sprite called "${id}". GET /api/docs lists them.`);
   return doc;
 }
+
+// ---------- layers, frames, cels ----------
+function findLayer(doc, ref) {
+  if (ref === undefined || ref === null || ref === '') return null;
+  const l = typeof ref === 'number' ? doc.layers[ref] : doc.layers.find(x => x.id === ref) || doc.layers.find(x => x.name.toLowerCase() === String(ref).toLowerCase());
+  if (!l) throw httpError(404, `No layer "${ref}". GET canvas lists the layers (index 0 is the bottom).`);
+  return l;
+}
+// The layer an edit lands on: the one asked for, else the top layer that is not a draft.
+function targetLayer(doc, ref) {
+  return findLayer(doc, ref) || [...doc.layers].reverse().find(l => !l.draft) || doc.layers[doc.layers.length - 1];
+}
+function findFrame(doc, ref) {
+  if (ref === undefined || ref === null || ref === '') return doc.frames[0];
+  const f = typeof ref === 'number' || /^\d+$/.test(ref) ? doc.frames[Number(ref)] : doc.frames.find(x => x.id === ref);
+  if (!f) throw httpError(404, `No frame "${ref}". Frames are numbered from 0; this sprite has ${doc.frames.length}.`);
+  return f;
+}
+const frameIndex = (doc, f) => doc.frames.indexOf(f);
+function celOf(doc, frame, layer, create) {
+  let c = frame.cels[layer.id];
+  if (!c && create) c = frame.cels[layer.id] = new Array(doc.width * doc.height).fill(EMPTY);
+  return c || null;
+}
+// Flatten the visible layers of a frame into palette slots (the top non-empty pixel wins).
+function composite(doc, frame, { drafts = true, only = null } = {}) {
+  const out = new Array(doc.width * doc.height).fill(EMPTY);
+  for (const l of doc.layers) {
+    if (only ? l !== only : (!l.visible || (l.draft && !drafts))) continue;
+    const c = frame.cels[l.id];
+    if (!c) continue;
+    for (let i = 0; i < out.length; i++) if (c[i] !== EMPTY) out[i] = c[i];
+  }
+  return out;
+}
+// Every cel in the sprite, for operations that rewrite all pixels (palette remaps, resize).
+function* allCels(doc) { for (const f of doc.frames) for (const k of Object.keys(f.cels)) yield [f, k]; }
 
 // ---------- colours ----------
 const COLOR_RE = /^#([0-9a-f]{6}|[0-9a-f]{8})$/;
@@ -137,35 +185,56 @@ function slotOf(doc, c) {
   if (hex === null) return EMPTY;
   const i = doc.palette.indexOf(hex);
   if (i >= 0) return i;
-  if (doc.locked || doc.palette.length >= MAX_COLOURS || !doc.palette.length) {
-    if (!doc.palette.length) { doc.palette.push(hex); paletteChanged(doc); return 0; }
-    return nearest(doc.palette, hex);
-  }
+  if (!doc.palette.length) { doc.palette.push(hex); paletteChanged(doc); return 0; }
+  if (doc.locked || doc.palette.length >= MAX_COLOURS) return nearest(doc.palette, hex);
   doc.palette.push(hex);
   paletteChanged(doc);
   return doc.palette.length - 1;
 }
 function paletteChanged(doc) { broadcast(doc, 'palette', { palette: doc.palette, locked: doc.locked }); save(doc); }
-const hexAt = (doc, i) => (doc.pixels[i] === EMPTY ? null : doc.palette[doc.pixels[i]] ?? null);
 
 // ---------- edits ----------
 function inBounds(doc, x, y) { return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < doc.width && y < doc.height; }
 function put(doc, writes, x, y, s) { if (inBounds(doc, x, y)) writes.set(y * doc.width + x, s); }
-function commit(doc, author, writes, label) {
-  const changes = [];
-  for (const [i, after] of writes) {
-    const before = doc.pixels[i];
-    if (before !== after) { doc.pixels[i] = after; changes.push([i, before, after]); }
+// Where an edit lands. With {draft: true} it goes to the author's draft layer, which sits on top
+// and is shown to everyone until the person accepts or rejects it.
+function resolveTarget(doc, b, author) {
+  const frame = findFrame(doc, b.frame);
+  let layer;
+  if (b.draft) {
+    const into = targetLayer(doc, b.layer);
+    layer = doc.layers.find(l => l.draft === author && l.target === into.id);
+    if (!layer) {
+      if (doc.layers.length >= MAX_LAYERS) throw httpError(400, `A sprite can have at most ${MAX_LAYERS} layers.`);
+      layer = { id: newId('l'), name: `Draft by ${author}`, visible: true, locked: false, opacity: 1, draft: author, target: into.id };
+      doc.layers.push(layer);
+      structureChanged(doc, author);
+    }
+  } else {
+    layer = targetLayer(doc, b.layer);
+    if (layer.locked) throw httpError(409, `The layer "${layer.name}" is locked. Unlock it or pick another layer.`);
   }
-  if (!changes.length) return { changed: 0, version: doc.version };
+  return { frame, layer };
+}
+function commit(doc, author, target, writes, label, { keepRedo = false } = {}) {
+  const { frame, layer } = target;
+  const cel = celOf(doc, frame, layer, writes.size > 0);
+  const changes = [];
+  if (cel) for (const [i, after] of writes) {
+    const before = cel[i];
+    if (before !== after) { cel[i] = after; changes.push([i, before, after]); }
+  }
+  if (!changes.length) return { changed: 0, version: doc.version, layer: layer.id, frame: frameIndex(doc, frame) };
   doc.version++;
   doc.updatedAt = Date.now();
-  doc.history.push({ author, label, changes });
+  doc.history.push({ author, label, frame: frame.id, layer: layer.id, changes });
   if (doc.history.length > HISTORY) doc.history.shift();
-  broadcast(doc, 'op', { author, label, version: doc.version, pixels: changes.map(([i, , a]) => [i % doc.width, Math.floor(i / doc.width), a]) });
+  if (!keepRedo) doc.redo.delete(author); // a fresh edit ends the redo trail
+  broadcast(doc, 'op', { author, label, version: doc.version, layer: layer.id, frame: frame.id,
+    pixels: changes.map(([i, , a]) => [i % doc.width, Math.floor(i / doc.width), a]) });
   touch(doc, author, changes[changes.length - 1][0], 'edit');
   save(doc);
-  return { changed: changes.length, version: doc.version };
+  return { changed: changes.length, version: doc.version, layer: layer.id, frame: frameIndex(doc, frame) };
 }
 
 const ops = {
@@ -197,26 +266,28 @@ const ops = {
     }
     return w;
   },
-  fill(doc, b) {
+  // Flood fill reads the target layer only, like most editors' default.
+  fill(doc, b, target) {
     const { x, y } = b, s = slotOf(doc, b.color ?? b.colour), w = new Map();
     if (!inBounds(doc, x, y)) throw httpError(400, 'The fill point is outside the canvas.');
-    const W = doc.width, target = doc.pixels[y * W + x];
-    if (target === s) return w;
-    const seen = new Uint8Array(doc.pixels.length), stack = [y * W + x];
+    const src = celOf(doc, target.frame, target.layer, false) || new Array(doc.width * doc.height).fill(EMPTY);
+    const W = doc.width, want = src[y * W + x];
+    if (want === s) return w;
+    const seen = new Uint8Array(src.length), stack = [y * W + x];
     while (stack.length) {
       const i = stack.pop();
-      if (seen[i] || doc.pixels[i] !== target) continue;
+      if (seen[i] || src[i] !== want) continue;
       seen[i] = 1; w.set(i, s);
       const px = i % W;
       if (px > 0) stack.push(i - 1);
       if (px < W - 1) stack.push(i + 1);
       if (i >= W) stack.push(i - W);
-      if (i + W < doc.pixels.length) stack.push(i + W);
+      if (i + W < src.length) stack.push(i + W);
     }
     return w;
   },
   // Paint text rows at (x, y). With a legend, each character maps through it (to a colour, null,
-  // or a palette slot number). Without one, the characters are the document's own palette glyphs,
+  // or a palette slot number). Without one, the characters are the sprite's own palette glyphs,
   // exactly as GET canvas.txt prints them, so an agent can read, edit and send rows straight back.
   rows(doc, b) {
     const { x = 0, y = 0, rows, legend } = b, w = new Map();
@@ -237,18 +308,128 @@ const ops = {
   },
 };
 
+// Undo and redo are per author. Pixels someone else has painted over since are left alone.
+function replay(doc, author, entry, dir) {
+  const frame = doc.frames.find(f => f.id === entry.frame), layer = doc.layers.find(l => l.id === entry.layer);
+  if (!frame || !layer) return null; // the frame or layer is gone
+  const cel = celOf(doc, frame, layer, true), w = new Map();
+  for (const [i, before, after] of entry.changes) {
+    const [from, to] = dir === 'undo' ? [after, before] : [before, after];
+    if (cel[i] === from) w.set(i, to);
+  }
+  const res = commit(doc, author, { frame, layer }, w, dir, { keepRedo: true });
+  if (res.changed) doc.history.pop(); // undo and redo steps are not themselves undoable
+  return res;
+}
 function undo(doc, author) {
   for (let k = doc.history.length - 1; k >= 0; k--) {
     if (doc.history[k].author !== author) continue;
     const [entry] = doc.history.splice(k, 1);
-    const w = new Map();
-    // Only restore pixels nobody has painted over since.
-    for (const [i, before, after] of entry.changes) if (doc.pixels[i] === after) w.set(i, before);
-    const res = commit(doc, author, w, 'undo');
-    if (res.changed) doc.history.pop(); // an undo is not itself undoable
+    const res = replay(doc, author, entry, 'undo');
+    if (!res) continue;
+    if (!doc.redo.has(author)) doc.redo.set(author, []);
+    doc.redo.get(author).push(entry);
     return { ...res, undid: entry.label };
   }
   return { changed: 0, version: doc.version, undid: null };
+}
+function redo(doc, author) {
+  const stack = doc.redo.get(author) || [];
+  while (stack.length) {
+    const entry = stack.pop();
+    const res = replay(doc, author, entry, 'redo');
+    if (!res) continue;
+    doc.history.push(entry);
+    return { ...res, redid: entry.label };
+  }
+  return { changed: 0, version: doc.version, redid: null };
+}
+
+// ---------- layer and frame structure ----------
+function structureChanged(doc, author) { doc.version++; doc.updatedAt = Date.now(); save(doc); resetAll(doc, author); broadcastAll('docs', docList()); }
+function layerOp(doc, b, author) {
+  const out = {};
+  if (b.add !== undefined) {
+    if (doc.layers.filter(l => !l.draft).length >= MAX_LAYERS) throw httpError(400, `A sprite can have at most ${MAX_LAYERS} layers.`);
+    const name = String((b.add && b.add.name) || `Layer ${doc.layers.filter(l => !l.draft).length + 1}`).slice(0, 40);
+    const layer = { id: newId('l'), name, visible: true, locked: false, opacity: 1 };
+    const above = b.add && b.add.above !== undefined ? doc.layers.indexOf(findLayer(doc, b.add.above)) : doc.layers.findIndex(l => l.draft) - 1;
+    doc.layers.splice(above < 0 ? doc.layers.filter(l => !l.draft).length : above + 1, 0, layer);
+    out.layer = layer.id;
+  }
+  if (b.duplicate !== undefined) {
+    const src = findLayer(doc, b.duplicate);
+    const layer = { ...src, id: newId('l'), name: `${src.name} copy`.slice(0, 40), draft: undefined, target: undefined };
+    doc.layers.splice(doc.layers.indexOf(src) + 1, 0, layer);
+    for (const f of doc.frames) if (f.cels[src.id]) f.cels[layer.id] = f.cels[src.id].slice();
+    out.layer = layer.id;
+  }
+  if (b.set) {
+    const l = findLayer(doc, b.set.id);
+    if (b.set.name !== undefined) l.name = String(b.set.name).trim().slice(0, 40) || l.name;
+    if (b.set.visible !== undefined) l.visible = !!b.set.visible;
+    if (b.set.locked !== undefined) l.locked = !!b.set.locked;
+    if (b.set.opacity !== undefined) l.opacity = Math.max(0, Math.min(1, Number(b.set.opacity)));
+  }
+  if (b.move) { // {id, to}: new index, 0 is the bottom
+    const l = findLayer(doc, b.move.id), to = Math.max(0, Math.min(doc.layers.length - 1, Number(b.move.to)));
+    doc.layers.splice(doc.layers.indexOf(l), 1); doc.layers.splice(to, 0, l);
+  }
+  if (b.merge !== undefined || b.accept !== undefined) { // merge a layer down, or accept a draft into its target
+    const src = findLayer(doc, b.merge ?? b.accept);
+    const into = src.draft ? findLayer(doc, src.target) : doc.layers[doc.layers.indexOf(src) - 1];
+    if (!into) throw httpError(400, 'There is no layer below to merge into.');
+    if (into.locked) throw httpError(409, `The layer "${into.name}" is locked. Unlock it first.`);
+    for (const f of doc.frames) {
+      const s = f.cels[src.id];
+      if (!s) continue;
+      const d = celOf(doc, f, into, true);
+      for (let i = 0; i < s.length; i++) if (s[i] !== EMPTY) d[i] = s[i];
+    }
+    removeLayer(doc, src);
+    out.layer = into.id;
+  }
+  if (b.remove !== undefined || b.reject !== undefined) {
+    const l = findLayer(doc, b.remove ?? b.reject);
+    if (!l.draft && doc.layers.filter(x => !x.draft).length === 1) throw httpError(400, 'This is the only layer. Add another before deleting it.');
+    removeLayer(doc, l);
+  }
+  structureChanged(doc, author);
+  return { ...out, layers: doc.layers };
+}
+function removeLayer(doc, l) {
+  doc.layers.splice(doc.layers.indexOf(l), 1);
+  for (const f of doc.frames) delete f.cels[l.id];
+  for (const d of doc.layers.filter(x => x.draft && x.target === l.id)) removeLayer(doc, d);
+  doc.history = doc.history.filter(h => h.layer !== l.id);
+}
+function frameOp(doc, b, author) {
+  const out = {};
+  if (b.add !== undefined) { // {after?, copy?}: a new frame after `after` (default: the last), empty or a copy
+    if (doc.frames.length >= MAX_FRAMES) throw httpError(400, `A sprite can have at most ${MAX_FRAMES} frames.`);
+    const a = b.add || {}, after = a.after === undefined ? doc.frames.length - 1 : Number(a.after);
+    const src = doc.frames[after] || doc.frames[doc.frames.length - 1];
+    const f = { id: newId('f'), duration: src ? src.duration : 100, cels: {} };
+    if (a.copy && src) for (const [k, c] of Object.entries(src.cels)) f.cels[k] = c.slice();
+    doc.frames.splice(after + 1, 0, f);
+    out.frame = after + 1;
+  }
+  if (b.set) {
+    const f = findFrame(doc, b.set.index);
+    if (b.set.duration !== undefined) f.duration = Math.max(10, Math.min(10000, Math.round(Number(b.set.duration) || 100)));
+  }
+  if (b.move) {
+    const f = findFrame(doc, b.move.from), to = Math.max(0, Math.min(doc.frames.length - 1, Number(b.move.to)));
+    doc.frames.splice(doc.frames.indexOf(f), 1); doc.frames.splice(to, 0, f);
+  }
+  if (b.remove !== undefined) {
+    if (doc.frames.length === 1) throw httpError(400, 'This is the only frame. Add another before deleting it.');
+    const f = findFrame(doc, b.remove);
+    doc.frames.splice(doc.frames.indexOf(f), 1);
+    doc.history = doc.history.filter(h => h.frame !== f.id);
+  }
+  structureChanged(doc, author);
+  return { ...out, frames: doc.frames.map(f => ({ id: f.id, duration: f.duration })) };
 }
 
 // ---------- Lospec ----------
@@ -256,25 +437,28 @@ function undo(doc, author) {
 const LOSPEC_PICKS = ['pico-8', 'sweetie-16', 'dawnbringer-16', 'na16', 'dawnbringer-32', 'endesga-32', 'apollo', 'fantasy-24',
   'resurrect-64', 'endesga-64', 'aap-64', 'slso8', 'nyx8', 'ammo-8', 'rust-gold-8', 'oil-6', 'twilight-5', '1bit-monitor-glow'];
 const lospecCache = new Map();
-async function lospec(slug) {
-  if (!/^[a-z0-9-]{1,60}$/.test(slug)) throw httpError(400, 'A Lospec palette name looks like "endesga-32".');
-  if (lospecCache.has(slug)) return lospecCache.get(slug);
-  const file = path.join(DATA, 'lospec', slug + '.json');
+async function lospec(slugName) {
+  if (!/^[a-z0-9-]{1,60}$/.test(slugName)) throw httpError(400, 'A Lospec palette name looks like "endesga-32".');
+  if (lospecCache.has(slugName)) return lospecCache.get(slugName);
+  const file = path.join(DATA, 'lospec', slugName + '.json');
   let pal = null;
   try { pal = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
   if (!pal) {
-    const r = await fetch(`https://lospec.com/palette-list/${slug}.json`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
-    if (!r || !r.ok) throw httpError(404, `Lospec has no palette called "${slug}". Copy the name from its lospec.com/palette-list address.`);
+    const r = await fetch(`https://lospec.com/palette-list/${slugName}.json`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (!r || !r.ok) throw httpError(404, `Lospec has no palette called "${slugName}". Copy the name from its lospec.com/palette-list address.`);
     const j = await r.json();
-    pal = { slug, name: j.name || slug, author: j.author || null, colors: (j.colors || []).map(color).filter(Boolean) };
+    pal = { slug: slugName, name: j.name || slugName, author: j.author || null, colors: (j.colors || []).map(color).filter(Boolean) };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(pal));
   }
-  lospecCache.set(slug, pal);
+  lospecCache.set(slugName, pal);
   return pal;
 }
 
 // ---------- palette ----------
+function remapAll(doc, fn) {
+  for (const [f, k] of allCels(doc)) f.cels[k] = f.cels[k].map(s => (s === EMPTY ? EMPTY : fn(s)));
+}
 async function paletteOp(doc, b) {
   if (b.locked !== undefined) doc.locked = !!b.locked;
   if (b.set) { // {index, color}: recolours every pixel in that slot
@@ -294,24 +478,21 @@ async function paletteOp(doc, b) {
     if (into === r) throw httpError(400, 'A slot cannot be merged into itself.');
     doc.palette.splice(r, 1);
     const target = into === EMPTY ? EMPTY : into > r ? into - 1 : into;
-    doc.pixels = doc.pixels.map(s => (s === r ? target : s > r ? s - 1 : s));
-    doc.history = []; // slot numbers moved, so old undo steps no longer line up
+    remapAll(doc, s => (s === r ? target : s > r ? s - 1 : s));
+    doc.history = []; doc.redo.clear(); // slot numbers moved, so old steps no longer line up
     resetAll(doc);
   }
   if (b.lospec || b.colors) { // replace or extend the palette; with replace, pixels snap to the nearest new colour
-    let incoming;
-    if (b.lospec) incoming = (await lospec(b.lospec)).colors;
-    else incoming = b.colors;
+    const incoming = b.lospec ? (await lospec(b.lospec)).colors : b.colors;
     const hexes = [...new Set(incoming.map(color).filter(Boolean))].slice(0, MAX_COLOURS);
     if (!hexes.length) throw httpError(400, 'That palette has no colours.');
     if (b.mode === 'append') {
       for (const h of hexes) if (!doc.palette.includes(h) && doc.palette.length < MAX_COLOURS) doc.palette.push(h);
     } else {
-      const old = doc.palette;
-      const remap = old.map(h => nearest(hexes, h));
+      const remap = doc.palette.map(h => nearest(hexes, h));
       doc.palette = hexes;
-      doc.pixels = doc.pixels.map(s => (s === EMPTY ? EMPTY : remap[s]));
-      doc.history = [];
+      remapAll(doc, s => remap[s]);
+      doc.history = []; doc.redo.clear();
       resetAll(doc);
     }
   }
@@ -340,22 +521,36 @@ setInterval(() => {
 }, 20_000);
 
 // ---------- views ----------
-function rowsOf(doc) {
+function rowsOf(doc, slots) {
   const out = [];
   for (let y = 0; y < doc.height; y++) {
     const row = [];
-    for (let x = 0; x < doc.width; x++) row.push(hexAt(doc, y * doc.width + x));
+    for (let x = 0; x < doc.width; x++) { const s = slots[y * doc.width + x]; row.push(s === EMPTY ? null : doc.palette[s] ?? null); }
     out.push(row);
   }
   return out;
 }
 function state(doc) {
+  const flat = composite(doc, doc.frames[0]);
   return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt,
-    palette: doc.palette, locked: doc.locked, pixels: doc.pixels, rows: rowsOf(doc) };
+    palette: doc.palette, locked: doc.locked, layers: doc.layers, frames: doc.frames,
+    pixels: flat, rows: rowsOf(doc, flat) }; // pixels/rows: frame 0, all visible layers
 }
-function text(doc, rulers) {
-  const used = new Set(doc.pixels.filter(s => s !== EMPTY));
+function viewSlots(doc, url) {
+  const frame = findFrame(doc, url.searchParams.get('frame') ?? undefined);
+  const lref = url.searchParams.get('layer');
+  if (lref === null) return { frame, slots: composite(doc, frame), label: 'all visible layers' };
+  const layer = findLayer(doc, /^\d+$/.test(lref) ? Number(lref) : lref);
+  return { frame, slots: composite(doc, frame, { only: layer }), label: `layer "${layer.name}"` };
+}
+function text(doc, url) {
+  const { frame, slots, label } = viewSlots(doc, url);
+  const rulers = url.searchParams.get('rulers') !== '0';
+  const used = new Set(slots.filter(s => s !== EMPTY));
+  const fi = frameIndex(doc, frame);
+  const layerList = doc.layers.map((l, i) => `${i}:${l.name}${l.draft ? ' (draft)' : ''}${l.visible ? '' : ' (hidden)'}${l.locked ? ' (locked)' : ''}`).join(', ');
   const head = [`# ${doc.name} (${doc.id}) ${doc.width}x${doc.height} v${doc.version}, ${doc.palette.length} colours${doc.locked ? ', locked' : ''}`,
+    `# frame ${fi} of ${doc.frames.length} (${frame.duration} ms), ${label}. Layers bottom to top: ${layerList}`,
     `# '.' empty. x runs right, y runs down, from 0. Send rows back without a legend and these letters mean the same colours.`];
   doc.palette.forEach((h, i) => head.push(`${GLYPHS[i] || '?'}=${h}${used.has(i) ? '' : '  (unused)'}`));
   const body = [];
@@ -367,24 +562,36 @@ function text(doc, rulers) {
   }
   for (let y = 0; y < doc.height; y++) {
     let line = '';
-    for (let x = 0; x < doc.width; x++) { const s = doc.pixels[y * doc.width + x]; line += s === EMPTY ? '.' : GLYPHS[s] || '?'; }
+    for (let x = 0; x < doc.width; x++) { const s = slots[y * doc.width + x]; line += s === EMPTY ? '.' : GLYPHS[s] || '?'; }
     body.push(rulers ? String(y).padStart(pad) + ' ' + line : line);
   }
   return head.join('\n') + '\n\n' + body.join('\n') + '\n';
 }
-function png(doc, scale = 1, grid = false) {
-  scale = Math.max(1, Math.min(64, Math.floor(scale) || 1));
-  const W = doc.width * scale, H = doc.height * scale;
-  const raw = Buffer.alloc((W * 4 + 1) * H);
+// RGBA pixels of one frame, blending visible layers with their opacity.
+function rgbaFrame(doc, frame, { only = null, drafts = true } = {}) {
+  const n = doc.width * doc.height, out = new Uint8ClampedArray(n * 4);
   const cols = doc.palette.map(h => [...rgb(h), h.length === 9 ? parseInt(h.slice(7, 9), 16) : 255]);
+  for (const l of doc.layers) {
+    if (only ? l !== only : (!l.visible || (l.draft && !drafts))) continue;
+    const c = frame.cels[l.id];
+    if (!c) continue;
+    const op = only ? 1 : l.opacity ?? 1;
+    for (let i = 0; i < n; i++) {
+      const s = c[i];
+      if (s === EMPTY || !cols[s]) continue;
+      const [r, g, b, a0] = cols[s], a = (a0 / 255) * op, o = i * 4, da = out[o + 3] / 255, oa = a + da * (1 - a);
+      if (oa <= 0) continue;
+      out[o] = (r * a + out[o] * da * (1 - a)) / oa; out[o + 1] = (g * a + out[o + 1] * da * (1 - a)) / oa;
+      out[o + 2] = (b * a + out[o + 2] * da * (1 - a)) / oa; out[o + 3] = oa * 255;
+    }
+  }
+  return out;
+}
+function encodePng(W, H, getPixel) {
+  const raw = Buffer.alloc((W * 4 + 1) * H);
   for (let y = 0; y < H; y++) {
     raw[y * (W * 4 + 1)] = 0;
-    for (let x = 0; x < W; x++) {
-      const s = doc.pixels[Math.floor(y / scale) * doc.width + Math.floor(x / scale)];
-      const o = y * (W * 4 + 1) + 1 + x * 4;
-      if (grid && scale >= 4 && (x % scale === 0 || y % scale === 0)) { raw[o] = 128; raw[o + 1] = 128; raw[o + 2] = 128; raw[o + 3] = 90; }
-      if (s !== EMPTY && cols[s]) { const c = cols[s]; raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2]; raw[o + 3] = c[3]; }
-    }
+    for (let x = 0; x < W; x++) { const o = y * (W * 4 + 1) + 1 + x * 4; getPixel(x, y, raw, o); }
   }
   const chunk = (type, data) => {
     const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
@@ -395,6 +602,92 @@ function png(doc, scale = 1, grid = false) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 6;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const clampScale = s => Math.max(1, Math.min(64, Math.floor(Number(s)) || 1));
+function png(doc, url) {
+  const scale = clampScale(url.searchParams.get('scale') || 1), grid = url.searchParams.has('grid');
+  const { frame } = viewSlots(doc, url);
+  const lref = url.searchParams.get('layer');
+  const px = rgbaFrame(doc, frame, lref === null ? {} : { only: findLayer(doc, /^\d+$/.test(lref) ? Number(lref) : lref) });
+  return encodePng(doc.width * scale, doc.height * scale, (x, y, raw, o) => {
+    const i = (Math.floor(y / scale) * doc.width + Math.floor(x / scale)) * 4;
+    if (grid && scale >= 4 && (x % scale === 0 || y % scale === 0)) { raw[o] = 128; raw[o + 1] = 128; raw[o + 2] = 128; raw[o + 3] = 90; }
+    if (px[i + 3]) { raw[o] = px[i]; raw[o + 1] = px[i + 1]; raw[o + 2] = px[i + 2]; raw[o + 3] = px[i + 3]; }
+  });
+}
+// Sprite sheet: every frame in a grid (one row unless ?columns=), plus Aseprite-style JSON.
+function sheetLayout(doc, url) {
+  const scale = clampScale(url.searchParams.get('scale') || 1);
+  const columns = Math.max(1, Math.min(doc.frames.length, Number(url.searchParams.get('columns')) || doc.frames.length));
+  const rows = Math.ceil(doc.frames.length / columns), fw = doc.width * scale, fh = doc.height * scale;
+  return { scale, columns, rows, fw, fh, W: fw * columns, H: fh * rows };
+}
+function sheetPng(doc, url) {
+  const L = sheetLayout(doc, url);
+  const frames = doc.frames.map(f => rgbaFrame(doc, f, { drafts: false }));
+  return encodePng(L.W, L.H, (x, y, raw, o) => {
+    const fi = Math.floor(y / L.fh) * L.columns + Math.floor(x / L.fw);
+    if (fi >= frames.length) return;
+    const lx = Math.floor((x % L.fw) / L.scale), ly = Math.floor((y % L.fh) / L.scale), i = (ly * doc.width + lx) * 4, px = frames[fi];
+    if (px[i + 3]) { raw[o] = px[i]; raw[o + 1] = px[i + 1]; raw[o + 2] = px[i + 2]; raw[o + 3] = px[i + 3]; }
+  });
+}
+function sheetJson(doc, url) {
+  const L = sheetLayout(doc, url);
+  return {
+    frames: doc.frames.map((f, i) => ({ filename: `${doc.id} ${i}`, frame: { x: (i % L.columns) * L.fw, y: Math.floor(i / L.columns) * L.fh, w: L.fw, h: L.fh },
+      sourceSize: { w: doc.width, h: doc.height }, duration: f.duration })),
+    meta: { app: 'tandem', image: `${doc.id}-sheet.png`, size: { w: L.W, h: L.H }, scale: String(L.scale), format: 'RGBA8888',
+      layers: doc.layers.filter(l => !l.draft).map(l => ({ name: l.name, opacity: Math.round((l.opacity ?? 1) * 255), visible: l.visible })),
+      palette: doc.palette },
+  };
+}
+// Animated GIF from the palette itself (drafts left out). The slot after the palette is transparent.
+function gif(doc, url) {
+  const scale = clampScale(url.searchParams.get('scale') || 1), W = doc.width * scale, H = doc.height * scale;
+  const pal = doc.palette.length ? doc.palette : ['#000000'];
+  const trans = pal.length < 256 ? pal.length : -1;
+  let bits = 1; while ((1 << bits) < pal.length + (trans >= 0 ? 1 : 0)) bits++;
+  const out = [];
+  const u16 = v => out.push(v & 255, (v >> 8) & 255);
+  out.push(...Buffer.from('GIF89a')); u16(W); u16(H); out.push(0xf0 | (bits - 1), 0, 0);
+  for (let i = 0; i < (1 << bits); i++) { const h = pal[i]; out.push(...(h ? rgb(h) : [0, 0, 0])); }
+  out.push(0x21, 0xff, 0x0b, ...Buffer.from('NETSCAPE2.0'), 0x03, 0x01, 0, 0, 0); // loop forever
+  const minCode = Math.max(2, bits);
+  for (const f of doc.frames) {
+    const slots = composite(doc, f, { drafts: false });
+    const idx = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const s = slots[Math.floor(y / scale) * doc.width + Math.floor(x / scale)];
+      idx[y * W + x] = s === EMPTY ? (trans >= 0 ? trans : 0) : s;
+    }
+    out.push(0x21, 0xf9, 0x04, (2 << 2) | (trans >= 0 ? 1 : 0)); u16(Math.round(f.duration / 10)); out.push(trans >= 0 ? trans : 0, 0);
+    out.push(0x2c); u16(0); u16(0); u16(W); u16(H); out.push(0);
+    out.push(minCode);
+    const data = lzw(idx, minCode);
+    for (let i = 0; i < data.length; i += 255) { const part = data.subarray(i, i + 255); out.push(part.length, ...part); }
+    out.push(0);
+  }
+  out.push(0x3b);
+  return Buffer.from(out);
+}
+function lzw(idx, minCode) {
+  const clear = 1 << minCode, eoi = clear + 1, bytes = [];
+  let size = minCode + 1, next = eoi + 1, dict = new Map(), acc = 0, nbits = 0;
+  const emit = code => { acc |= code << nbits; nbits += size; while (nbits >= 8) { bytes.push(acc & 255); acc >>>= 8; nbits -= 8; } };
+  emit(clear);
+  let prefix = idx[0];
+  for (let i = 1; i < idx.length; i++) {
+    const k = idx[i], key = prefix * 256 + k;
+    if (dict.has(key)) { prefix = dict.get(key); continue; }
+    emit(prefix);
+    if (next === 4096) { emit(clear); next = eoi + 1; size = minCode + 1; dict = new Map(); }
+    else { if (next >= (1 << size)) size++; dict.set(key, next++); }
+    prefix = k;
+  }
+  emit(prefix); emit(eoi);
+  if (nbits > 0) bytes.push(acc & 255);
+  return Uint8Array.from(bytes);
 }
 const CRC = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
 function crc32(buf) { let c = -1; for (const b of buf) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; }
@@ -413,9 +706,9 @@ function listRefs() {
 }
 
 // ---------- http ----------
-function send(res, status, body, type = 'application/json') {
+function send(res, status, body, type = 'application/json', extra = {}) {
   const data = type === 'application/json' ? JSON.stringify(body, null, 1) + '\n' : body;
-  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
+  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...extra });
   res.end(data);
 }
 function readBody(req, max) {
@@ -432,12 +725,16 @@ async function readJson(req) {
 }
 const authorOf = (b, req, url) => String(b.author || req.headers['x-tandem-author'] || url.searchParams.get('author') || 'anonymous').slice(0, 40);
 const DEFAULT_DOC = () => (docs.has('main') ? 'main' : docList()[0]?.id);
+const download = (url, name) => (url.searchParams.has('download') ? { 'content-disposition': `attachment; filename="${name}"` } : {});
 
 async function docRoute(req, res, url, doc, route) {
   if (req.method === 'GET') {
     if (route === 'canvas') return send(res, 200, state(doc));
-    if (route === 'canvas.txt') return send(res, 200, text(doc, url.searchParams.get('rulers') !== '0'), 'text/plain; charset=utf-8');
-    if (route === 'canvas.png') return send(res, 200, png(doc, Number(url.searchParams.get('scale') || 1), url.searchParams.has('grid')), 'image/png');
+    if (route === 'canvas.txt') return send(res, 200, text(doc, url), 'text/plain; charset=utf-8');
+    if (route === 'canvas.png') return send(res, 200, png(doc, url), 'image/png', download(url, `${doc.id}.png`));
+    if (route === 'sheet.png') return send(res, 200, sheetPng(doc, url), 'image/png', download(url, `${doc.id}-sheet.png`));
+    if (route === 'sheet.json') return send(res, 200, sheetJson(doc, url), 'application/json', download(url, `${doc.id}-sheet.json`));
+    if (route === 'anim.gif') return send(res, 200, gif(doc, url), 'image/gif', download(url, `${doc.id}.gif`));
     if (route === 'presence') return send(res, 200, [...doc.presence.values()]);
     if (route === 'events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -452,31 +749,40 @@ async function docRoute(req, res, url, doc, route) {
   if (req.method === 'POST') {
     const b = await readJson(req);
     const author = authorOf(b, req, url);
-    if (route === 'canvas') { // resize (keep: true) or clear
+    if (route === 'canvas') { // resize (keep: true) or clear every frame and layer
       const w = Number(b.width ?? doc.width), h = Number(b.height ?? doc.height);
       checkSize(w, h);
-      const fill = b.fill === undefined ? EMPTY : slotOf(doc, b.fill);
-      const next = new Array(w * h).fill(fill);
-      if (b.keep) for (let y = 0; y < Math.min(h, doc.height); y++) for (let x = 0; x < Math.min(w, doc.width); x++) next[y * w + x] = doc.pixels[y * doc.width + x];
-      Object.assign(doc, { width: w, height: h, pixels: next, history: [], updatedAt: Date.now() });
-      doc.version++;
-      save(doc); resetAll(doc, author); broadcastAll('docs', docList());
+      for (const f of doc.frames) for (const k of Object.keys(f.cels)) {
+        const old = f.cels[k], next = new Array(w * h).fill(EMPTY);
+        if (b.keep) for (let y = 0; y < Math.min(h, doc.height); y++) for (let x = 0; x < Math.min(w, doc.width); x++) next[y * w + x] = old[y * doc.width + x];
+        f.cels[k] = next;
+      }
+      Object.assign(doc, { width: w, height: h, history: [] });
+      doc.redo.clear();
+      structureChanged(doc, author);
       return send(res, 200, { ok: true, width: w, height: h, version: doc.version });
     }
     if (route === 'palette') return send(res, 200, { ok: true, ...(await paletteOp(doc, b)) });
+    if (route === 'layers') return send(res, 200, { ok: true, ...layerOp(doc, b, author) });
+    if (route === 'frames') return send(res, 200, { ok: true, ...frameOp(doc, b, author) });
     if (route === 'undo') return send(res, 200, { ok: true, ...undo(doc, author) });
+    if (route === 'redo') return send(res, 200, { ok: true, ...redo(doc, author) });
     if (route === 'presence') {
       const x = Number(b.x), y = Number(b.y);
       if (inBounds(doc, x, y)) touch(doc, author, y * doc.width + x, b.kind || 'cursor');
       else { doc.presence.delete(author); broadcast(doc, 'presence', [...doc.presence.values()]); }
       return send(res, 200, { ok: true });
     }
-    if (ops[route]) return send(res, 200, { ok: true, ...commit(doc, author, ops[route](doc, b), route) });
+    if (ops[route]) {
+      const target = resolveTarget(doc, b, author);
+      return send(res, 200, { ok: true, ...commit(doc, author, target, ops[route](doc, b, target), route) });
+    }
   }
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const LEGACY = new Set(['canvas', 'canvas.txt', 'canvas.png', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows', 'undo', 'palette']);
+const SHORT = new Set(['canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+  'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -547,11 +853,11 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
 
-    // documents: /api/d/<id>/<route>, or the short /api/<route> for the default sprite (or ?doc=<id>)
+    // sprites: /api/d/<id>/<route>, or the short /api/<route> for the default sprite (or ?doc=<id>)
     const m = /^\/api\/d\/([a-z0-9-]+)\/([\w.]+)$/.exec(p);
     if (m) return await docRoute(req, res, url, getDoc(m[1]), m[2]);
     const short = p.startsWith('/api/') && p.slice(5);
-    if (short && LEGACY.has(short)) return await docRoute(req, res, url, getDoc(url.searchParams.get('doc') || DEFAULT_DOC()), short);
+    if (short && SHORT.has(short)) return await docRoute(req, res, url, getDoc(url.searchParams.get('doc') || DEFAULT_DOC()), short);
 
     throw httpError(404, `No route ${req.method} ${p}. See GET /AGENTS.md.`);
   } catch (e) {

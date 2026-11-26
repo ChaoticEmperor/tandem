@@ -121,3 +121,92 @@ test('references refuse paths and odd file types', async () => {
   const r = await fetch(base + '/api/refs?name=../../x.sh', { method: 'POST', body: 'x' });
   assert.equal(r.status, 400);
 });
+
+// ---------- phase 2: layers, frames, drafts, redo, exports ----------
+test('a new sprite has one layer and one frame', async () => {
+  await post('/api/docs', { name: 'Anim', width: 4, height: 4 });
+  const s = await get('/api/d/anim/canvas');
+  assert.equal(s.layers.length, 1);
+  assert.equal(s.frames.length, 1);
+});
+
+test('layers: paint on two layers; the composite shows the top one; hiding it reveals the lower', async () => {
+  const add = await post('/api/d/anim/layers', { add: { name: 'Top' } });
+  assert.equal(add.status, 200);
+  await post('/api/d/anim/pixels', { pixels: [[0, 0, '#111111']], layer: 0 });
+  await post('/api/d/anim/pixels', { pixels: [[0, 0, '#eeeeee']], layer: 'Top' });
+  assert.equal((await get('/api/d/anim/canvas')).rows[0][0], '#eeeeee');
+  const top = (await get('/api/d/anim/canvas')).layers[1];
+  await post('/api/d/anim/layers', { set: { id: top.id, visible: false } });
+  assert.equal((await get('/api/d/anim/canvas')).rows[0][0], '#111111');
+  await post('/api/d/anim/layers', { set: { id: top.id, visible: true } });
+  const onlyBottom = await text('/api/d/anim/canvas.txt?layer=0&rulers=0');
+  assert.match(onlyBottom, /layer "Layer 1"/);
+});
+
+test('a locked layer refuses edits', async () => {
+  const top = (await get('/api/d/anim/canvas')).layers[1];
+  await post('/api/d/anim/layers', { set: { id: top.id, locked: true } });
+  const r = await post('/api/d/anim/pixels', { pixels: [[1, 1, '#eeeeee']], layer: top.id });
+  assert.equal(r.status, 409);
+  await post('/api/d/anim/layers', { set: { id: top.id, locked: false } });
+});
+
+test('merge down folds a layer into the one below', async () => {
+  const top = (await get('/api/d/anim/canvas')).layers[1];
+  await post('/api/d/anim/layers', { merge: top.id });
+  const s = await get('/api/d/anim/canvas');
+  assert.equal(s.layers.length, 1);
+  assert.equal(s.rows[0][0], '#eeeeee');
+});
+
+test('frames: copy a frame, edit it, and frames stay independent', async () => {
+  await post('/api/d/anim/frames', { add: { copy: true } });
+  await post('/api/d/anim/pixels', { pixels: [[3, 3, '#ff0000']], frame: 1 });
+  const f0 = await text('/api/d/anim/canvas.txt?frame=0&rulers=0'), f1 = await text('/api/d/anim/canvas.txt?frame=1&rulers=0');
+  assert.notEqual(f0.split('\n\n')[1], f1.split('\n\n')[1]);
+  await post('/api/d/anim/frames', { set: { index: 1, duration: 250 } });
+  assert.equal((await get('/api/d/anim/canvas')).frames[1].duration, 250);
+});
+
+test('redo brings back what undo removed, and a new edit ends the redo trail', async () => {
+  await post('/api/d/anim/pixels', { pixels: [[2, 2, '#00ff00']], author: 'r' });
+  await post('/api/d/anim/undo', { author: 'r' });
+  assert.equal((await get('/api/d/anim/canvas')).rows[2][2], null);
+  await post('/api/d/anim/redo', { author: 'r' });
+  assert.equal((await get('/api/d/anim/canvas')).rows[2][2], '#00ff00');
+  await post('/api/d/anim/undo', { author: 'r' });
+  await post('/api/d/anim/pixels', { pixels: [[1, 2, '#00ff00']], author: 'r' });
+  const r = await post('/api/d/anim/redo', { author: 'r' });
+  assert.equal(r.body.changed, 0);
+});
+
+test('drafts: an agent paints into its own draft layer; accept merges it, reject drops it', async () => {
+  await post('/api/d/anim/pixels', { pixels: [[0, 3, '#0000ff']], draft: true, author: 'agent' });
+  let s = await get('/api/d/anim/canvas');
+  const draft = s.layers.find(l => l.draft === 'agent');
+  assert.ok(draft, 'draft layer made');
+  assert.equal(s.rows[3][0], '#0000ff', 'drafts show in the composite');
+  await post('/api/d/anim/layers', { accept: draft.id });
+  s = await get('/api/d/anim/canvas');
+  assert.ok(!s.layers.some(l => l.draft));
+  assert.equal(s.rows[3][0], '#0000ff', 'accepted pixels stay');
+  await post('/api/d/anim/pixels', { pixels: [[1, 3, '#0000ff']], draft: true, author: 'agent' });
+  const d2 = (await get('/api/d/anim/canvas')).layers.find(l => l.draft);
+  await post('/api/d/anim/layers', { reject: d2.id });
+  assert.equal((await get('/api/d/anim/canvas')).rows[3][1], null, 'rejected pixels gone');
+});
+
+test('exports: sprite sheet PNG + JSON and an animated GIF', async () => {
+  const sheet = await fetch(base + '/api/d/anim/sheet.png?scale=2');
+  const buf = Buffer.from(await sheet.arrayBuffer());
+  assert.equal(buf.readUInt32BE(16), 4 * 2 * 2, 'two frames side by side at scale 2');
+  const j = await get('/api/d/anim/sheet.json?scale=2');
+  assert.equal(j.frames.length, 2);
+  assert.equal(j.frames[1].frame.x, 8);
+  assert.equal(j.frames[1].duration, 250);
+  const g = Buffer.from(await (await fetch(base + '/api/d/anim/anim.gif?scale=3')).arrayBuffer());
+  assert.equal(g.subarray(0, 6).toString(), 'GIF89a');
+  assert.equal(g.readUInt16LE(6), 12);
+  assert.equal(g[g.length - 1], 0x3b, 'GIF trailer');
+});
