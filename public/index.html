@@ -118,6 +118,17 @@ kbd { font: inherit; font-size: 12px; color: var(--muted); }
 .slot input[type=color] { width: 40px; height: 36px; border: 1px solid var(--field); border-radius: 6px; padding: 2px; background: #fff; }
 .slot .meta { font-size: 13px; line-height: 1.3; min-width: 0; }
 .slot .meta b { display: block; font-weight: 600; }
+/* palette picker: each row is a strip of the palette's own colours */
+.pals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; overscroll-behavior: contain; }
+.pal { width: 100%; text-align: left; border: 1px solid var(--field); background: #fff; border-radius: var(--r-m); padding: 6px 8px; display: grid; gap: 4px;
+  transition: border-color .12s, transform .08s; }
+.pal:hover { border-color: var(--ink); }
+.pal:active { transform: translateY(1px); }
+.pal[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.pal .top { display: flex; justify-content: space-between; font-size: 13px; gap: 6px; }
+.pal .top span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.pal .strip { display: flex; height: 14px; border-radius: 3px; overflow: hidden; }
+.pal .strip i { flex: 1; }
 details summary { cursor: pointer; font-size: 14px; min-height: 32px; display: flex; align-items: center; }
 details[open] summary { margin-bottom: 6px; }
 
@@ -218,14 +229,19 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
         <button class="btn ghost" id="removeColour">Remove</button>
       </div>
       <label class="toggle"><input type="checkbox" id="lock"> Only palette colours</label>
-      <details>
-        <summary>Load a Lospec palette</summary>
+      <details id="lospecBox">
+        <summary>Load a palette</summary>
+        <ul class="pals" id="palList" aria-label="Lospec palettes"><li class="hint">Loading palettes…</li></ul>
+        <div class="row" id="palActs" hidden>
+          <button class="btn" id="palReplace">Use this palette</button>
+          <button class="btn ghost" id="palAppend">Add its colours</button>
+        </div>
+        <p class="hint" id="palHint">Pick one to see what it does. Using it replaces this sprite's palette, and every pixel moves to the closest new colour.</p>
         <form id="lospecForm" class="row">
-          <label class="vh" for="lospecName">Lospec palette name</label>
-          <input type="text" id="lospecName" name="lospec" placeholder="endesga-32…" autocomplete="off" spellcheck="false" style="width:140px">
-          <button class="btn ghost" type="submit">Load</button>
+          <label class="vh" for="lospecName">Another Lospec palette by name</label>
+          <input type="text" id="lospecName" name="lospec" placeholder="Other: endesga-16…" autocomplete="off" spellcheck="false" style="width:150px">
+          <button class="btn ghost" type="submit">Find</button>
         </form>
-        <p class="hint">Replaces this sprite's palette; pixels move to the closest new colour. The name is the end of its lospec.com/palette-list address.</p>
       </details>
     </section>
 
@@ -519,13 +535,55 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
     if (await api('palette', { remove: r })) log(me, `removed colour ${r + 1}`);
   });
   $('lock').onchange = e => api('palette', { locked: e.target.checked });
+  // Lospec picker: a starter list with colour strips, plus any other palette by name.
+  let pals = [], chosenPal = null;
+  async function loadPals() {
+    try { pals = await (await fetch('/api/lospec')).json(); } catch { pals = []; }
+    renderPals();
+  }
+  function renderPals() {
+    const ul = $('palList'); ul.innerHTML = '';
+    if (!pals.length) { const li = document.createElement('li'); li.className = 'hint'; li.textContent = 'Could not reach Lospec. Type a palette name below instead.'; ul.appendChild(li); }
+    for (const p of pals) {
+      const li = document.createElement('li');
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pal';
+      b.setAttribute('aria-pressed', chosenPal === p.slug);
+      b.setAttribute('aria-label', `${p.name}, ${p.colors.length} colours`);
+      const top = document.createElement('span'); top.className = 'top';
+      const nm = document.createElement('span'); nm.textContent = p.name; nm.translate = false;
+      const ct = document.createElement('span'); ct.textContent = p.colors.length;
+      top.append(nm, ct);
+      const strip = document.createElement('span'); strip.className = 'strip'; strip.setAttribute('aria-hidden', 'true');
+      for (const c of p.colors.slice(0, 64)) { const i = document.createElement('i'); i.style.background = c; strip.appendChild(i); }
+      b.append(top, strip);
+      b.onclick = () => choosePal(p);
+      li.appendChild(b); ul.appendChild(li);
+    }
+  }
+  function choosePal(p) {
+    chosenPal = p.slug; renderPals();
+    $('palActs').hidden = false;
+    $('palHint').textContent = `${p.name}: ${p.colors.length} colours${p.author ? ` by ${p.author}` : ''}. “Use” replaces this sprite's ${doc.palette.length} colours and moves every pixel to the closest one; “Add” keeps them and adds the new ones.`;
+  }
+  async function applyPal(mode) {
+    if (!chosenPal) return;
+    note(mode === 'append' ? 'Adding colours…' : 'Changing the palette…');
+    const j = await api('palette', { lospec: chosenPal, mode });
+    if (j) { note(`${mode === 'append' ? 'Added' : 'Now using'} ${chosenPal}: ${j.palette.length} colours. Undo is not available for palette changes.`); log(me, `${mode === 'append' ? 'added the colours of' : 'switched the palette to'} ${chosenPal}`); }
+  }
+  $('palReplace').onclick = () => applyPal('replace');
+  $('palAppend').onclick = () => applyPal('append');
+  $('lospecBox').addEventListener('toggle', () => { if ($('lospecBox').open && !pals.length) loadPals(); });
   $('lospecForm').onsubmit = async e => {
     e.preventDefault();
-    const name = $('lospecName').value.trim().toLowerCase();
-    if (!name) { note('Type a Lospec palette name, such as endesga-32.', true); $('lospecName').focus(); return; }
-    note('Loading the palette…');
-    const j = await api('palette', { lospec: name });
-    if (j) { note(`Loaded ${name}: ${j.palette.length} colours.`); log(me, `loaded the Lospec palette ${name}`); }
+    const name = $('lospecName').value.trim().toLowerCase().replace(/^.*palette-list\//, '').replace(/[/?#].*$/, '');
+    if (!name) { note('Type a Lospec palette name, such as endesga-16.', true); $('lospecName').focus(); return; }
+    note('Looking it up on Lospec…');
+    const r = await fetch('/api/lospec/' + encodeURIComponent(name));
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { note(j.error || 'Lospec did not answer. Try again in a moment.', true); return; }
+    if (!pals.some(p => p.slug === j.slug)) pals.unshift(j);
+    choosePal(j); $('lospecName').value = ''; note(`Found ${j.name}.`);
   };
 
   // ---- tools ----

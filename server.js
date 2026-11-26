@@ -251,6 +251,29 @@ function undo(doc, author) {
   return { changed: 0, version: doc.version, undid: null };
 }
 
+// ---------- Lospec ----------
+// A starter list for the picker; any other Lospec name still loads by typing it.
+const LOSPEC_PICKS = ['pico-8', 'sweetie-16', 'dawnbringer-16', 'na16', 'dawnbringer-32', 'endesga-32', 'apollo', 'fantasy-24',
+  'resurrect-64', 'endesga-64', 'aap-64', 'slso8', 'nyx8', 'ammo-8', 'rust-gold-8', 'oil-6', 'twilight-5', '1bit-monitor-glow'];
+const lospecCache = new Map();
+async function lospec(slug) {
+  if (!/^[a-z0-9-]{1,60}$/.test(slug)) throw httpError(400, 'A Lospec palette name looks like "endesga-32".');
+  if (lospecCache.has(slug)) return lospecCache.get(slug);
+  const file = path.join(DATA, 'lospec', slug + '.json');
+  let pal = null;
+  try { pal = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  if (!pal) {
+    const r = await fetch(`https://lospec.com/palette-list/${slug}.json`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (!r || !r.ok) throw httpError(404, `Lospec has no palette called "${slug}". Copy the name from its lospec.com/palette-list address.`);
+    const j = await r.json();
+    pal = { slug, name: j.name || slug, author: j.author || null, colors: (j.colors || []).map(color).filter(Boolean) };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(pal));
+  }
+  lospecCache.set(slug, pal);
+  return pal;
+}
+
 // ---------- palette ----------
 async function paletteOp(doc, b) {
   if (b.locked !== undefined) doc.locked = !!b.locked;
@@ -277,12 +300,8 @@ async function paletteOp(doc, b) {
   }
   if (b.lospec || b.colors) { // replace or extend the palette; with replace, pixels snap to the nearest new colour
     let incoming;
-    if (b.lospec) {
-      if (!/^[a-z0-9-]{1,60}$/.test(b.lospec)) throw httpError(400, 'A Lospec palette name looks like "endesga-32".');
-      const r = await fetch(`https://lospec.com/palette-list/${b.lospec}.json`).catch(() => null);
-      if (!r || !r.ok) throw httpError(404, `Lospec has no palette called "${b.lospec}". Copy the name from its lospec.com/palette-list address.`);
-      incoming = (await r.json()).colors || [];
-    } else incoming = b.colors;
+    if (b.lospec) incoming = (await lospec(b.lospec)).colors;
+    else incoming = b.colors;
     const hexes = [...new Set(incoming.map(color).filter(Boolean))].slice(0, MAX_COLOURS);
     if (!hexes.length) throw httpError(400, 'That palette has no colours.');
     if (b.mode === 'append') {
@@ -498,6 +517,14 @@ const server = http.createServer(async (req, res) => {
       broadcastAll('docs', docList());
       return send(res, 200, { ok: true });
     }
+
+    // Lospec palettes (fetched once, then cached in data/lospec/)
+    if (req.method === 'GET' && p === '/api/lospec') {
+      const all = await Promise.all(LOSPEC_PICKS.map(sl => lospec(sl).catch(() => null)));
+      return send(res, 200, all.filter(Boolean));
+    }
+    const lm = /^\/api\/lospec\/([a-z0-9-]+)$/.exec(p);
+    if (req.method === 'GET' && lm) return send(res, 200, await lospec(lm[1]));
 
     // references
     if (req.method === 'GET' && p === '/api/refs') return send(res, 200, listRefs());
