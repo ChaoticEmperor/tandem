@@ -177,3 +177,14 @@ test('light-flip: a frame lit from the other side is flagged', () => {
   assert.equal(f.length, 1);
   assert.equal(f[0].frame, 2);
 });
+
+test('lint reads "dark" with the OKLab rule compare uses, and dark= is an OKLab L cutoff', () => {
+  const check = require('../lib/check');
+  // #32222e: OKLab L 0.276, but luma 0.150, which the old luma cutoff of 0.15 called not dark
+  const rows = ['.oooo.', 'ommmmo', 'ommmmo', 'ommmmo', '.oooo.'];
+  const s = sprite(rows, 'om'), pal = ['#32222e', '#c08040'];
+  const r = check.lint(s.slots, s.W, s.H, pal);
+  assert.equal(r.outlined, true);
+  assert.equal(r.dark.outline, '#32222e');
+  assert.equal(check.lint(s.slots, s.W, s.H, pal, { dark: 0.2 }).outlined, false);
+});
