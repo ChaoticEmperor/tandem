@@ -688,6 +688,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <label for="cmpRef" style="font-size:13px;font-weight:600">Compare with</label>
           <select id="cmpRef" style="flex:1 1 100%;min-width:0"></select>
           <button class="btn" id="runCmp">Compare</button>
+          <button class="btn" id="runDiff" hidden title="Mark every pixel that differs from the reference (its chosen cell)">Diff</button>
         </div>
         <ul class="issues" id="cmpList" aria-live="polite"></ul>
       </div>
@@ -972,7 +973,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const switched = !doc || doc.id !== s.id;
       const resized = switched || doc.width !== s.width || doc.height !== s.height;
       doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
-      if (switched) { lintMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
+      if (switched) { lintMarks = []; diffMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
       W = s.width; H = s.height; layers = s.layers; frames = s.frames;
       if (!layers.some(l => l.id === curLayer)) curLayer = ([...layers].reverse().find(l => !l.draft) || layers[layers.length - 1]).id;
       curFrame = Math.min(curFrame, frames.length - 1);
@@ -1389,6 +1390,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function goFrame(i) {
     if (!frames.length) return;
     dropFloat(); flush(); if (lintMarks.length) { lintMarks = []; $('lintList').innerHTML = ''; }
+    if (diffMarks.length) { diffMarks = []; $('cmpList').innerHTML = ''; }
     curFrame = (i + frames.length) % frames.length;
     recomposite(); renderFrames(); draw();
     if (refs().some(r => refMeta(r.name).follow)) { drawRef(); renderRefTools(); }
@@ -1665,10 +1667,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     draw();
   }
   $('runLint').onclick = runLint;
-  $('clearLint').onclick = () => { lintMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
+  $('clearLint').onclick = () => { lintMarks = []; diffMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
   function renderCmpRefs() {
     const pngs = refs().filter(r => /\.png$/i.test(r.name));
-    $('cmpRow').hidden = !pngs.length;
+    $('cmpRow').hidden = !pngs.length; probeDiff();
     const sel = $('cmpRef'), keep = sel.value; sel.innerHTML = '';
     for (const r of pngs) sel.add(new Option(r.name, r.name, false, r.name === keep));
   }
@@ -1682,6 +1684,37 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     ul.appendChild(head);
     for (const n of r.notes) { const li = document.createElement('li'); li.className = 'note'; li.textContent = n; ul.appendChild(li); }
     $('clearLint').hidden = false;
+  };
+
+  // ---- diff: pixel by pixel against the reference's chosen cell (needs the server's diff route) ----
+  let diffMarks = [], hasDiff = null;
+  async function probeDiff() {
+    if (hasDiff !== null || !doc) return;
+    try {
+      const r = await fetch(`${base()}/diff?ref=__probe__.png&frame=0`), j = await r.json().catch(() => ({}));
+      hasDiff = !(r.status === 404 && /^No route/.test(j.error || ''));
+    } catch { hasDiff = null; }
+    $('runDiff').hidden = !hasDiff;
+  }
+  const pct = v => (typeof v === 'number' ? `${Math.round(v <= 1 ? v * 100 : v)}%` : '–');
+  const shiftWords = (dx, dy) => [dx && `${Math.abs(dx)} px ${dx > 0 ? 'right' : 'left'}`, dy && `${Math.abs(dy)} px ${dy > 0 ? 'down' : 'up'}`].filter(Boolean).join(' and ');
+  $('runDiff').onclick = async () => {
+    const name = $('cmpRef').value, r = refs().find(x => x.name === name), q = new URLSearchParams({ ref: name, frame: curFrame });
+    const c = r && r.img ? refCell(r) : null;
+    if (c && !c.whole) { q.set('cell', `${c.w}x${c.h}`); q.set('index', c.index); }
+    const j = await fetch(`${base()}/diff?${q}`).then(r => r.json()).catch(() => null);
+    const ul = $('cmpList'); ul.innerHTML = '';
+    if (!j || j.error) { note((j && j.error) || 'The diff did not run.', true); return; }
+    diffMarks = (j.mismatches || []).filter(m => m[0] >= 0 && m[1] >= 0 && m[0] < W && m[1] < H);
+    const add = t => { const li = document.createElement('li'); li.className = 'note'; li.textContent = t; ul.appendChild(li); };
+    add(`Frame ${curFrame + 1} against ${name}${c && !c.whole ? `, cell ${c.index + 1}` : ''}: exact ${pct(j.exact)}, silhouette ${pct(j.silhouette)}, placement ${pct(j.placement)}.`);
+    const n = (j.mismatches || []).length;
+    add(n ? `${n} pixel${n === 1 ? '' : 's'} differ, outlined in red. Point at one to see both colours.` : 'Every pixel matches.');
+    const b = j.bestShift;
+    if (b && (b.dx || b.dy)) add(`Moved ${shiftWords(b.dx, b.dy)}, yours would match ${pct(b.exact)} exactly: the shape may be right but misplaced.`);
+    $('clearLint').hidden = false;
+    note(`Diff: exact ${pct(j.exact)}, ${n} pixel${n === 1 ? '' : 's'} differ.`);
+    draw();
   };
 
   // ---- tools ----
@@ -2179,6 +2212,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = TRACE; ctx.lineWidth = moveMode ? 2.5 : 1.5;
       ctx.strokeRect(tx * s + .5, ty * s + .5, c.w * k * s - 1, c.h * k * s - 1); ctx.restore();
     }
+    // Diff: every pixel that differs from the reference cell, outlined in red.
+    if (diffMarks.length) {
+      ctx.save(); ctx.lineWidth = Math.max(1.5, Math.min(3, s / 6));
+      for (const [x, y] of diffMarks) { ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x * s + .5, y * s + .5, s - 1, s - 1); ctx.strokeStyle = '#d6243a'; ctx.strokeRect(x * s + 1.5, y * s + 1.5, s - 3, s - 3); }
+      ctx.restore();
+    }
     const now = performance.now();
     flashes = flashes.filter(f => now - f.t < 1400);
     for (const f of flashes) {
@@ -2298,7 +2337,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       sel = normRect(x0, y0, x1, y1); draw(); return;
     }
     if (x < 0 || y < 0 || x >= W || y >= H) { if (hover) { hover = null; draw(); } return; }
-    if (!hover || hover[0] !== x || hover[1] !== y) { hover = [x, y]; $('coords').textContent = `${x}, ${y}`; sendCursor(x, y); }
+    if (!hover || hover[0] !== x || hover[1] !== y) {
+      hover = [x, y]; $('coords').textContent = `${x}, ${y}`; sendCursor(x, y);
+      const d = diffMarks.find(m => m[0] === x && m[1] === y);
+      if (d) note(`${x}, ${y} differs: yours ${d[2] ?? 'empty'}, the reference ${d[3] ?? 'empty'}.`);
+    }
     if (drag) {
       if (isBrush() && stroke) for (const [a, b] of lineCells(drag.x, drag.y, x, y).slice(1)) strokePoint(a, b);
       if (isBrush()) { drag.x = x; drag.y = y; }
