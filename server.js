@@ -440,7 +440,7 @@ function frameOp(doc, b, author) {
   const out = {};
   if (b.add !== undefined) { // {after?, copy?}: a new frame after `after` (default: the last), empty or a copy
     if (doc.frames.length >= MAX_FRAMES) throw httpError(400, `A sprite can have at most ${MAX_FRAMES} frames.`);
-    const a = b.add || {}, after = a.after === undefined ? doc.frames.length - 1 : Number(a.after);
+    const a = b.add === true ? {} : b.add || {}, after = a.after === undefined ? doc.frames.length - 1 : Number(a.after);
     const src = doc.frames[after] || doc.frames[doc.frames.length - 1];
     const f = { id: newId('f'), duration: src ? src.duration : 100, cels: {} };
     if (a.copy && src) for (const [k, c] of Object.entries(src.cels)) f.cels[k] = c.slice();
@@ -792,7 +792,7 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'anim.gif') return send(res, 200, gif(doc, url), 'image/gif', download(url, `${doc.id}.gif`));
     if (route === 'presence') return send(res, 200, [...doc.presence.values()]);
     if (route === 'activity') return send(res, 200, doc.activity);
-    if (route === 'lint') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...check.lint(slots, doc.width, doc.height, doc.palette, { flat: url.searchParams.has('flat') ? Number(url.searchParams.get('flat')) : undefined, dark: url.searchParams.has('dark') ? Number(url.searchParams.get('dark')) : undefined }) }); }
+    if (route === 'lint') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...check.lint(slots, doc.width, doc.height, doc.palette, { flat: url.searchParams.has('flat') ? Number(url.searchParams.get('flat')) : undefined, dark: url.searchParams.has('dark') ? Number(url.searchParams.get('dark')) : undefined, hole: url.searchParams.has('hole') ? Number(url.searchParams.get('hole')) : undefined }) }); }
     if (route === 'compare') {
       const name = refName(url.searchParams.get('ref') || '');
       let ref;
