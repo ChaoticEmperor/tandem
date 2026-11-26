@@ -54,3 +54,14 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Undo and redo history survives a restart (side file per sprite); every sprite saved on shutdown
 - [x] Access token for LAN sharing (this machine always allowed); launchd service scripts
 - [ ] Touch support pass; large maps in chunks and tilemaps (moved to phase 7)
+
+## From the 2026-11-26 study agents (reference and compare)
+- [ ] `compare?cell=WxH&index=` so a frame is measured against its cell of a reference sheet, not the whole sheet
+- [ ] Pixel diff mode: exact-colour and silhouette scores plus a best-shift hint (tandem-study/bin/score.py, built in), and a mismatch overlay in the browser
+- [ ] Treat an opaque white or key-green backdrop on a reference as transparent, or warn; detect an enlarged reference (every pixel a k×k block) and measure it at 1×
+- [ ] Numbered pixel-grid rulers in the reference trace overlay (the biggest single help in the fox copy: 23% to 100%)
+- [ ] darkShare threshold: luminance 0.12 misses near-black ink such as #32222e (0.157), so a sprite drawn in it reports 0% dark. Re-measure the skill's darkShare targets in the same change
+- [ ] Dark threshold from the art itself (the colours on the silhouette's edge) or `dark=` on compare as on lint: tinted outlines (#2c1d35 at 0.133) go uncounted, so compare called a 50–62% dark reference "12% dark"
+- [ ] Compare notes should not assume like for like (a hands-and-bat overlay against a whole body gave "keep within 5% of its height")
+- [ ] Tag a reference measure-only (licence group B/C), so import, paste and trace refuse it; the rule in the skill's sources.md, enforced by the tool
+- [ ] Enlarged per-frame reference view, and the reference side by side or onion-skinned in the editor
