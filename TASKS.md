@@ -1,0 +1,54 @@
+# Tandem roadmap
+
+From the pixel-art books (Silber, Azzi, Dawe & Humphries, Les Forges, Haynes, Davies, "Pixel
+Secrets"), a review of Aseprite, Pixelorama, Pyxel Edit, Pro Motion and Lospec, research on agent
+pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sprites.
+
+`[x]` done · `[ ]` to do. Phases are committed one at a time.
+
+## Phase 1: foundations (done)
+- [x] Projects hold many named sprites; per-sprite API routes and live streams; switcher in the page
+- [x] Palette mode: pixels store a slot; editing a slot recolours everywhere; add, remove, lock
+- [x] Lospec palette import (replace, or append)
+- [x] Text view with fixed palette letters and row/column rulers; `rows` round-trips without a legend
+- [x] References: several images, show beside, trace on top, movable (Move mode, Option-drag, Option-arrows)
+- [x] Keyboard drawing on the canvas; arrow-key toolbar; live regions; skip link (web-design-guidelines review)
+- [x] Deleted sprites go to a trash folder; destructive buttons ask twice
+- [x] Localhost-only by default
+- [x] API tests (`npm test`)
+
+## Phase 2: layers and frames
+- [ ] Layers: show/hide, lock, opacity, reorder, merge; agents address a layer
+- [ ] Frames and a timeline: add, duplicate, delete, timing, playback
+- [ ] Onion skin
+- [ ] Sprite sheet + JSON export, by frame and layer; animated GIF
+- [ ] Agent drafts: paint into a proposal layer the person accepts or rejects
+
+## Phase 3: drawing tools
+- [ ] Pixel-perfect pencil (no doubled corners)
+- [ ] Selection (rectangle, lasso, magic wand) with move, copy, paste, flip, rotate 90°
+- [ ] Mirror drawing (horizontal, vertical, both)
+- [ ] Line snapping to clean slopes (1:1, 2:1, 1:2, straight)
+- [ ] Ellipse, filled box; fill options (diagonal, global, tolerance)
+- [ ] Dither brush and pattern fill; shading tool that steps along a ramp
+- [ ] Brush sizes; colour-mask painting (only over one colour)
+- [ ] Ramp generator with hue shift; palette swap; replace colour
+
+## Phase 4: seeing the work
+- [ ] 1x and 2x preview window
+- [ ] Tile-repeat preview (3×3) and half-tile offset
+- [ ] Grid pitch matching tile size, with snap
+- [ ] Reference scale and crop
+
+## Phase 5: agents
+- [ ] Lint: stray and lone pixels, off-palette colours, banding, uneven line steps
+- [ ] Compare against a reference (side by side, size and colour stats)
+- [ ] MCP server wrapping the API
+- [ ] Test set of asset types (character, walk cycle, tile, prop) to grade agent output
+
+## Phase 6: together and platform
+- [ ] Conflict marking when two people edit the same pixel; cross-author history; redo
+- [ ] Live strokes and selections of others; follow mode; notes panel
+- [ ] Large maps in chunks, then tilemaps
+- [ ] History that survives a restart (snapshots)
+- [ ] Access tokens for LAN sharing; launchd service; touch support pass

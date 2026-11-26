@@ -4,21 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tandem</title>
+<meta name="description" content="A pixel editor that you and your agents paint in at the same time.">
+<meta name="theme-color" content="#eef1ec">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 2 2%22 shape-rendering=%22crispEdges%22%3E%3Crect width=%221%22 height=%221%22 fill=%22%2314201c%22/%3E%3Crect x=%221%22 width=%221%22 height=%221%22 fill=%22%23f2c14e%22/%3E%3Crect y=%221%22 width=%221%22 height=%221%22 fill=%22%23f2c14e%22/%3E%3Crect x=%221%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%23e8618c%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
 <style>
+/* Tandem: a crafter's cutting mat. The mat (green, gridded) is where work happens;
+   the paper strips (header, side panels) hold the tools. One accent: masking-tape yellow for focus. */
 :root {
+  color-scheme: light;
   --mat: #2e5b4f;
   --mat-line: #3d6e61;
   --mat-ink: #cfe3d6;
   --sheet: #eef1ec;
   --sheet-2: #dfe5de;
+  --line: #c8d0c7;
+  --field: #b9c3ba;
   --ink: #14201c;
-  --muted: #5a6b64;
+  --muted: #56665f;
   --tape: #f2c14e;
-  --danger: #c8443a;
-  --radius: 10px;
+  --danger: #b83a31;
+  --trace: #e8618c;
+  --r-s: 5px; --r-m: 8px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -26,121 +35,162 @@ body {
   font-family: "Bricolage Grotesque", system-ui, sans-serif;
   font-size: 15px; color: var(--ink); background: var(--mat);
   display: grid; grid-template-rows: auto 1fr; min-height: 100vh;
+  -webkit-tap-highlight-color: transparent;
 }
 button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--tape); outline-offset: 2px; }
+.skip { position: absolute; left: 12px; top: -48px; z-index: 10; background: var(--ink); color: var(--sheet); padding: 8px 12px; border-radius: var(--r-m); }
+.skip:focus { top: 8px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* top strip: a strip of paper taped across the mat */
-header {
-  background: var(--sheet); display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
-  padding: 10px 18px; border-bottom: 1px solid #c8d0c7;
+/* one button family: solid, ghost, and the small chip used inside lists */
+.btn {
+  min-height: 36px; padding: 6px 12px; border-radius: var(--r-m);
+  border: 1px solid var(--ink); background: var(--ink); color: var(--sheet);
+  transition: background-color .12s, border-color .12s, transform .08s;
 }
-h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; margin: 0; display: flex; align-items: center; gap: 10px; }
-h1 .mark { display: grid; grid-template-columns: repeat(2, 9px); gap: 2px; }
-h1 .mark i { width: 9px; height: 9px; display: block; }
-.who { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.who label { color: var(--muted); font-size: 13px; }
-.who input { width: 120px; padding: 5px 8px; border: 1px solid #b9c3ba; border-radius: 6px; background: #fff; }
-.people { display: flex; gap: 6px; flex-wrap: wrap; }
-.person { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 6px; border-radius: 999px; background: var(--sheet-2); font-size: 13px; }
-.person i { width: 10px; height: 10px; border-radius: 2px; }
+.btn:hover { background: #2a3a35; border-color: #2a3a35; }
+.btn:active { transform: translateY(1px); }
+.btn.ghost { background: #fff; color: var(--ink); border-color: var(--field); }
+.btn.ghost:hover { border-color: var(--ink); background: #fff; }
+.btn.danger, .btn.danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.chip { min-height: 32px; min-width: 32px; padding: 3px 8px; font-size: 13px; border-radius: var(--r-s); border: 1px solid var(--field); background: #fff;
+  transition: border-color .12s, transform .08s; }
+.chip:hover { border-color: var(--ink); }
+.chip:active { transform: translateY(1px); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+input[type=text], input[type=number], select {
+  min-height: 36px; padding: 5px 8px; border: 1px solid var(--field); border-radius: 6px; background: #fff;
+}
+input[type=number] { font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--ink); }
+label { cursor: pointer; }
 
-main { display: grid; grid-template-columns: 220px 1fr 240px; min-height: 0; }
-aside { background: var(--sheet); padding: 16px; display: flex; flex-direction: column; gap: 18px; overflow: auto; }
-aside.left { border-right: 1px solid #c8d0c7; }
-aside.right { border-left: 1px solid #c8d0c7; }
-h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; color: var(--muted); }
+/* header: a strip of paper taped across the mat */
+header {
+  background: var(--sheet); display: flex; align-items: center; gap: 14px 18px; flex-wrap: wrap;
+  padding: 8px 18px; border-bottom: 1px solid var(--line);
+}
+h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; margin: 0; display: flex; align-items: center; gap: 10px; }
+h1 .mark { display: grid; grid-template-columns: repeat(2, 8px); gap: 2px; }
+h1 .mark i { width: 8px; height: 8px; display: block; }
+.sprites { display: flex; align-items: center; gap: 6px; }
+.sprites select { max-width: 220px; font-weight: 600; }
+.conn { font-size: 13px; color: var(--muted); }
+.conn.off { color: var(--danger); font-weight: 600; }
+.who { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.who label { color: var(--muted); font-size: 13px; }
+.who input { width: 120px; }
+.people { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; min-width: 0; }
+.person { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 6px; border-radius: 999px; background: var(--sheet-2); font-size: 13px; max-width: 160px; }
+.person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+
+main { display: grid; grid-template-columns: 236px minmax(0, 1fr) 240px; min-height: 0; }
+aside { background: var(--sheet); padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 20px; overflow: auto; }
+aside.left { border-right: 1px solid var(--line); }
+aside.right { border-left: 1px solid var(--line); }
+h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; color: var(--muted); text-wrap: balance; }
+section > * + * { margin-top: 8px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hint { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.45; }
+.toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px; }
+kbd { font: inherit; font-size: 12px; color: var(--muted); }
 
 .tools { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.tool { padding: 8px; border: 1px solid #b9c3ba; background: #fff; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; }
-.tool kbd { font: inherit; font-size: 12px; color: var(--muted); }
+.tool { min-height: 40px; padding: 8px 10px; border: 1px solid var(--field); background: #fff; border-radius: var(--r-m); text-align: left; display: flex; justify-content: space-between; align-items: center;
+  transition: border-color .12s, transform .08s; }
+.tool:hover { border-color: var(--ink); }
+.tool:active { transform: translateY(1px); }
 .tool[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
 .tool[aria-pressed="true"] kbd { color: var(--tape); }
 
 .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.sw { aspect-ratio: 1; border: 1px solid rgba(0,0,0,.25); border-radius: 4px; padding: 0; }
-.sw[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 1px; }
-.current { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-variant-numeric: tabular-nums; }
-.current input[type=color] { width: 40px; height: 32px; border: 1px solid #b9c3ba; border-radius: 6px; padding: 2px; background: #fff; }
-
-.row { display: flex; gap: 6px; align-items: center; }
-.row input[type=number] { width: 64px; padding: 6px; border: 1px solid #b9c3ba; border-radius: 6px; background: #fff; font-variant-numeric: tabular-nums; }
-.btn { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: var(--sheet); }
-.btn.ghost { background: transparent; color: var(--ink); }
-.btn.danger { background: var(--danger); border-color: var(--danger); }
-.stack { display: flex; flex-direction: column; gap: 8px; }
-.hint { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.4; }
-.toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-input[type=range] { width: 100%; accent-color: var(--ink); }
+.sw { aspect-ratio: 1; min-height: 28px; border: 1px solid rgba(0,0,0,.25); border-radius: var(--r-s); padding: 0; position: relative; transition: transform .08s; }
+.sw:hover { transform: scale(1.06); }
+.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--ink); }
+.sw.clear { background: repeating-conic-gradient(#d9ded8 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
+.slot { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+.slot input[type=color] { width: 40px; height: 36px; border: 1px solid var(--field); border-radius: 6px; padding: 2px; background: #fff; }
+.slot .meta { font-size: 13px; line-height: 1.3; min-width: 0; }
+.slot .meta b { display: block; font-weight: 600; }
+details summary { cursor: pointer; font-size: 14px; min-height: 32px; display: flex; align-items: center; }
+details[open] summary { margin-bottom: 6px; }
 
 /* the mat */
 .mat {
   position: relative; overflow: auto; min-height: 0;
   background-color: var(--mat);
-  background-image:
-    linear-gradient(var(--mat-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
+  background-image: linear-gradient(var(--mat-line) 1px, transparent 1px), linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
   background-size: 24px 24px;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 32px; padding: 40px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 32px; padding: 40px 40px 56px;
 }
+.board { position: relative; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 8px 0 -2px rgba(0,0,0,.18); }
+.board canvas { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
+.board canvas.moving { cursor: move; }
+.board canvas:focus-visible { outline-offset: 4px; }
+.tag { position: absolute; left: 0; top: 0; pointer-events: none; font-size: 12px; font-weight: 600; padding: 1px 6px;
+  border-radius: 4px 4px 4px 0; color: #fff; white-space: nowrap; transition: transform .12s linear; }
 .refshelf { display: contents; }
 .refcard { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .refcard canvas { display: block; image-rendering: pixelated; background: #f7f9f6; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 .refcard figcaption { color: var(--mat-ink); font-size: 12px; }
-.refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.refs li { display: grid; grid-template-columns: 32px 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
-.refs img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; background: #fff; border: 1px solid #b9c3ba; border-radius: 4px; }
+.status { position: absolute; left: 16px; bottom: 12px; color: var(--mat-ink); font-size: 13px; font-variant-numeric: tabular-nums; max-width: calc(100% - 32px); }
+.status.bad { color: #ffd2cc; font-weight: 600; }
+
+.refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.refs li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 4px 8px; align-items: center; font-size: 13px; }
+.refs img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; background: #fff; border: 1px solid var(--field); border-radius: 4px; }
 .refs .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.refs .acts { display: flex; gap: 4px; }
-.refs button { font-size: 12px; padding: 2px 6px; border: 1px solid #b9c3ba; background: #fff; border-radius: 5px; }
-.refs button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
-.board { position: relative; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 8px 0 -2px rgba(0,0,0,.18); }
-.board canvas { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
-.tag {
-  position: absolute; pointer-events: none; transform: translate(-1px, -100%);
-  font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 4px 4px 4px 0; color: #fff; white-space: nowrap;
-  transition: left .12s linear, top .12s linear;
-}
-.ruler { position: absolute; color: var(--mat-ink); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
-.status {
-  position: absolute; left: 16px; bottom: 10px;
-  color: var(--mat-ink); font-size: 13px; font-variant-numeric: tabular-nums;
-}
+.refs .acts { grid-column: 2; display: flex; gap: 4px; }
 
 .feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-.feed li { display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: baseline; line-height: 1.35; }
+.feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 8px; align-items: baseline; line-height: 1.35; overflow-wrap: anywhere; }
 .feed li i { width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
 .feed time { color: var(--muted); font-variant-numeric: tabular-nums; }
-.conn { font-size: 13px; color: var(--muted); }
-.conn.off { color: var(--danger); font-weight: 600; }
 code { overflow-wrap: anywhere; font-size: 12.5px; background: var(--sheet-2); padding: 1px 4px; border-radius: 4px; }
 
-@media (max-width: 900px) {
+dialog { border: 0; border-radius: 12px; padding: 20px; background: var(--sheet); color: var(--ink); width: min(360px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(0,0,0,.35); overscroll-behavior: contain; }
+dialog::backdrop { background: rgba(20, 32, 28, .55); }
+dialog h2 { font-size: 18px; color: var(--ink); }
+dialog form { display: flex; flex-direction: column; gap: 12px; }
+dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.err { color: var(--danger); font-size: 13px; margin: 0; min-height: 1em; }
+
+@media (max-width: 960px) {
   main { grid-template-columns: 1fr; }
   aside.left, aside.right { border: 0; }
-  aside.left { order: 2; } .mat { order: 1; min-height: 60vh; padding: 24px 16px; } aside.right { order: 3; }
+  aside.left { order: 2; } .mat { order: 1; min-height: 62vh; padding: 24px 16px 48px; } aside.right { order: 3; }
   .who { margin-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
+@media (pointer: coarse) { .btn, .tool, select, input[type=text], input[type=number] { min-height: 44px; } .chip { min-height: 44px; min-width: 44px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 </style>
 </head>
 <body>
+<a class="skip" href="#cv">Skip to the canvas</a>
 <header>
   <h1><span class="mark" aria-hidden="true"><i style="background:#14201c"></i><i style="background:#f2c14e"></i><i style="background:#f2c14e"></i><i style="background:#e8618c"></i></span>Tandem</h1>
-  <span class="conn" id="conn">Connecting…</span>
+  <div class="sprites">
+    <label class="vh" for="docSelect">Sprite</label>
+    <select id="docSelect"></select>
+    <button class="btn ghost" id="newDoc">New sprite</button>
+  </div>
+  <span class="conn" id="conn" role="status" aria-live="polite">Connecting…</span>
   <div class="who">
     <label for="name">You are</label>
-    <input id="name" maxlength="40" autocomplete="nickname">
-    <div class="people" id="people" aria-label="People here"></div>
+    <input type="text" id="name" name="nickname" maxlength="40" autocomplete="nickname" spellcheck="false">
+    <ul class="people" id="people" aria-label="People here"></ul>
   </div>
 </header>
 
 <main>
-  <aside class="left">
+  <aside class="left" aria-label="Tools and settings">
     <section>
-      <h2>Tools</h2>
-      <div class="tools" role="toolbar" aria-label="Tools">
+      <h2 id="toolsHead">Tools</h2>
+      <div class="tools" role="toolbar" aria-labelledby="toolsHead" id="tools">
         <button class="tool" data-tool="pencil" aria-pressed="true">Pencil <kbd>B</kbd></button>
         <button class="tool" data-tool="eraser" aria-pressed="false">Eraser <kbd>E</kbd></button>
         <button class="tool" data-tool="fill" aria-pressed="false">Fill <kbd>G</kbd></button>
@@ -149,236 +199,396 @@ code { overflow-wrap: anywhere; font-size: 12.5px; background: var(--sheet-2); p
         <button class="tool" data-tool="rect" aria-pressed="false">Box <kbd>R</kbd></button>
       </div>
     </section>
+
     <section>
-      <h2>Colour</h2>
-      <div class="swatches" id="swatches"></div>
-      <div class="current">
-        <input type="color" id="color" value="#14201c" aria-label="Custom colour">
-        <span id="colorText">#14201c</span>
+      <h2 id="palHead">Palette</h2>
+      <div class="swatches" id="swatches" role="group" aria-labelledby="palHead"></div>
+      <div class="slot">
+        <input type="color" id="slotColor" aria-label="Change the selected colour everywhere it is used">
+        <div class="meta"><b id="slotName">Colour 1</b><span id="slotHex" translate="no"></span></div>
       </div>
+      <p class="hint">Changing a palette colour recolours every pixel that uses it.</p>
+      <div class="row">
+        <button class="btn ghost" id="addColour">Add colour</button>
+        <button class="btn ghost" id="removeColour">Remove</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="lock"> Only palette colours</label>
+      <details>
+        <summary>Load a Lospec palette</summary>
+        <form id="lospecForm" class="row">
+          <label class="vh" for="lospecName">Lospec palette name</label>
+          <input type="text" id="lospecName" name="lospec" placeholder="endesga-32…" autocomplete="off" spellcheck="false" style="width:140px">
+          <button class="btn ghost" type="submit">Load</button>
+        </form>
+        <p class="hint">Replaces this sprite's palette; pixels move to the closest new colour. The name is the end of its lospec.com/palette-list address.</p>
+      </details>
     </section>
-    <section class="stack">
+
+    <section>
       <h2>View</h2>
       <label class="toggle" for="zoom">Zoom</label>
-      <input type="range" id="zoom" min="2" max="48" value="16" aria-label="Zoom">
+      <input type="range" id="zoom" min="2" max="48" value="16">
       <label class="toggle"><input type="checkbox" id="grid" checked> Grid lines <kbd>#</kbd></label>
       <button class="btn ghost" id="undo">Undo my last edit</button>
     </section>
-    <section class="stack">
+
+    <section>
       <h2>References</h2>
-      <input type="file" id="refFile" multiple accept="image/png,image/gif,image/jpeg,image/webp" aria-label="Add reference images">
+      <label class="btn ghost" style="display:inline-flex;align-items:center" for="refFile">Add images…</label>
+      <input type="file" id="refFile" class="vh" multiple accept="image/png,image/gif,image/jpeg,image/webp">
       <ul class="refs" id="refList"></ul>
-      <input type="range" id="refOpacity" min="10" max="100" value="40" aria-label="Trace opacity">
-      <p class="hint">Show puts a reference beside the canvas. Trace puts one under your pixels: Option-drag or Option-arrow keys to move it. References live in this machine's Tandem folder, never on the canvas, and agents can read them too.</p>
+      <div id="traceTools" hidden>
+        <label class="toggle" for="refOpacity">Trace opacity</label>
+        <input type="range" id="refOpacity" min="10" max="100" value="45">
+        <button class="btn ghost" id="moveTrace" aria-pressed="false">Move trace</button>
+        <p class="hint">The trace sits on top of your pixels. Drag it in Move mode, or nudge it with Option and the arrow keys.</p>
+      </div>
     </section>
-    <section class="stack">
+
+    <section>
       <h2>Canvas size</h2>
       <div class="row">
-        <input type="number" id="w" min="1" max="256" aria-label="Width in pixels"> ×
-        <input type="number" id="h" min="1" max="256" aria-label="Height in pixels">
+        <label class="vh" for="w">Width in pixels</label>
+        <input type="number" id="w" name="width" min="1" max="256" inputmode="numeric" style="width:72px"> ×
+        <label class="vh" for="h">Height in pixels</label>
+        <input type="number" id="h" name="height" min="1" max="256" inputmode="numeric" style="width:72px">
       </div>
+      <p class="err" id="sizeErr" aria-live="polite"></p>
       <div class="row">
         <button class="btn ghost" id="resize">Resize</button>
-        <button class="btn" id="fresh">Start over</button>
+        <button class="btn ghost" id="fresh">Clear sprite</button>
       </div>
-      <p class="hint" id="sizeHint">Resize keeps the drawing. Start over clears it for everyone.</p>
+      <p class="hint" id="sizeHint">Resize keeps the drawing. Clear empties this sprite for everyone.</p>
+    </section>
+
+    <section>
+      <h2>Sprite</h2>
+      <div class="row">
+        <button class="btn ghost" id="renameDoc">Rename</button>
+        <button class="btn ghost" id="deleteDoc">Delete sprite</button>
+      </div>
+      <p class="hint">A deleted sprite is moved to the project's trash folder.</p>
     </section>
   </aside>
 
   <div class="mat" id="mat">
     <div class="board" id="board">
-      <canvas id="cv"></canvas>
+      <canvas id="cv" tabindex="0" role="application" aria-roledescription="pixel canvas" aria-describedby="cvHelp"></canvas>
     </div>
+    <p class="vh" id="cvHelp">Arrow keys move the cursor, Shift with an arrow moves 8 pixels. Space or Enter uses the current tool. For Line and Box, press Space at each end. Escape cancels.</p>
     <div class="refshelf" id="refShelf"></div>
-    <div class="status" id="status"></div>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
   </div>
 
-  <aside class="right">
+  <aside class="right" aria-label="Activity">
     <section>
-      <h2>Activity</h2>
-      <ul class="feed" id="feed"></ul>
+      <h2 id="feedHead">Activity</h2>
+      <ul class="feed" id="feed" role="log" aria-labelledby="feedHead"></ul>
     </section>
     <section>
       <h2>Agents</h2>
-      <p class="hint">Agents paint through the same API. Point one at <code id="agentsLink">/AGENTS.md</code>, or use the <code>bin/tandem</code> CLI.</p>
+      <p class="hint">Agents paint through the same API. Point one at <code id="agentsLink" translate="no">/AGENTS.md</code>, or use the <code translate="no">bin/tandem</code> CLI.</p>
     </section>
   </aside>
 </main>
 
+<dialog id="docDialog" aria-labelledby="docDialogHead">
+  <form id="docForm" method="dialog">
+    <h2 id="docDialogHead">New sprite</h2>
+    <label class="field">Name <input type="text" id="docName" name="name" required maxlength="60" autocomplete="off" placeholder="Courier walk…"></label>
+    <div class="row">
+      <label class="field">Width <input type="number" id="docW" name="width" min="1" max="256" value="32" inputmode="numeric" style="width:90px"></label>
+      <label class="field">Height <input type="number" id="docH" name="height" min="1" max="256" value="32" inputmode="numeric" style="width:90px"></label>
+    </div>
+    <p class="err" id="docErr" aria-live="polite"></p>
+    <div class="row">
+      <button class="btn" type="submit" id="docSubmit">Create sprite</button>
+      <button class="btn ghost" type="button" id="docCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const PALETTE = ['#14201c','#3b4a45','#7c8b84','#c3ccc6','#ffffff','#5b3a29',
-                   '#a0522d','#e08a4c','#f2c14e','#f7e7a1','#8bbf5a','#2f7d4a',
-                   '#2fb5a8','#3a6ea5','#273b7a','#7b4fa3','#e8618c','#c8443a'];
+  const EMPTY = -1;
   const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
                   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+  const params = new URLSearchParams(location.search);
 
-  let W = 0, H = 0, px = [], version = 0;
+  // ---- state ----
+  let doc = null;                 // {id, name, width, height, palette, locked}
+  let W = 0, H = 0, px = [];      // px holds palette slots (-1 empty)
+  let docs = [];
+  let docId = params.get('doc') || store.get('tandem.doc') || null;
   let cell = Number(store.get('tandem.zoom')) || 0;
-  let tool = 'pencil', current = '#14201c', showGrid = store.get('tandem.grid') !== '0';
+  let tool = 'pencil', slot = 0, showGrid = store.get('tandem.grid') !== '0';
   let me = store.get('tandem.name') || 'Paul';
-  let people = [], flashes = [], hover = null, drag = null, preview = null;
+  let people = [], flashes = [], hover = null, drag = null, preview = null, kcur = null, kanchor = null;
+  let es = null;
   const cv = $('cv'), ctx = cv.getContext('2d');
+  const colourOf = s => (s === EMPTY || !doc ? null : doc.palette[s]);
 
   // ---- identity colour, stable per name ----
-  const TAGS = ['#e8618c','#2fb5a8','#7b4fa3','#e08a4c','#3a6ea5','#2f7d4a','#c8443a'];
+  const TAGS = ['#e8618c', '#2fb5a8', '#3a6ea5', '#e08a4c', '#2f7d4a', '#b83a31', '#a0522d'];
   const tagOf = n => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) >>> 0; return n === me ? '#14201c' : TAGS[h % TAGS.length]; };
 
-  // ---- UI setup ----
-  $('name').value = me;
-  $('name').addEventListener('change', e => { me = e.target.value.trim() || 'Paul'; store.set('tandem.name', me); renderPeople(); });
-  $('agentsLink').textContent = location.origin + '/AGENTS.md';
-  const sw = $('swatches');
-  PALETTE.forEach(c => {
-    const b = document.createElement('button');
-    b.className = 'sw'; b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', c);
-    b.onclick = () => setColor(c);
-    sw.appendChild(b);
-  });
-  $('color').addEventListener('input', e => setColor(e.target.value));
-  function setColor(c) {
-    current = c; $('color').value = c; $('colorText').textContent = c;
-    sw.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c));
-    if (tool === 'eraser' || tool === 'picker') setTool('pencil');
-  }
-  function setTool(t) {
-    tool = t;
-    document.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t));
-  }
-  document.querySelectorAll('.tool').forEach(b => b.onclick = () => setTool(b.dataset.tool));
-  $('grid').checked = showGrid;
-  $('grid').onchange = e => { showGrid = e.target.checked; store.set('tandem.grid', showGrid ? '1' : '0'); draw(); drawRef(); };
-  $('zoom').oninput = e => { cell = +e.target.value; store.set('tandem.zoom', cell); layout(); };
-  $('undo').onclick = () => api('/api/undo', {});
-
-  // Size from the URL (?size=64x48 or ?w=64&h=48) fills the form; it applies itself only to an empty canvas.
-  const q = new URLSearchParams(location.search);
-  const qs = /^(\d+)x(\d+)$/.exec(q.get('size') || '') || (q.get('w') && [0, q.get('w'), q.get('h') || q.get('w')]);
-  let wantSize = qs ? [Number(qs[1]), Number(qs[2])] : null;
-
-  let freshArmed = null;
-  $('fresh').onclick = () => {
-    if (!freshArmed) {
-      $('fresh').textContent = 'Clear for everyone?'; $('fresh').classList.add('danger');
-      freshArmed = setTimeout(disarm, 4000); return;
-    }
-    disarm(); newCanvas(false);
-  };
-  function disarm() { clearTimeout(freshArmed); freshArmed = null; $('fresh').textContent = 'Start over'; $('fresh').classList.remove('danger'); }
-  $('resize').onclick = () => newCanvas(true);
-  function newCanvas(keep) {
-    const w = Number($('w').value), h = Number($('h').value);
-    api('/api/canvas', { width: w, height: h, keep });
-  }
-
   // ---- network ----
-  const pending = new Map(); let flushTimer = null;
-  async function api(route, body) {
+  const base = () => `/api/d/${encodeURIComponent(doc ? doc.id : docId)}`;
+  async function post(url, body) {
     try {
-      const r = await fetch(route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, ...body }) });
-      const j = await r.json();
-      if (!r.ok) note(j.error || 'That edit failed', true);
+      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, ...body }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { note(j.error || `The server refused that (${r.status}). Reload the page and try again.`, true); return null; }
       return j;
-    } catch { note('Edit not sent: the server is unreachable', true); }
+    } catch { note('Not sent: Tandem’s server is not answering. Check that it is running (node server.js), then try again.', true); return null; }
   }
-  function queuePixel(x, y, c) {
+  const api = (route, body) => post(`${base()}/${route}`, body);
+
+  const pending = new Map(); let flushTimer = null;
+  function queuePixel(x, y, s) {
     if (x < 0 || y < 0 || x >= W || y >= H) return;
-    px[y * W + x] = c; pending.set(y * W + x, c);
+    px[y * W + x] = s; pending.set(y * W + x, s);
     if (!flushTimer) flushTimer = setTimeout(flush, 40);
   }
   function flush() {
     flushTimer = null;
     if (!pending.size) return;
-    const pixels = [...pending].map(([i, c]) => [i % W, Math.floor(i / W), c]);
+    const pixels = [...pending].map(([i, s]) => [i % W, Math.floor(i / W), s]);
     pending.clear();
-    api('/api/pixels', { pixels });
+    api('pixels', { pixels });
     draw();
   }
   let lastCursor = 0;
   function sendCursor(x, y) {
     const now = Date.now(); if (now - lastCursor < 120) return; lastCursor = now;
-    fetch('/api/presence', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, x, y }) }).catch(() => {});
+    fetch(`${base()}/presence`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, x, y }) }).catch(() => {});
   }
 
-  function connect() {
-    const es = new EventSource('/api/events');
+  function connect(id) {
+    if (es) es.close();
+    docId = id; store.set('tandem.doc', id);
+    const u = new URL(location.href); u.searchParams.set('doc', id); history.replaceState(null, '', u);
+    es = new EventSource(`/api/d/${encodeURIComponent(id)}/events`);
     es.addEventListener('open', () => { $('conn').textContent = 'Live'; $('conn').classList.remove('off'); });
-    es.addEventListener('error', () => { $('conn').textContent = 'Offline, retrying'; $('conn').classList.add('off'); });
+    es.addEventListener('error', async () => {
+      $('conn').textContent = 'Offline. Retrying…'; $('conn').classList.add('off');
+      // The sprite may have gone (deleted elsewhere, or a stale link): fall back to the first one.
+      const list = await fetch('/api/docs').then(r => r.json()).catch(() => null);
+      if (list && !list.some(d => d.id === id) && list.length) connect(list[0].id);
+    });
     es.addEventListener('reset', e => {
       const s = JSON.parse(e.data);
-      W = s.width; H = s.height; version = s.version; px = s.rows.flat();
-      $('w').value = W; $('h').value = H;
-      if (s.author) log(s.author, `started a ${W}×${H} canvas`);
-      if (wantSize && (wantSize[0] !== W || wantSize[1] !== H)) {
-        const empty = px.every(c => c === null);
-        $('w').value = wantSize[0]; $('h').value = wantSize[1];
-        if (empty) api('/api/canvas', { width: wantSize[0], height: wantSize[1] });
-        else $('sizeHint').textContent = `The link asks for ${wantSize[0]}×${wantSize[1]}. Resize to apply it.`;
-      }
-      wantSize = null;
+      const resized = !doc || doc.width !== s.width || doc.height !== s.height || doc.id !== s.id;
+      doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
+      W = s.width; H = s.height; px = s.pixels.slice();
+      $('w').value = W; $('h').value = H; $('lock').checked = s.locked;
+      if (slot >= doc.palette.length) slot = doc.palette.length ? 0 : EMPTY;
+      if (s.author) log(s.author, `reset the sprite to ${W}×${H}`);
+      if (resized) { kcur = null; kanchor = null; if (!store.get('tandem.zoom')) cell = fitCell(); }
       if (!cell) cell = fitCell();
-      layout();
+      renderPalette(); renderDocs(); layout();
+      document.title = `${doc.name} · Tandem`;
     });
     es.addEventListener('op', e => {
-      const d = JSON.parse(e.data); version = d.version;
+      const d = JSON.parse(e.data);
       const mine = d.author === me;
-      for (const [x, y, c] of d.pixels) {
+      for (const [x, y, s] of d.pixels) {
         const i = y * W + x;
-        if (!(mine && pending.has(i))) px[i] = c;
+        if (!(mine && pending.has(i))) px[i] = s;
         if (!mine) flashes.push({ x, y, color: tagOf(d.author), t: performance.now() });
       }
       log(d.author, describe(d));
       draw(); if (flashes.length) animate();
     });
+    es.addEventListener('palette', e => {
+      const d = JSON.parse(e.data);
+      doc.palette = d.palette; doc.locked = d.locked; $('lock').checked = d.locked;
+      if (slot >= doc.palette.length) slot = doc.palette.length - 1;
+      renderPalette(); draw();
+    });
+    es.addEventListener('docs', e => { docs = JSON.parse(e.data); renderDocs(); });
+    es.addEventListener('deleted', e => { const d = JSON.parse(e.data); note(`${d.author} deleted this sprite. Showing another one.`); const next = docs.find(x => x.id !== d.id); if (next) connect(next.id); });
     es.addEventListener('refs', () => loadRefs());
-    es.addEventListener('presence', e => { people = JSON.parse(e.data); renderPeople(); draw(); });
+    es.addEventListener('presence', e => { people = JSON.parse(e.data); renderPeople(); renderTags(); });
   }
   function describe(d) {
-    const n = d.pixels.length, what = { pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite' }[d.label] || d.label;
+    const n = d.pixels.length, what = { pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', undo: 'undid an edit' }[d.label] || d.label;
     return `${what}, ${n} px`;
   }
+
+  // ---- sprites ----
+  function renderDocs() {
+    const sel = $('docSelect'); sel.innerHTML = '';
+    for (const d of docs) {
+      const o = document.createElement('option');
+      o.value = d.id; o.textContent = `${d.name} (${d.width}×${d.height})`; o.selected = doc && d.id === doc.id;
+      sel.appendChild(o);
+    }
+  }
+  $('docSelect').onchange = e => connect(e.target.value);
+  const dlg = $('docDialog');
+  let dlgMode = 'new';
+  $('newDoc').onclick = () => {
+    dlgMode = 'new'; $('docDialogHead').textContent = 'New sprite'; $('docSubmit').textContent = 'Create sprite';
+    $('docName').value = ''; $('docW').value = W || 32; $('docH').value = H || 32; $('docErr').textContent = '';
+    $('docW').parentElement.parentElement.hidden = false; dlg.showModal(); $('docName').focus();
+  };
+  $('renameDoc').onclick = () => {
+    dlgMode = 'rename'; $('docDialogHead').textContent = 'Rename sprite'; $('docSubmit').textContent = 'Rename sprite';
+    $('docName').value = doc.name; $('docErr').textContent = '';
+    $('docW').parentElement.parentElement.hidden = true; dlg.showModal(); $('docName').select();
+  };
+  $('docCancel').onclick = () => dlg.close();
+  $('docForm').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('docName').value.trim();
+    if (!name) { $('docErr').textContent = 'Give the sprite a name.'; $('docName').focus(); return; }
+    if (dlgMode === 'rename') {
+      const j = await post('/api/docs/rename', { id: doc.id, name });
+      if (j) { doc.name = j.name; document.title = `${j.name} · Tandem`; dlg.close(); }
+      return;
+    }
+    const w = Number($('docW').value), h = Number($('docH').value);
+    if (!(w >= 1 && w <= 256 && h >= 1 && h <= 256)) { $('docErr').textContent = 'Width and height must be whole numbers from 1 to 256.'; $('docW').focus(); return; }
+    $('docSubmit').disabled = true;
+    const j = await post('/api/docs', { name, width: w, height: h });
+    $('docSubmit').disabled = false;
+    if (j) { dlg.close(); doc = null; connect(j.id); log(me, `made the sprite ${j.name}`); }
+  };
+  armed($('deleteDoc'), 'Delete for everyone?', async () => {
+    const gone = doc.id, next = docs.find(d => d.id !== gone);
+    if (!next) { note('This is the only sprite. Make another before deleting it.', true); return; }
+    if (await post('/api/docs/delete', { id: gone })) connect(next.id);
+  });
+
+  // A destructive button asks once more in place, then acts on the second press within 4 seconds.
+  function armed(btn, question, act) {
+    const label = btn.textContent; let t = null;
+    btn.addEventListener('click', () => {
+      if (!t) { btn.textContent = question; btn.classList.add('danger'); t = setTimeout(reset, 4000); return; }
+      reset(); act();
+    });
+    function reset() { clearTimeout(t); t = null; btn.textContent = label; btn.classList.remove('danger'); }
+  }
+
+  // ---- palette ----
+  function renderPalette() {
+    const box = $('swatches'); box.innerHTML = '';
+    const mk = (s, colour, label) => {
+      const b = document.createElement('button');
+      b.className = 'sw' + (s === EMPTY ? ' clear' : ''); if (colour) b.style.background = colour;
+      b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', s === slot); b.title = label;
+      b.onclick = () => selectSlot(s);
+      box.appendChild(b);
+    };
+    doc.palette.forEach((c, i) => mk(i, c, `Colour ${i + 1}, ${c}`));
+    mk(EMPTY, null, 'Transparent');
+    const c = colourOf(slot);
+    $('slotName').textContent = slot === EMPTY ? 'Transparent' : `Colour ${slot + 1} of ${doc.palette.length}`;
+    $('slotHex').textContent = c || 'Paints nothing';
+    $('slotColor').disabled = slot === EMPTY; if (c) $('slotColor').value = c.slice(0, 7);
+    $('removeColour').disabled = slot === EMPTY;
+  }
+  function selectSlot(s) {
+    slot = s;
+    if (tool === 'eraser' || tool === 'picker') setTool('pencil');
+    renderPalette();
+  }
+  // Live preview while dragging the colour picker; the server is told once, on change.
+  $('slotColor').addEventListener('input', e => { if (slot !== EMPTY) { doc.palette[slot] = e.target.value; draw(); $('slotHex').textContent = e.target.value; } });
+  $('slotColor').addEventListener('change', e => { if (slot !== EMPTY) api('palette', { set: { index: slot, color: e.target.value } }); });
+  $('addColour').onclick = async () => {
+    const from = colourOf(slot) || '#888888';
+    const j = await api('palette', { add: nudge(from) });
+    if (j) { slot = j.palette.length - 1; renderPalette(); $('slotColor').focus(); }
+  };
+  // A new colour starts as a slightly lighter copy of the selected one, ready to adjust.
+  function nudge(hex) {
+    const n = [1, 3, 5].map(i => Math.min(255, parseInt(hex.slice(i, i + 2), 16) + 24));
+    return '#' + n.map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+  armed($('removeColour'), 'Clear its pixels?', async () => {
+    if (slot === EMPTY) return;
+    const r = slot;
+    if (await api('palette', { remove: r })) log(me, `removed colour ${r + 1}`);
+  });
+  $('lock').onchange = e => api('palette', { locked: e.target.checked });
+  $('lospecForm').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('lospecName').value.trim().toLowerCase();
+    if (!name) { note('Type a Lospec palette name, such as endesga-32.', true); $('lospecName').focus(); return; }
+    note('Loading the palette…');
+    const j = await api('palette', { lospec: name });
+    if (j) { note(`Loaded ${name}: ${j.palette.length} colours.`); log(me, `loaded the Lospec palette ${name}`); }
+  };
+
+  // ---- tools ----
+  function setTool(t) {
+    tool = t; kanchor = null; preview = null;
+    document.querySelectorAll('.tool').forEach(b => { const on = b.dataset.tool === t; b.setAttribute('aria-pressed', on); b.tabIndex = on ? 0 : -1; });
+    draw();
+  }
+  document.querySelectorAll('.tool').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+  // Arrow keys move between tools (one tab stop for the whole toolbar).
+  $('tools').addEventListener('keydown', e => {
+    const list = [...document.querySelectorAll('.tool')], i = list.indexOf(document.activeElement);
+    const step = { ArrowRight: 1, ArrowDown: 2, ArrowLeft: -1, ArrowUp: -2, Home: -99, End: 99 }[e.key];
+    if (step === undefined || i < 0) return;
+    e.preventDefault();
+    const n = Math.max(0, Math.min(list.length - 1, i + step));
+    list[n].focus(); setTool(list[n].dataset.tool);
+  });
+
+  $('name').value = me;
+  $('name').addEventListener('change', e => { me = e.target.value.trim() || 'Paul'; store.set('tandem.name', me); renderPeople(); });
+  $('agentsLink').textContent = location.origin + '/AGENTS.md';
+  $('grid').checked = showGrid;
+  $('grid').onchange = e => { showGrid = e.target.checked; store.set('tandem.grid', showGrid ? '1' : '0'); draw(); drawRef(); };
+  $('zoom').oninput = e => { cell = +e.target.value; store.set('tandem.zoom', cell); layout(); };
+  $('undo').onclick = () => api('undo', {});
+
+  function sizeInputs() {
+    const w = Number($('w').value), h = Number($('h').value);
+    const ok = Number.isInteger(w) && Number.isInteger(h) && w >= 1 && h >= 1 && w <= 256 && h <= 256;
+    $('sizeErr').textContent = ok ? '' : 'Width and height must be whole numbers from 1 to 256.';
+    if (!ok) $('w').focus();
+    return ok ? [w, h] : null;
+  }
+  $('resize').onclick = () => { const s = sizeInputs(); if (s) api('canvas', { width: s[0], height: s[1], keep: true }); };
+  armed($('fresh'), 'Clear for everyone?', () => api('canvas', { width: W, height: H }));
 
   // ---- people + feed ----
   function renderPeople() {
     const box = $('people'); box.innerHTML = '';
     const names = new Set([me, ...people.filter(p => Date.now() - p.at < 120000).map(p => p.author)]);
     for (const n of names) {
-      const s = document.createElement('span'); s.className = 'person';
-      s.innerHTML = `<i style="background:${tagOf(n)}"></i>`; s.append(n === me ? `${n} (you)` : n);
-      box.appendChild(s);
+      const li = document.createElement('li'); li.className = 'person';
+      const dot = document.createElement('i'); dot.style.background = tagOf(n);
+      const s = document.createElement('span'); s.textContent = n === me ? `${n} (you)` : n; s.title = n;
+      li.append(dot, s); box.appendChild(li);
     }
   }
+  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   function log(author, text) {
     const li = document.createElement('li');
-    const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    li.innerHTML = `<i style="background:${tagOf(author)}"></i><span></span>`;
-    li.querySelector('span').append(`${author === me ? 'You' : author} ${text} `);
-    const tm = document.createElement('time'); tm.textContent = t; li.querySelector('span').append(tm);
+    const dot = document.createElement('i'); dot.style.background = tagOf(author);
+    const span = document.createElement('span'); span.append(`${author === me ? 'You' : author} ${text} `);
+    const tm = document.createElement('time'); tm.textContent = timeFmt.format(new Date()); span.append(tm);
+    li.append(dot, span);
     const feed = $('feed'); feed.prepend(li);
     while (feed.children.length > 40) feed.lastChild.remove();
   }
-  function note(text, bad) { $('status').textContent = text; $('status').style.color = bad ? '#ffd2cc' : ''; }
+  function note(text, bad) { const s = $('status'); s.textContent = text; s.classList.toggle('bad', !!bad); }
 
-  // ---- drawing ----
-  function fitCell() {
-    const m = $('mat'); const avail = Math.min(m.clientWidth - 80, m.clientHeight - 80);
-    return Math.max(2, Math.min(48, Math.floor(avail / Math.max(W, H))));
-  }
-  function layout() {
-    $('zoom').value = cell;
-    const dpr = window.devicePixelRatio || 1;
-    cv.width = W * cell * dpr; cv.height = H * cell * dpr;
-    cv.style.width = W * cell + 'px'; cv.style.height = H * cell + 'px';
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(); drawRef();
-  }
-  // ---- references: images in the server's data/refs folder, shown beside or under the canvas ----
-  let refs = [];                       // [{name, url, img}]
-  const refView = JSON.parse(store.get('tandem.refs') || '{"shown":[],"trace":null}');
-  const urlRef = new URLSearchParams(location.search).get('ref');
+  // ---- references ----
+  let refs = []; // [{name, url, img}]
+  const refView = JSON.parse(store.get('tandem.refs') || '{"shown":[],"trace":null,"pos":{}}');
+  refView.pos = refView.pos || {};
+  const urlRef = params.get('ref');
   if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef);
   const saveView = () => store.set('tandem.refs', JSON.stringify(refView));
+  let moveMode = false;
   async function loadRefs() {
     try {
       const list = await (await fetch('/api/refs')).json();
@@ -386,6 +596,7 @@ code { overflow-wrap: anywhere; font-size: 12.5px; background: var(--sheet-2); p
       refs = await Promise.all(list.map(r => old.get(r.name)?.url === r.url ? old.get(r.name) : new Promise(res => {
         const img = new Image(); img.onload = () => res({ ...r, img }); img.onerror = () => res({ ...r, img: null }); img.src = r.url;
       })));
+      if (refView.trace && !refs.some(r => r.name === refView.trace)) refView.trace = null;
       renderRefList(); draw(); drawRef();
     } catch {}
   }
@@ -393,21 +604,22 @@ code { overflow-wrap: anywhere; font-size: 12.5px; background: var(--sheet-2); p
     const ul = $('refList'); ul.innerHTML = '';
     for (const r of refs) {
       const li = document.createElement('li');
-      const im = document.createElement('img'); im.src = r.url; im.alt = '';
+      const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 32; im.height = 32;
       const name = document.createElement('span'); name.className = 'name'; name.textContent = r.name; name.title = r.name + (r.img ? ` (${r.img.width}×${r.img.height})` : '');
       const acts = document.createElement('span'); acts.className = 'acts';
-      const btn = (label, pressed, fn, aria) => { const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', pressed); b.setAttribute('aria-label', `${aria} ${r.name}`); b.onclick = fn; acts.appendChild(b); };
-      btn('Show', refView.shown.includes(r.name), () => { toggle(refView.shown, r.name); saveView(); renderRefList(); drawRef(); }, 'Show');
-      btn('Trace', refView.trace === r.name, () => { refView.trace = refView.trace === r.name ? null : r.name; saveView(); renderRefList(); draw(); }, 'Trace');
-      btn('×', false, async () => { await fetch('/api/refs/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: r.name, author: me }) }); }, 'Remove');
+      const btn = (label, pressed, fn, aria) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; if (pressed !== null) b.setAttribute('aria-pressed', pressed); b.setAttribute('aria-label', `${aria} ${r.name}`); b.onclick = fn; acts.appendChild(b); return b; };
+      btn('Show', refView.shown.includes(r.name), () => { toggle(refView.shown, r.name); saveView(); renderRefList(); drawRef(); }, 'Show beside the canvas:');
+      btn('Trace', refView.trace === r.name, () => { refView.trace = refView.trace === r.name ? null : r.name; if (!refView.trace) setMove(false); saveView(); renderRefList(); draw(); }, 'Trace over the canvas:');
+      armed(btn('Remove', null, () => {}, 'Remove'), 'Sure?', () => fetch('/api/refs/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: r.name, author: me }) }));
       li.append(im, name, acts); ul.appendChild(li);
     }
-    if (!refs.length) { const li = document.createElement('li'); li.className = 'hint'; li.textContent = 'No references yet.'; ul.appendChild(li); }
+    if (!refs.length) { const li = document.createElement('li'); li.className = 'hint'; li.style.display = 'block'; li.textContent = 'No references yet. Add images, or drop them on the mat.'; ul.appendChild(li); }
+    $('traceTools').hidden = !refView.trace;
   }
   const toggle = (arr, v) => { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); };
   async function addRefs(files) {
     for (const f of files) {
-      if (!f.type.startsWith('image/')) continue;
+      if (!f.type.startsWith('image/')) { note(`${f.name} is not an image. Use PNG, GIF, JPEG or WebP.`, true); continue; }
       const r = await fetch('/api/refs?name=' + encodeURIComponent(f.name) + '&author=' + encodeURIComponent(me), { method: 'POST', body: f });
       const j = await r.json();
       if (!r.ok) { note(j.error, true); continue; }
@@ -423,61 +635,77 @@ code { overflow-wrap: anywhere; font-size: 12.5px; background: var(--sheet-2); p
       const fig = document.createElement('figure'); fig.className = 'refcard';
       const rc = document.createElement('canvas'), w = r.img.width, h = r.img.height;
       rc.width = w * s * dpr; rc.height = h * s * dpr; rc.style.width = w * s + 'px'; rc.style.height = h * s + 'px';
+      rc.setAttribute('role', 'img'); rc.setAttribute('aria-label', `Reference ${r.name}`);
       const c = rc.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingEnabled = false;
       c.drawImage(r.img, 0, 0, w * s, h * s);
-      if (showGrid && s >= 6) {
-        c.strokeStyle = 'rgba(20,32,28,.12)'; c.beginPath();
-        for (let x = 1; x < w; x++) { c.moveTo(x * s + .5, 0); c.lineTo(x * s + .5, h * s); }
-        for (let y = 1; y < h; y++) { c.moveTo(0, y * s + .5); c.lineTo(w * s, y * s + .5); }
-        c.stroke();
-      }
+      if (showGrid && s >= 6) gridLines(c, w, h, s);
       const cap = document.createElement('figcaption'); cap.textContent = `${r.name}, ${w}×${h}`;
       fig.append(rc, cap); shelf.appendChild(fig);
     }
   }
   const traceImg = () => refs.find(r => r.name === refView.trace)?.img;
-  refView.pos = refView.pos || {};
   const tracePos = () => refView.pos[refView.trace] || [0, 0];
   function moveTrace(x, y) {
     if (!refView.trace) return;
     refView.pos[refView.trace] = [x, y]; saveView();
     note(`Trace at ${x}, ${y}`); draw();
   }
+  function setMove(on) { moveMode = on && !!traceImg(); $('moveTrace').setAttribute('aria-pressed', moveMode); cv.classList.toggle('moving', moveMode); }
+  $('moveTrace').onclick = () => { setMove(!moveMode); cv.focus(); };
   $('refFile').onchange = e => { addRefs([...e.target.files]); e.target.value = ''; };
   $('refOpacity').oninput = () => draw();
   $('mat').addEventListener('dragover', e => e.preventDefault());
   $('mat').addEventListener('drop', e => { e.preventDefault(); addRefs([...e.dataTransfer.files]); });
+
+  // ---- drawing ----
+  function fitCell() {
+    const m = $('mat'); const avail = Math.min(m.clientWidth - 80, m.clientHeight - 100);
+    return Math.max(2, Math.min(48, Math.floor(avail / Math.max(W, H, 1))));
+  }
+  function layout() {
+    $('zoom').value = cell;
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = W * cell * dpr; cv.height = H * cell * dpr;
+    cv.style.width = W * cell + 'px'; cv.style.height = H * cell + 'px';
+    cv.setAttribute('aria-label', `${doc ? doc.name : 'Sprite'}, ${W} by ${H} pixels`);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw(); drawRef(); renderTags();
+  }
+  function gridLines(c, w, h, s) {
+    c.strokeStyle = 'rgba(20,32,28,.12)'; c.lineWidth = 1; c.beginPath();
+    for (let x = 1; x < w; x++) { c.moveTo(x * s + .5, 0); c.lineTo(x * s + .5, h * s); }
+    for (let y = 1; y < h; y++) { c.moveTo(0, y * s + .5); c.lineTo(w * s, y * s + .5); }
+    c.stroke();
+    if (w >= 16 || h >= 16) { // every 8th line stronger, like a cutting mat
+      c.strokeStyle = 'rgba(20,32,28,.28)'; c.beginPath();
+      for (let x = 8; x < w; x += 8) { c.moveTo(x * s + .5, 0); c.lineTo(x * s + .5, h * s); }
+      for (let y = 8; y < h; y += 8) { c.moveTo(0, y * s + .5); c.lineTo(w * s, y * s + .5); }
+      c.stroke();
+    }
+  }
   function draw() {
+    if (!doc) return;
     const s = cell;
     ctx.clearRect(0, 0, W * s, H * s);
-    // transparency checks
     const k = Math.max(4, s / 2);
     for (let y = 0; y < H * s; y += k) for (let x = 0; x < W * s; x += k) {
       ctx.fillStyle = ((x / k + y / k) & 1) ? '#e4e8e3' : '#f7f9f6'; ctx.fillRect(x, y, k, k);
     }
+    for (let i = 0; i < px.length; i++) { const c = colourOf(px[i]); if (c) { ctx.fillStyle = c; ctx.fillRect((i % W) * s, Math.floor(i / W) * s, s, s); } }
+    if (preview) {
+      const c = colourOf(drag && drag.erase ? EMPTY : slot);
+      for (const [x, y] of preview) { ctx.fillStyle = c || '#f7f9f6'; ctx.fillRect(x * s, y * s, s, s); }
+    }
+    if (showGrid && s >= 6) gridLines(ctx, W, H, s);
+    // The trace sits on top of the pixels, so it stays visible over finished areas.
     const ti = traceImg();
     if (ti) {
-      ctx.save(); ctx.globalAlpha = $('refOpacity').value / 100; ctx.imageSmoothingEnabled = false;
       const [tx, ty] = tracePos();
+      ctx.save(); ctx.globalAlpha = $('refOpacity').value / 100; ctx.imageSmoothingEnabled = false;
       ctx.drawImage(ti, tx * s, ty * s, ti.width * s, ti.height * s); ctx.restore();
-      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = '#e8618c'; ctx.lineWidth = 1.5;
+      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--trace'); ctx.lineWidth = moveMode ? 2.5 : 1.5;
       ctx.strokeRect(tx * s + .5, ty * s + .5, ti.width * s - 1, ti.height * s - 1); ctx.restore();
     }
-    for (let i = 0; i < px.length; i++) if (px[i]) { ctx.fillStyle = px[i]; ctx.fillRect((i % W) * s, Math.floor(i / W) * s, s, s); }
-    if (preview) for (const [x, y] of preview) { ctx.fillStyle = tool === 'eraser' ? '#f7f9f6' : current; ctx.fillRect(x * s, y * s, s, s); }
-    if (showGrid && s >= 6) {
-      ctx.strokeStyle = 'rgba(20,32,28,.12)'; ctx.lineWidth = 1; ctx.beginPath();
-      for (let x = 1; x < W; x++) { ctx.moveTo(x * s + .5, 0); ctx.lineTo(x * s + .5, H * s); }
-      for (let y = 1; y < H; y++) { ctx.moveTo(0, y * s + .5); ctx.lineTo(W * s, y * s + .5); }
-      ctx.stroke();
-      if (W >= 16) { // every 8th line a little stronger, like a cutting mat
-        ctx.strokeStyle = 'rgba(20,32,28,.28)'; ctx.beginPath();
-        for (let x = 8; x < W; x += 8) { ctx.moveTo(x * s + .5, 0); ctx.lineTo(x * s + .5, H * s); }
-        for (let y = 8; y < H; y += 8) { ctx.moveTo(0, y * s + .5); ctx.lineTo(W * s, y * s + .5); }
-        ctx.stroke();
-      }
-    }
-    // other people's edits glow briefly in their colour
     const now = performance.now();
     flashes = flashes.filter(f => now - f.t < 1400);
     for (const f of flashes) {
@@ -485,19 +713,28 @@ code { overflow-wrap: anywhere; font-size: 12.5px; background: var(--sheet-2); p
       ctx.strokeRect(f.x * s + 1, f.y * s + 1, s - 2, s - 2);
     }
     ctx.globalAlpha = 1;
-    if (hover) { ctx.strokeStyle = '#14201c'; ctx.lineWidth = 2; ctx.strokeRect(hover[0] * s + 1, hover[1] * s + 1, s - 2, s - 2); }
-    renderTags();
-  }
-  function renderTags() {
-    const board = $('board');
-    board.querySelectorAll('.tag').forEach(t => t.remove());
     for (const p of people) {
       if (p.author === me || Date.now() - p.at > 60000 || p.x >= W || p.y >= H) continue;
-      const t = document.createElement('div'); t.className = 'tag';
-      t.style.background = tagOf(p.author); t.style.left = p.x * cell + 'px'; t.style.top = p.y * cell + 'px';
-      t.textContent = p.author; board.appendChild(t);
-      ctx.strokeStyle = tagOf(p.author); ctx.lineWidth = 2; ctx.strokeRect(p.x * cell + 1, p.y * cell + 1, cell - 2, cell - 2);
+      ctx.strokeStyle = tagOf(p.author); ctx.lineWidth = 2; ctx.strokeRect(p.x * s + 1, p.y * s + 1, s - 2, s - 2);
     }
+    const mark = kcur && document.activeElement === cv ? kcur : hover;
+    if (mark) { ctx.strokeStyle = '#14201c'; ctx.lineWidth = 2; ctx.strokeRect(mark[0] * s + 1, mark[1] * s + 1, s - 2, s - 2);
+      ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 1; ctx.strokeRect(mark[0] * s + 3, mark[1] * s + 3, s - 6, s - 6); }
+  }
+  // Name tags for other people's cursors: one element per person, moved in place.
+  const tagEls = new Map();
+  function renderTags() {
+    const live = new Set();
+    for (const p of people) {
+      if (p.author === me || Date.now() - p.at > 60000 || p.x >= W || p.y >= H) continue;
+      live.add(p.author);
+      let t = tagEls.get(p.author);
+      if (!t) { t = document.createElement('div'); t.className = 'tag'; t.setAttribute('aria-hidden', 'true'); $('board').appendChild(t); tagEls.set(p.author, t); }
+      t.textContent = p.author; t.style.background = tagOf(p.author);
+      t.style.transform = `translate(${p.x * cell - 1}px, calc(${p.y * cell}px - 100%))`;
+    }
+    for (const [k, t] of tagEls) if (!live.has(k)) { t.remove(); tagEls.delete(k); }
+    draw();
   }
   let animating = false;
   function animate() {
@@ -507,8 +744,7 @@ code { overflow-wrap: anywhere; font-size: 12.5px; background: var(--sheet-2); p
     requestAnimationFrame(step);
   }
 
-  // ---- pointer ----
-  const cellAt = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / cell), Math.floor((e.clientY - r.top) / cell)]; };
+  // ---- shapes ----
   const lineCells = (x0, y0, x1, y1) => {
     const out = [], dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     let err = dx + dy;
@@ -520,60 +756,101 @@ code { overflow-wrap: anywhere; font-size: 12.5px; background: var(--sheet-2); p
     for (let y = c; y <= d; y++) for (let x = a; x <= b; x++) if (x === a || x === b || y === c || y === d) out.push([x, y]);
     return out;
   };
-  cv.addEventListener('contextmenu', e => e.preventDefault());
+  function commitShape(x0, y0, x1, y1, erase) {
+    const s = erase ? EMPTY : slot;
+    if (tool === 'line') api('line', { x0, y0, x1, y1, color: s });
+    else api('rect', { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0) + 1, h: Math.abs(y1 - y0) + 1, color: s, outline: true });
+    for (const [x, y] of (tool === 'line' ? lineCells : rectCells)(x0, y0, x1, y1)) if (x >= 0 && y >= 0 && x < W && y < H) px[y * W + x] = s;
+  }
+  function pick(x, y) { const s = px[y * W + x]; if (s !== undefined && s !== EMPTY) { selectSlot(s); note(`Picked colour ${s + 1}`); } }
+
+  // ---- pointer ----
+  const cellAt = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / cell), Math.floor((e.clientY - r.top) / cell)]; };
   let traceDrag = null;
+  cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('pointerdown', e => {
     cv.setPointerCapture(e.pointerId);
     const [x, y] = cellAt(e);
-    if (e.altKey && traceImg()) { const [tx, ty] = tracePos(); traceDrag = { dx: x - tx, dy: y - ty }; return; }
+    kcur = null;
+    if ((moveMode || e.altKey) && traceImg()) { const [tx, ty] = tracePos(); traceDrag = { dx: x - tx, dy: y - ty }; return; }
     const erase = e.button === 2 || tool === 'eraser';
-    if (tool === 'picker') { const c = px[y * W + x]; if (c) setColor(c.slice(0, 7)); return; }
-    if (tool === 'fill') { api('/api/fill', { x, y, color: e.button === 2 ? null : current }); return; }
+    if (tool === 'picker') { pick(x, y); return; }
+    if (tool === 'fill') { api('fill', { x, y, color: e.button === 2 ? EMPTY : slot }); return; }
     drag = { x0: x, y0: y, x, y, erase };
-    if (tool === 'pencil' || tool === 'eraser') queuePixel(x, y, erase ? null : current);
+    if (tool === 'pencil' || tool === 'eraser') queuePixel(x, y, erase ? EMPTY : slot);
     else preview = [[x, y]];
     draw();
   });
   cv.addEventListener('pointermove', e => {
     const [x, y] = cellAt(e);
     if (traceDrag) { moveTrace(x - traceDrag.dx, y - traceDrag.dy); return; }
-    if (x < 0 || y < 0 || x >= W || y >= H) { hover = null; draw(); return; }
+    if (x < 0 || y < 0 || x >= W || y >= H) { if (hover) { hover = null; draw(); } return; }
     if (!hover || hover[0] !== x || hover[1] !== y) { hover = [x, y]; note(`${x}, ${y}`); sendCursor(x, y); }
     if (drag) {
-      if (tool === 'pencil' || tool === 'eraser') {
-        for (const [a, b] of lineCells(drag.x, drag.y, x, y)) queuePixel(a, b, drag.erase ? null : current);
-      } else preview = (tool === 'line' ? lineCells : rectCells)(drag.x0, drag.y0, x, y);
+      if (tool === 'pencil' || tool === 'eraser') for (const [a, b] of lineCells(drag.x, drag.y, x, y)) queuePixel(a, b, drag.erase ? EMPTY : slot);
+      else preview = (tool === 'line' ? lineCells : rectCells)(drag.x0, drag.y0, x, y);
       drag.x = x; drag.y = y;
     }
     draw();
   });
   cv.addEventListener('pointerup', () => {
     if (traceDrag) { traceDrag = null; return; }
-    if (drag && (tool === 'line' || tool === 'rect') && preview) {
-      const c = drag.erase ? null : current;
-      if (tool === 'line') api('/api/line', { x0: drag.x0, y0: drag.y0, x1: drag.x, y1: drag.y, color: c });
-      else api('/api/rect', { x: Math.min(drag.x0, drag.x), y: Math.min(drag.y0, drag.y), w: Math.abs(drag.x - drag.x0) + 1, h: Math.abs(drag.y - drag.y0) + 1, color: c, outline: true });
-      for (const [x, y] of preview) if (x >= 0 && y >= 0 && x < W && y < H) px[y * W + x] = c;
-    }
+    if (drag && (tool === 'line' || tool === 'rect') && preview) commitShape(drag.x0, drag.y0, drag.x, drag.y, drag.erase);
     drag = null; preview = null; flush(); draw();
   });
   cv.addEventListener('pointerleave', () => { hover = null; draw(); });
 
+  // ---- keyboard drawing on the canvas ----
+  cv.addEventListener('focus', () => { if (!kcur) kcur = [Math.floor(W / 2), Math.floor(H / 2)]; announce(); draw(); });
+  cv.addEventListener('blur', () => draw());
+  function announce() {
+    if (!kcur) return;
+    const s = px[kcur[1] * W + kcur[0]];
+    note(`${kcur[0]}, ${kcur[1]}: ${s === EMPTY ? 'empty' : `colour ${s + 1}`}${kanchor ? `. Line from ${kanchor[0]}, ${kanchor[1]}` : ''}`);
+  }
+  cv.addEventListener('keydown', e => {
+    const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (arrow) {
+      e.preventDefault();
+      if (moveMode || e.altKey) { if (traceImg()) { const [tx, ty] = tracePos(); moveTrace(tx + arrow[0], ty + arrow[1]); } return; }
+      const n = e.shiftKey ? 8 : 1;
+      kcur = [Math.max(0, Math.min(W - 1, kcur[0] + arrow[0] * n)), Math.max(0, Math.min(H - 1, kcur[1] + arrow[1] * n))];
+      if (kanchor) preview = (tool === 'line' ? lineCells : rectCells)(kanchor[0], kanchor[1], kcur[0], kcur[1]);
+      sendCursor(kcur[0], kcur[1]); announce(); draw(); return;
+    }
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      const [x, y] = kcur;
+      if (tool === 'pencil' || tool === 'eraser') { queuePixel(x, y, tool === 'eraser' ? EMPTY : slot); flush(); }
+      else if (tool === 'fill') api('fill', { x, y, color: slot });
+      else if (tool === 'picker') pick(x, y);
+      else if (!kanchor) { kanchor = [x, y]; preview = [[x, y]]; note(`Start set at ${x}, ${y}. Move, then press Space again.`); }
+      else { commitShape(kanchor[0], kanchor[1], x, y, false); kanchor = null; preview = null; }
+      draw(); return;
+    }
+    if (e.key === 'Escape' && (kanchor || moveMode)) { kanchor = null; preview = null; setMove(false); note('Cancelled.'); draw(); }
+  });
+
   addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.target.matches('input, select, textarea') || dlg.open) return;
     const k = e.key.toLowerCase();
-    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); api('/api/undo', {}); return; }
-    const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
-    if (arrow && e.altKey && traceImg()) { e.preventDefault(); const [tx, ty] = tracePos(); moveTrace(tx + arrow[0], ty + arrow[1]); return; }
+    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); api('undo', {}); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = { b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect' }[k];
     if (t) setTool(t);
-    if (e.key === '#') { $('grid').click(); }
-    if (e.key === '+' || e.key === '=') { cell = Math.min(48, cell + 2); layout(); }
-    if (e.key === '-') { cell = Math.max(2, cell - 2); layout(); }
+    if (e.key === '#') $('grid').click();
+    if (e.key === '+' || e.key === '=') { cell = Math.min(48, cell + 2); store.set('tandem.zoom', cell); layout(); }
+    if (e.key === '-') { cell = Math.max(2, cell - 2); store.set('tandem.zoom', cell); layout(); }
   });
-  addEventListener('resize', () => { if (!store.get('tandem.zoom')) { cell = fitCell(); layout(); } });
+  addEventListener('resize', () => { if (!store.get('tandem.zoom') && doc) { cell = fitCell(); layout(); } });
 
-  setColor(current); setTool('pencil'); renderPeople(); connect(); loadRefs();
+  // ---- start ----
+  setTool('pencil'); renderPeople(); loadRefs();
+  fetch('/api/docs').then(r => r.json()).then(list => {
+    docs = list;
+    if (!list.some(d => d.id === docId)) docId = list[0]?.id;
+    connect(docId);
+  }).catch(() => { $('conn').textContent = 'Offline. Retrying…'; $('conn').classList.add('off'); setTimeout(() => location.reload(), 3000); });
 })();
 </script>
 </body>

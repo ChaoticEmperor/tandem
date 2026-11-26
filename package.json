@@ -1,0 +1,12 @@
+{
+  "name": "tandem",
+  "version": "0.2.0",
+  "private": true,
+  "description": "A pixel editor that people and agents paint in at the same time.",
+  "bin": { "tandem": "bin/tandem" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/"
+  },
+  "engines": { "node": ">=20" }
+}

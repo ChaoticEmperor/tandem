@@ -11,8 +11,10 @@ for (let i = 0; i < rest.length; i++) {
   if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split('='); flags[k] = v ?? (rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true); }
   else pos.push(rest[i]);
 }
+const DOC = flags.doc || process.env.TANDEM_DOC || 'main';
+const D = route => `/api/d/${encodeURIComponent(DOC)}/${route}`;
 const n = s => { const v = Number(s); if (!Number.isInteger(v)) die(`not a whole number: ${s}`); return v; };
-const c = s => (s === 'none' || s === 'clear' || s === 'null' ? null : s);
+const c = s => (s === 'none' || s === 'clear' || s === 'null' ? null : /^\d+$/.test(s) ? Number(s) : s);
 
 function die(msg) { console.error('tandem: ' + msg); process.exit(1); }
 async function post(route, body) {
@@ -27,55 +29,82 @@ async function get(route) {
   return r;
 }
 
-const HELP = `tandem <command>   (server ${BASE}, author "${AUTHOR}")
+const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUTHOR}")
+  Pick a sprite with --doc <id> or TANDEM_DOC.
 
+  docs                           list the sprites
+  sprite <name> <W>x<H>          make a new sprite (prints its id)
   status                         size, version, who is here
-  ascii                          the canvas as text rows with a colour legend
+  ascii [--plain]                the canvas as text: fixed palette letters, with rulers unless --plain
   png <out.png> [--scale 8] [--grid]
-  new <W>x<H> [--fill #hex] [--keep]   new canvas (clears it for everyone unless --keep)
+  palette                        list the palette slots
+  palette add <colour> | set <slot> <colour> | remove <slot> | lock | unlock
+  palette lospec <name> [--append]     load a Lospec palette (replaces it unless --append)
+  new <W>x<H> [--fill colour] [--keep] resize (--keep) or clear this sprite for everyone
   set <x> <y> <colour> [<x> <y> <colour> ...]
   rect <x> <y> <w> <h> <colour> [--outline]
   line <x0> <y0> <x1> <y1> <colour>
   fill <x> <y> <colour>          flood fill
-  paint <x> <y> <file|->         paint text rows; legend lines "a=#hex" first, then a blank line,
-                                 then the rows ('.' and ' ' are skipped)
+  paint <x> <y> <file|->         paint text rows. Optional legend lines "a=#hex" first, then a blank line.
+                                 With no legend the letters are the sprite's own palette letters (see ascii).
+                                 '.' and ' ' leave a pixel alone; '_' clears it (no legend)
   undo                           undo your own last edit
   watch                          print live edits
 
-  colour: #rgb, #rrggbb, #rrggbbaa, or none to clear`;
+  colour: #rgb, #rrggbb, #rrggbbaa, a palette slot number, or none to clear`;
 
 (async () => {
   switch (cmd) {
+    case 'docs': {
+      for (const d of await (await get('/api/docs')).json()) console.log(`${d.id.padEnd(20)} ${d.width}x${d.height}  ${d.colours} colours  "${d.name}"`);
+      break;
+    }
+    case 'sprite': {
+      const m = /^(\d+)x(\d+)$/.exec(pos[1] || ''); if (!pos[0] || !m) die('sprite <name> <W>x<H>');
+      await post('/api/docs', { name: pos[0], width: +m[1], height: +m[2] });
+      break;
+    }
+    case 'palette': {
+      const [sub, a, b] = pos;
+      if (!sub) { const s = await (await get(D('canvas'))).json(); s.palette.forEach((h, i) => console.log(`${String(i).padStart(3)}  ${h}`)); if (s.locked) console.log('(locked)'); break; }
+      if (sub === 'add') await post(D('palette'), { add: a });
+      else if (sub === 'set') await post(D('palette'), { set: { index: n(a), color: b } });
+      else if (sub === 'remove') await post(D('palette'), { remove: n(a) });
+      else if (sub === 'lock' || sub === 'unlock') await post(D('palette'), { locked: sub === 'lock' });
+      else if (sub === 'lospec') await post(D('palette'), { lospec: a, mode: flags.append ? 'append' : 'replace' });
+      else die('palette [add|set|remove|lock|unlock|lospec]');
+      break;
+    }
     case 'status': {
-      const s = await (await get('/api/canvas')).json();
-      const p = await (await get('/api/presence')).json();
+      const s = await (await get(D('canvas'))).json();
+      const p = await (await get(D('presence'))).json();
       console.log(`${s.width}x${s.height}  v${s.version}  painted ${s.rows.flat().filter(Boolean).length}/${s.width * s.height}`);
       for (const x of p) console.log(`  ${x.author}: ${x.kind} at ${x.x},${x.y} (${Math.round((Date.now() - x.at) / 1000)}s ago)`);
       break;
     }
-    case 'ascii': process.stdout.write(await (await get('/api/canvas.txt')).text()); break;
+    case 'ascii': process.stdout.write(await (await get(D('canvas.txt') + (flags.plain ? '?rulers=0' : ''))).text()); break;
     case 'png': {
       if (!pos[0]) die('png <out.png>');
       const q = `?scale=${flags.scale || 8}${flags.grid ? '&grid' : ''}`;
-      fs.writeFileSync(pos[0], Buffer.from(await (await get('/api/canvas.png' + q)).arrayBuffer()));
+      fs.writeFileSync(pos[0], Buffer.from(await (await get(D('canvas.png') + q)).arrayBuffer()));
       console.log(pos[0]);
       break;
     }
     case 'new': {
       const m = /^(\d+)x(\d+)$/.exec(pos[0] || ''); if (!m) die('new <W>x<H>');
-      await post('/api/canvas', { width: +m[1], height: +m[2], fill: flags.fill, keep: !!flags.keep });
+      await post(D('canvas'), { width: +m[1], height: +m[2], fill: flags.fill, keep: !!flags.keep });
       break;
     }
     case 'set': {
       if (!pos.length || pos.length % 3) die('set <x> <y> <colour> ...');
       const pixels = [];
       for (let i = 0; i < pos.length; i += 3) pixels.push([n(pos[i]), n(pos[i + 1]), c(pos[i + 2])]);
-      await post('/api/pixels', { pixels });
+      await post(D('pixels'), { pixels });
       break;
     }
-    case 'rect': await post('/api/rect', { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), color: c(pos[4]), outline: !!flags.outline }); break;
-    case 'line': await post('/api/line', { x0: n(pos[0]), y0: n(pos[1]), x1: n(pos[2]), y1: n(pos[3]), color: c(pos[4]) }); break;
-    case 'fill': await post('/api/fill', { x: n(pos[0]), y: n(pos[1]), color: c(pos[2]) }); break;
+    case 'rect': await post(D('rect'), { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), color: c(pos[4]), outline: !!flags.outline }); break;
+    case 'line': await post(D('line'), { x0: n(pos[0]), y0: n(pos[1]), x1: n(pos[2]), y1: n(pos[3]), color: c(pos[4]) }); break;
+    case 'fill': await post(D('fill'), { x: n(pos[0]), y: n(pos[1]), color: c(pos[2]) }); break;
     case 'paint': {
       const text = fs.readFileSync(pos[2] === '-' || !pos[2] ? 0 : pos[2], 'utf8').replace(/\r/g, '');
       const cut = text.indexOf('\n\n');
@@ -83,12 +112,12 @@ const HELP = `tandem <command>   (server ${BASE}, author "${AUTHOR}")
       const legend = {};
       for (const line of head.split('\n')) { const m = /^(.)=(\S+)$/.exec(line.trim()); if (m) legend[m[1]] = c(m[2]); }
       const rows = body.replace(/\n+$/, '').split('\n');
-      await post('/api/rows', { x: n(pos[0] ?? 0), y: n(pos[1] ?? 0), rows, legend });
+      await post(D('rows'), { x: n(pos[0] ?? 0), y: n(pos[1] ?? 0), rows, ...(Object.keys(legend).length ? { legend } : {}) });
       break;
     }
-    case 'undo': await post('/api/undo', {}); break;
+    case 'undo': await post(D('undo'), {}); break;
     case 'watch': {
-      const r = await get('/api/events');
+      const r = await get(D('events'));
       const dec = new TextDecoder(); let buf = '';
       for await (const chunk of r.body) {
         buf += dec.decode(chunk);
@@ -99,6 +128,7 @@ const HELP = `tandem <command>   (server ${BASE}, author "${AUTHOR}")
           if (!ev || !data) continue;
           const d = JSON.parse(data);
           if (ev === 'op') console.log(`v${d.version} ${d.author} ${d.label}: ${d.pixels.length} px`);
+          else if (ev === 'palette') console.log(`palette now ${d.palette.length} colours${d.locked ? ' (locked)' : ''}`);
           else if (ev === 'reset') console.log(`reset ${d.width}x${d.height} v${d.version}${d.author ? ' by ' + d.author : ''}`);
         }
       }
