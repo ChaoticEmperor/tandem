@@ -255,6 +255,9 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .fr { position: relative; flex: none; width: 52px; height: 52px; padding: 0; border-radius: var(--r-m); border: 1px solid var(--line); background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; display: grid; place-items: center; transition: border-color .12s, transform .08s; }
 .fr:hover { border-color: var(--ink); }
 .fr:active { transform: translateY(1px); }
+.frames li.dragging { opacity: .4; }
+.frames li.drop-before .fr { box-shadow: -4px 0 0 -1px var(--tape); }
+.frames li.drop-after .fr { box-shadow: 4px 0 0 -1px var(--tape); }
 .fr[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
 .fr canvas { image-rendering: pixelated; max-width: 44px; max-height: 44px; }
 .fr b { position: absolute; left: 3px; top: 2px; font-size: 10px; font-weight: 700; color: var(--ink); background: rgba(241,243,238,.85); border-radius: 3px; padding: 0 3px; font-variant-numeric: tabular-nums; }
@@ -983,7 +986,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const resized = switched || doc.width !== s.width || doc.height !== s.height;
       doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
       if (switched) { lintMarks = []; diffMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
+      const keepId = !switched && frames[curFrame] ? frames[curFrame].id : null;
       W = s.width; H = s.height; layers = s.layers; frames = s.frames;
+      if (keepId) { const i = frames.findIndex(f => f.id === keepId); if (i >= 0) curFrame = i; }
       if (!layers.some(l => l.id === curLayer)) curLayer = ([...layers].reverse().find(l => !l.draft) || layers[layers.length - 1]).id;
       curFrame = Math.min(curFrame, frames.length - 1);
       recomposite(); renderLayers(); renderFrames();
@@ -1379,6 +1384,23 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const k = 44 / Math.max(W, H); c.style.width = Math.max(1, Math.round(W * k)) + 'px'; c.style.height = Math.max(1, Math.round(H * k)) + 'px';
       const n = document.createElement('b'); n.textContent = i + 1;
       b.append(c, n); b.onclick = () => goFrame(i);
+      b.title = 'Drag to reorder, or Alt + ← → to move it';
+      b.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
+      b.onkeydown = e => { if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); moveFrame(i, i + (e.key === 'ArrowLeft' ? -1 : 1), true); } };
+      b.draggable = true; li.dataset.i = i;
+      b.ondragstart = e => { dragFrom = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); li.classList.add('dragging'); };
+      b.ondragend = () => { dragFrom = null; li.classList.remove('dragging'); clearDrop(); };
+      li.ondragover = e => {
+        if (dragFrom === null) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+        const r = li.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+        clearDrop(); li.classList.add(after ? 'drop-after' : 'drop-before');
+      };
+      li.ondrop = e => {
+        if (dragFrom === null) return; e.preventDefault();
+        const r = li.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+        let to = i + (after ? 1 : 0); if (dragFrom < to) to--;       // the dragged frame leaves its old slot first
+        const from = dragFrom; dragFrom = null; clearDrop(); moveFrame(from, to);
+      };
       li.appendChild(b); ol.appendChild(li); thumbs.push(c);
       updateThumb(i);
     });
@@ -1386,6 +1408,20 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('frameDur').value = frameAt(curFrame) ? frameAt(curFrame).duration : 100;
     ol.children[curFrame]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     updateWhere(); updateExports();
+  }
+  let dragFrom = null;
+  const clearDrop = () => $('frameList').querySelectorAll('.drop-before, .drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
+  async function moveFrame(from, to, refocus) {
+    to = Math.max(0, Math.min(frames.length - 1, to));
+    if (from === to || !frames[from]) return;
+    const id = frames[from].id;
+    const j = await api('frames', { move: { from, to } });
+    if (!j) return;
+    const k = frames.findIndex(f => f.id === id);           // the reset may already have arrived
+    if (k >= 0) curFrame = k; else curFrame = to;
+    recomposite(); renderFrames(); draw();
+    note(`Frame moved to position ${curFrame + 1} of ${frames.length}.`);
+    if (refocus) $('frameList').children[curFrame]?.querySelector('button')?.focus();
   }
   function updateThumb(i) {
     const c = thumbs[i]; if (!c || !frames[i]) return;

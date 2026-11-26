@@ -507,3 +507,25 @@ test('a measure-only reference is listed as such and import refuses its pixels',
   const tagged = await fetch(base + '/api/refs?name=tagged.png&measureOnly=1', { method: 'POST', body: png });
   assert.equal((await tagged.json()).measureOnly, true);
 });
+
+test('frames: a copy of frame 6 of 10 lands as frame 7, and move reorders', async () => {
+  await post('/api/docs', { name: 'Ten', width: 4, height: 1 });
+  for (let i = 1; i < 10; i++) await post('/api/d/ten/frames', { add: true });
+  for (let i = 0; i < 10; i++) await post('/api/d/ten/pixels', { pixels: [[0, 0, '#' + String(i).repeat(6)]], frame: i });
+  const before = (await get('/api/d/ten/canvas')).frames.map(f => f.id);
+  const r = await post('/api/d/ten/frames', { add: { after: 5, copy: true } });
+  assert.equal(r.body.frame, 6);
+  const c = await get('/api/d/ten/canvas');
+  assert.equal(c.frames.length, 11);
+  assert.deepEqual(c.frames.filter((_, i) => i !== 6).map(f => f.id), before);       // the others keep their order
+  const t6 = await text('/api/d/ten/canvas.txt?frame=6&rulers=0'), t5 = await text('/api/d/ten/canvas.txt?frame=5&rulers=0');
+  const rows = t => t.split('\n').filter(l => !l.startsWith('#')).join('\n');
+  assert.equal(rows(t6), rows(t5));                                                               // a copy of frame 6 (index 5)
+  // move the copy to the end, then back to the front
+  await post('/api/d/ten/frames', { move: { from: 6, to: 10 } });
+  let ids = (await get('/api/d/ten/canvas')).frames.map(f => f.id);
+  assert.equal(ids[10], c.frames[6].id); assert.deepEqual(ids.slice(0, 10), before);
+  await post('/api/d/ten/frames', { move: { from: 10, to: 0 } });
+  ids = (await get('/api/d/ten/canvas')).frames.map(f => f.id);
+  assert.equal(ids[0], c.frames[6].id); assert.deepEqual(ids.slice(1), before);
+});
