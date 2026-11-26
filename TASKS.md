@@ -34,7 +34,10 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Ellipse, filled box and ellipse; fill options (touching, diagonal, every pixel of a colour)
 - [x] Dither brush; shading tool that steps along the palette (pattern fill still to do)
 - [ ] Brush sizes; colour-mask painting (only over one colour)
-- [x] Ramp maker with hue shift (palette swap still to do; replace colour = fill "every pixel")
+- [x] Ramp maker with hue shift; OKLCH ramps with even lightness and a greyscale check; palette swap and recoloured variants
+- [x] Ordered (Bayer 2/4/8) dither fill and dithered gradients; the dither brush has 12/25/50/75% patterns
+- [x] Frame timing in 60 Hz ticks; loop / pingpong / once per sprite, in sheet.json, the GIF and Godot
+- [x] Engine export: extruded and padded sheets, whole-number scale only, Godot 4 SpriteFrames, ≥ 512 px share preview
 
 ## Phase 4: seeing the work (done)
 - [x] 1x and 2x preview, live while drawing and playing, light or dark backdrop
@@ -43,7 +46,7 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Reference size: actual, fit the sprite, half, double, 4× (crop still to do)
 
 ## Phase 5: agents (done)
-- [x] Lint: stray pixels, doubled corners, lone specks, near-duplicate and unused colours (banding and uneven steps still to do)
+- [x] Lint: stray pixels, doubled corners, lone specks, near-duplicate and unused colours (banding still to do; uneven ramp steps: `GET palette` audit)
 - [x] Compare against a reference PNG: size, shape, colours, dark share, fill, with notes
 - [x] MCP server wrapping the API (17 tools, registered for Claude at user level)
 - [x] Bench: four original briefs (character, walk cycle, seamless tile, prop) and a mechanical grader (bench/)

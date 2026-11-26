@@ -18,4 +18,10 @@ Sharing on the LAN: `npm start -- --host 0.0.0.0` prints an access link with `?t
 machine never need the token; others send it as `x-tandem-token` (CLI and MCP read `TANDEM_TOKEN`) or open
 the link once. Run as a background service: `scripts/install-service.sh` (undo: `scripts/uninstall-service.sh`).
 
+Exports for games: `sheet.png?extrude=1&pad=1` (border pixels repeated outward, whole-number `scale` only),
+`sheet.json` (cell rects, ticks, loop), `godot.tres` (Godot 4 SpriteFrames), and `preview.png` (≥ 512 px for
+sharing). `bin/tandem export godot <dir>` writes the sheet, the `.tres` and a README. In Godot: Default Texture
+Filter = Nearest, Mipmaps off on the PNG's import, an AnimatedSprite2D with the `.tres`; regions already have
+Filter Clip on, and speed 60 with tick durations plays the authored timing exactly.
+
 Agent notes: `AGENTS.md` (also served at `/AGENTS.md`). The roadmap: `TASKS.md`.

@@ -34,7 +34,14 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
   it. Prefer drafts for anything large on someone else's sprite.
 - `POST layers`: `{"add": {"name", "above"?}}`, `{"duplicate": l}`, `{"set": {"id", "name"?, "visible"?, "locked"?, "opacity"?}}`,
   `{"move": {"id", "to"}}`, `{"merge": l}` (into the layer below), `{"remove": l}`, `{"accept": draftId}`, `{"reject": draftId}`.
-- `POST frames`: `{"add": {"after"?, "copy"?}}`, `{"set": {"index", "duration"}}` (ms), `{"move": {"from", "to"}}`, `{"remove": i}`.
+- `POST frames`: `{"add": {"after"?, "copy"?}}`, `{"set": {"index", "duration"}}` (ms), `{"set": {"index", "ticks"}}`, `{"move": {"from", "to"}}`, `{"remove": i}`.
+- **Timing in ticks:** prefer `ticks`, whole 60 Hz display ticks (4 = 15 fps, 5 = 12 fps, 6 = 10 fps), so frames
+  never stutter. Hold a key pose with more ticks, not a duplicate frame. Every frame in `canvas` and `sheet.json`
+  reports `ticks` (null when its ms are not a whole tick).
+- **How it plays:** `POST settings {"loop": "loop" | "pingpong" | "once" | null}`. Without one it is guessed from the
+  name (attack, hurt, death, jump … play `once`; the rest `loop`). Idle may loop or ping-pong; walks loop and never
+  ping-pong; attack, hurt and death play once and hold the last frame. A mode against that rule comes back with a
+  `warning`. `canvas` reports `loop` and `loopSource`; sheet.json, the GIF and the Godot export honour it.
 
 ## Look
 
@@ -42,13 +49,16 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 |---|---|
 | `canvas.txt?frame=&layer=` | **Start here.** The palette as `letter=#hex` lines, then the pixels as rows of those letters, with column and row rulers. `?rulers=0` gives bare rows. Each palette slot keeps its letter (slot 0 is `a`, 1 is `b` …) |
 | `canvas.png?scale=8&grid&frame=&layer=&bg=` | A PNG to look at; `bg=1b2420` flattens it onto a backdrop, to check readability |
-| `sheet.png?scale=&columns=` + `sheet.json` | Sprite sheet of every frame, and its Aseprite-style data (positions, durations) |
+| `sheet.png?scale=&columns=&pad=&extrude=` + `sheet.json` | Sprite sheet of every frame, and its Aseprite-style data (cell rects, durations, `ticks`, `loop` as a frame tag). `extrude=1`–`2` repeats each cell's border pixels outward so engine filtering never samples a neighbour or a dark fringe; `pad=` leaves empty pixels between cells and round the edge. The JSON's `frame` rects are the frame itself, inside the extrusion. `scale` is whole numbers only (1.5 is refused) |
+| `godot.tres?scale=&pad=&extrude=&texture=res://…png` | A Godot 4 SpriteFrames resource for the same sheet: one AtlasTexture per frame (region inside the extrusion, Filter Clip on), speed 60 with each frame's duration in ticks, loop from the sprite (ping-pong spelled out as frames; once = loop off, holds the last frame). Godot import: `/api/godot-readme` (filter Nearest, mipmaps off) |
+| `preview.png?frame=&min=512&bg=` | One frame scaled by the smallest whole number that makes both sides at least `min` px: for sharing, so a chat or social site cannot blur it |
 | `anim.gif?scale=` | The animation as a GIF (drafts left out) |
 | `canvas` | JSON: `width`, `height`, `version`, `palette`, `locked`, `layers`, `frames` (with each layer's cel), and `pixels` / `rows` for frame 0 flattened |
 | `presence` | Who is active and where |
 | `events` | Server-Sent Events: `reset`, `op`, `palette`, `presence`, `docs`, `refs` |
 | `/api/refs` | The project's reference library: `[{name, url}]`. A sprite's own references are `refs` in `canvas`; attach with `POST refs {"add": name}` |
 | `activity` | This sprite's recent edits: who did what, and when |
+| `palette?ramps=0-4;7,8,9` | **Palette audit.** Every colour in OKLCH (`L` lightness 0..1, `C` chroma, `h` hue), and each ramp (found in palette order, or the ones you name) with its lightness `steps`, whether they are `even`, its `hueShift`, and `fixes`: a colour for each off-step slot that would make the ramp even |
 | `lint?frame=&layer=&flat=&dark=` | **Run after painting.** Stray pixels, doubled corners (on the outline of outlined art, else on thin lines), lone specks, leftover key green, holes, outline gaps, large flat fills, near-duplicate and unused colours, each with coordinates and a fix. Also `strayShare` (strays as a share of the figure) and `outlined`. `flat` and `dark` tune the thresholds to approved art |
 | `compare?ref=<png>&frame=` | Your frame against a reference PNG: size, shape, colour count, dark-pixel share, fill, plus plain notes on what differs |
 
@@ -61,8 +71,11 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `rect` | `{"x", "y", "w", "h", "color", "outline": false}` |
 | `line` | `{"x0", "y0", "x1", "y1", "color"}` |
 | `ellipse` | `{"x", "y", "w", "h", "color", "filled": false}` an ellipse filling that box, one-pixel outline |
-| `fill` | `{"x", "y", "color", "mode"}`: `touching` (default), `diagonal` (corners too) or `all` (every pixel of that colour on the layer) |
+| `fill` | `{"x", "y", "color", "mode"}`: `touching` (default), `diagonal` (corners too) or `all` (every pixel of that colour on the layer). With `"dither": {"a", "b", "level", "matrix": 4}` instead of `color`, the region gets an ordered Bayer mix: `level` 0 is all `a`, 16 all `b` (64 for `matrix: 8`); 8 of 16 is a checkerboard |
+| `gradient` | `{"x", "y", "w", "h", "a", "b", "direction", "matrix": 4, "only"?}`: a dithered gradient across the box, `a` at the start (`direction` `down`, `up`, `right` or `left`). `"colors": [c0, c1, c2]` dithers through several. `"only": "painted"` keeps the layer's empty pixels empty, to shade a shape. A colour may be `null`, to fade out by dither instead of alpha |
 | `undo` / `redo` | `{}` undoes or redoes your own last edit (pixels painted over since are left alone; a new edit ends your redo trail) |
+| `palette` (ramp, swap) | `{"ramp": {"base": "#hex" or slot, "steps": 5, "lightness"?: [lo, hi], "step"?: 0.12, "hueShift"?: 20, "chroma"?: "taper", "insert"?: true}}`: an **OKLCH ramp**, dark to light, with even lightness steps. Without `lightness` the base is one of the steps, exactly; with it the steps span lo..hi (0..1 or 0..100) in the base's hue. `hueShift` turns shadows toward blue and highlights toward yellow-orange by up to that many degrees; `chroma` `taper` (default) lowers chroma toward the ends, `flat` keeps it. Out-of-gamut colours lose chroma, never lightness or hue. Returns `ramp.colors` and each step's L, C, h; changes nothing unless `insert` (then darks go before the base and lights after it, and `ramp.slots` says where). `{"swap": {"from": [slots], "to": ["#hex"...]}}` recolours slots in place (one undo step); add `"copy": true` or `"copy": "Name"` to make a new sprite instead |
+| `variant` | `{"name", "map": {"3": "#hex", "#aa0000": "#hex"}}`: a recoloured copy of the sprite (factions, biomes, time of day, equipment): same frames and layers, drafts left out. Keys are slots or the sprite's own colours. Returns the new `id` |
 | `palette` | `{"add": "#hex"}`, `{"set": {"index", "color"}}` (recolours every pixel in that slot), `{"remove": n, "into"?: m}`, `{"insert": {"at", "colors"}}` (later slots shift up; pixels keep their colours), `{"locked": true}`, `{"lospec": "endesga-32"}` or `{"colors": [...]}` (replace; pixels snap to the nearest new colour; `"mode": "append"` adds instead) |
 | `batch` | `{"ops": [{"op": "rows", "layer": 0, ...}, {"op": "rows", "layer": 1, ...}]}`: several paint calls in one request, in order (each its own undo step) |
 | `canvas` | `{"width", "height", "keep": true}` resizes. Without `keep` it clears the sprite for everyone: ask first |
@@ -76,7 +89,9 @@ Every paint returns `{"ok": true, "changed": <pixels>, "version": <n>}`; an erro
 
 `mcp/server.js` gives any MCP client Tandem as typed tools (`tandem_read`, `tandem_view` returns
 an image, `tandem_paint_rows`, `tandem_shape`, `tandem_palette`, `tandem_layers`, `tandem_frames`,
-`tandem_lint`, `tandem_compare`, `tandem_view_reference`, `tandem_import`, `tandem_export` …). It is registered for
+`tandem_lint`, `tandem_compare`, `tandem_view_reference`, `tandem_import`, `tandem_export`, `tandem_variant` …;
+ramps, audit and swap are `tandem_palette` actions, dither fill and gradient are `tandem_shape`, ticks and loop
+are `tandem_frames`, godot and preview are `tandem_export` kinds). It is registered for
 Claude at user level as `tandem`; elsewhere:
 
 ```sh
@@ -98,6 +113,12 @@ bin/tandem palette lospec endesga-32          # or: palette add '#123' '#456' ..
 bin/tandem layers add Shading; bin/tandem frames add --copy
 bin/tandem set 3 4 2 --layer Shading --frame 1 --draft
 bin/tandem export gif walk.gif --scale 4
+bin/tandem palette ramp 3 --steps 5 --shift 20 --insert   # OKLCH ramp around slot 3
+bin/tandem palette audit                       # OKLCH per colour, even or uneven ramps, fixes
+bin/tandem variant "Courier red" 3=#a03030     # recoloured copy; prints its id
+bin/tandem gradient 0 0 16 8 2 5 --dir right   # dithered gradient between slots 2 and 5
+bin/tandem frames ticks 0 8; bin/tandem loop once
+bin/tandem export godot ~/game/art/courier --scale 2  # sheet (extruded 1 px) + .tres + README-godot.txt
 bin/tandem import hero-sheet.png --size 32x32   # PNG or sheet -> new sprite; prints its id
 bin/tandem paint 4 4 - <<'EOF'   # palette letters, no legend needed
 ..aaaa..
@@ -107,7 +128,8 @@ EOF
 
 ## Manners
 
-- Plan the palette first: a few ramps (3 to 5 shades per material) beat many one-off colours.
+- Plan the palette first: a few ramps (3 to 5 shades per material) beat many one-off colours. Build them with
+  `palette {"ramp": …}` and check them with `GET palette`: even lightness steps read as even in greyscale.
   Lock it (`{"locked": true}`) once it is settled, so stray colours snap into it.
 - Read `canvas.txt` before you paint, and again before a big edit: the person may have moved on.
 - Don't paint over their pixels unless asked. Use `rows` with `.` for gaps to keep what is underneath.
