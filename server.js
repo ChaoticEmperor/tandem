@@ -268,13 +268,23 @@ const ops = {
     }
     return w;
   },
+  // Ellipse filling the box x, y, w, h (outline unless filled). Pixel centres inside the ellipse are
+  // painted; the outline is the inside pixels that touch the outside, so edges stay one pixel wide.
+  ellipse(doc, b) {
+    const s = slotOf(doc, b.color ?? b.colour), w = new Map();
+    for (const [x, y] of ellipseCells(b.x, b.y, b.w, b.h, !!b.filled)) put(doc, w, x, y, s);
+    return w;
+  },
   // Flood fill reads the target layer only, like most editors' default.
+  // mode: "touching" (default, 4-way), "diagonal" (8-way) or "all" (every pixel of that colour).
   fill(doc, b, target) {
     const { x, y } = b, s = slotOf(doc, b.color ?? b.colour), w = new Map();
     if (!inBounds(doc, x, y)) throw httpError(400, 'The fill point is outside the canvas.');
     const src = celOf(doc, target.frame, target.layer, false) || new Array(doc.width * doc.height).fill(EMPTY);
     const W = doc.width, want = src[y * W + x];
     if (want === s) return w;
+    if (b.mode === 'all') { src.forEach((v, i) => { if (v === want) w.set(i, s); }); return w; }
+    const diag = b.mode === 'diagonal';
     const seen = new Uint8Array(src.length), stack = [y * W + x];
     while (stack.length) {
       const i = stack.pop();
@@ -285,6 +295,12 @@ const ops = {
       if (px < W - 1) stack.push(i + 1);
       if (i >= W) stack.push(i - W);
       if (i + W < src.length) stack.push(i + W);
+      if (diag) {
+        if (px > 0 && i >= W) stack.push(i - W - 1);
+        if (px < W - 1 && i >= W) stack.push(i - W + 1);
+        if (px > 0 && i + W < src.length) stack.push(i + W - 1);
+        if (px < W - 1 && i + W < src.length) stack.push(i + W + 1);
+      }
     }
     return w;
   },
@@ -309,6 +325,18 @@ const ops = {
     return w;
   },
 };
+
+function ellipseCells(x0, y0, w, h, filled) {
+  w = Math.max(1, Math.floor(w)); h = Math.max(1, Math.floor(h));
+  const cx = (w - 1) / 2, cy = (h - 1) / 2, rx = w / 2, ry = h / 2, inside = new Set(), out = [];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (((i - cx) / rx) ** 2 + ((j - cy) / ry) ** 2 <= 1) inside.add(j * w + i);
+  for (const k of inside) {
+    const i = k % w, j = Math.floor(k / w);
+    const edge = i === 0 || j === 0 || i === w - 1 || j === h - 1 || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !inside.has((j + dy) * w + i + dx));
+    if (filled || edge) out.push([x0 + i, y0 + j]);
+  }
+  return out;
+}
 
 // Undo and redo are per author. Pixels someone else has painted over since are left alone.
 function replay(doc, author, entry, dir) {
@@ -471,6 +499,17 @@ async function paletteOp(doc, b) {
     if (hex === null) throw httpError(400, 'A palette slot needs a colour. To clear its pixels, remove the slot.');
     doc.palette[index] = hex;
   }
+  if (b.insert) { // {at, colors}: a ramp lands next to its base colour instead of at the end
+    const hexes = (b.insert.colors || []).map(color).filter(Boolean).filter(h => !doc.palette.includes(h));
+    const at = Math.max(0, Math.min(doc.palette.length, Number(b.insert.at)));
+    if (doc.palette.length + hexes.length > MAX_COLOURS) throw httpError(400, `That would pass ${MAX_COLOURS} colours.`);
+    if (hexes.length) {
+      doc.palette.splice(at, 0, ...hexes);
+      remapAll(doc, s => (s >= at ? s + hexes.length : s));
+      doc.history = []; doc.redo.clear();
+      resetAll(doc);
+    }
+  }
   if (b.add !== undefined) {
     if (doc.palette.length >= MAX_COLOURS) throw httpError(400, `The palette is full (${MAX_COLOURS} colours).`);
     const hex = color(b.add);
@@ -513,7 +552,7 @@ function record(doc, author, text) {
   if (doc.activity.length > 60) doc.activity.splice(0, doc.activity.length - 60);
   broadcast(doc, 'activity', item);
 }
-const OP_WORDS = { pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', ellipse: 'drew an ellipse', undo: 'undid an edit', redo: 'redid an edit' };
+const OP_WORDS = { stroke: 'painted', shade: 'shaded', move: 'moved a selection', pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', ellipse: 'drew an ellipse', undo: 'undid an edit', redo: 'redid an edit' };
 
 // ---------- presence + events ----------
 function touch(doc, author, i, kind) {
@@ -797,13 +836,14 @@ async function docRoute(req, res, url, doc, route) {
     }
     if (ops[route]) {
       const target = resolveTarget(doc, b, author);
-      return send(res, 200, { ok: true, ...commit(doc, author, target, ops[route](doc, b, target), route) });
+      const label = route === 'pixels' && ['stroke', 'shade', 'move'].includes(b.label) ? b.label : route;
+      return send(res, 200, { ok: true, ...commit(doc, author, target, ops[route](doc, b, target), label) });
     }
   }
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {

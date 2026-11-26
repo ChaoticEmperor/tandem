@@ -26,14 +26,14 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Redo (per author)
 
 ## Phase 3: drawing tools
-- [ ] Pixel-perfect pencil (no doubled corners)
+- [x] Pixel-perfect pencil (no doubled corners)
 - [ ] Selection (rectangle, lasso, magic wand) with move, copy, paste, flip, rotate 90°
-- [ ] Mirror drawing (horizontal, vertical, both)
-- [ ] Line snapping to clean slopes (1:1, 2:1, 1:2, straight)
-- [ ] Ellipse, filled box; fill options (diagonal, global, tolerance)
-- [ ] Dither brush and pattern fill; shading tool that steps along a ramp
+- [x] Mirror drawing (horizontal, vertical, both)
+- [x] Line snapping to clean slopes (1:1, 2:1, 1:2, straight); Shift squares boxes and ellipses
+- [x] Ellipse, filled box and ellipse; fill options (touching, diagonal, every pixel of a colour)
+- [x] Dither brush; shading tool that steps along the palette (pattern fill still to do)
 - [ ] Brush sizes; colour-mask painting (only over one colour)
-- [ ] Ramp generator with hue shift; palette swap; replace colour
+- [x] Ramp maker with hue shift (palette swap still to do; replace colour = fill "every pixel")
 
 ## Phase 4: seeing the work
 - [ ] 1x and 2x preview window

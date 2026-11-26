@@ -231,3 +231,37 @@ test('references attach to one sprite, not all', async () => {
   await post('/api/d/act-a/refs', { remove: 'r.png' });
   assert.deepEqual((await get('/api/d/act-a/canvas')).refs, []);
 });
+
+// ---------- phase 3 ----------
+test('ellipse: outline is one pixel wide, filled covers the inside', async () => {
+  await post('/api/docs', { name: 'Shapes', width: 9, height: 9 });
+  await post('/api/d/shapes/ellipse', { x: 0, y: 0, w: 9, h: 9, color: 0 });
+  const t = (await text('/api/d/shapes/canvas.txt?rulers=0')).split('\n\n')[1].trim().split('\n');
+  assert.equal(t[4][4], '.', 'centre empty');
+  assert.equal(t[4][0], 'a', 'left edge');
+  await post('/api/d/shapes/ellipse', { x: 0, y: 0, w: 9, h: 9, color: 1, filled: true });
+  const f = (await text('/api/d/shapes/canvas.txt?rulers=0')).split('\n\n')[1].trim().split('\n');
+  assert.equal(f[4][4], 'b');
+});
+
+test('fill modes: all replaces every pixel of a colour; diagonal crosses corners', async () => {
+  await post('/api/d/shapes/canvas', { width: 9, height: 9 });
+  await post('/api/d/shapes/rows', { rows: ['a.a', '.a.', 'a.a'] });
+  await post('/api/d/shapes/fill', { x: 0, y: 0, color: 1, mode: 'diagonal' });
+  let t = (await text('/api/d/shapes/canvas.txt?rulers=0')).split('\n\n')[1].trim().split('\n');
+  assert.equal(t[2][2], 'b', 'diagonal neighbours filled');
+  await post('/api/d/shapes/rows', { x: 6, y: 6, rows: ['b'] });
+  await post('/api/d/shapes/fill', { x: 0, y: 0, color: 2, mode: 'all' });
+  t = (await text('/api/d/shapes/canvas.txt?rulers=0')).split('\n\n')[1].trim().split('\n');
+  assert.equal(t[6][6], 'c', 'a far, unconnected pixel of the same colour changed too');
+});
+
+test('palette insert puts a ramp next to its colour and keeps pixels on their colours', async () => {
+  await post('/api/d/shapes/canvas', { width: 9, height: 9 });
+  await post('/api/d/shapes/palette', { colors: ['#000000', '#ff0000', '#0000ff'] });
+  await post('/api/d/shapes/pixels', { pixels: [[0, 0, 2]] });
+  await post('/api/d/shapes/palette', { insert: { at: 2, colors: ['#ff5555', '#ffaaaa'] } });
+  const s = await get('/api/d/shapes/canvas');
+  assert.deepEqual(s.palette, ['#000000', '#ff0000', '#ff5555', '#ffaaaa', '#0000ff']);
+  assert.equal(s.rows[0][0], '#0000ff', 'the blue pixel is still blue');
+});

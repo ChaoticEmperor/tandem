@@ -56,9 +56,10 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `pixels` | `{"pixels": [[x, y, colour], ...]}` |
 | `rect` | `{"x", "y", "w", "h", "color", "outline": false}` |
 | `line` | `{"x0", "y0", "x1", "y1", "color"}` |
-| `fill` | `{"x", "y", "color"}` flood fill of the touching same-colour area |
+| `ellipse` | `{"x", "y", "w", "h", "color", "filled": false}` an ellipse filling that box, one-pixel outline |
+| `fill` | `{"x", "y", "color", "mode"}`: `touching` (default), `diagonal` (corners too) or `all` (every pixel of that colour on the layer) |
 | `undo` / `redo` | `{}` undoes or redoes your own last edit (pixels painted over since are left alone; a new edit ends your redo trail) |
-| `palette` | `{"add": "#hex"}`, `{"set": {"index", "color"}}` (recolours every pixel in that slot), `{"remove": n, "into"?: m}`, `{"locked": true}`, `{"lospec": "endesga-32"}` or `{"colors": [...]}` (replace; pixels snap to the nearest new colour; `"mode": "append"` adds instead) |
+| `palette` | `{"add": "#hex"}`, `{"set": {"index", "color"}}` (recolours every pixel in that slot), `{"remove": n, "into"?: m}`, `{"insert": {"at", "colors"}}` (later slots shift up; pixels keep their colours), `{"locked": true}`, `{"lospec": "endesga-32"}` or `{"colors": [...]}` (replace; pixels snap to the nearest new colour; `"mode": "append"` adds instead) |
 | `canvas` | `{"width", "height", "keep": true}` resizes. Without `keep` it clears the sprite for everyone: ask first |
 | `presence` | `{"x", "y"}` shows your cursor without painting |
 

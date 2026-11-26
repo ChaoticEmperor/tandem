@@ -214,7 +214,7 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .refcard::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; background: var(--trace); border-radius: 2px; opacity: .8; }
 
 /* ---- stage: the mat above, the frame timeline below ---- */
-.stage { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.stage { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 .timeline { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); background: var(--paper); border-top: 1px solid var(--line); min-width: 0; flex-wrap: wrap; }
 .frames { list-style: none; margin: 0; padding: 2px; display: flex; gap: 6px; overflow-x: auto; flex: 1 1 200px; min-width: 0; overscroll-behavior: contain; }
 .fr { position: relative; flex: none; width: 52px; height: 52px; padding: 0; border-radius: var(--r-m); border: 1px solid var(--line); background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; display: grid; place-items: center; transition: border-color .12s, transform .08s; }
@@ -225,6 +225,16 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .fr b { position: absolute; left: 3px; top: 2px; font-size: 10px; font-weight: 700; color: var(--ink); background: rgba(241,243,238,.85); border-radius: 3px; padding: 0 3px; font-variant-numeric: tabular-nums; }
 .timeline .dur { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--muted); white-space: nowrap; }
 .timeline .dur input { width: 72px; }
+
+/* tool options: a thin paper strip above the mat, showing only what the current tool uses */
+.opts { display: flex; align-items: center; gap: var(--s3); padding: 6px var(--s3); min-height: 44px; background: var(--paper); border-bottom: 1px solid var(--line); flex-wrap: wrap; font-size: var(--t-s); }
+.opts [hidden] { display: none !important; }
+.opts .hint { max-width: none; }
+.opts .spacer { flex: 1; }
+.opts .seg { display: inline-flex; align-items: center; gap: 4px; }
+.opts .seg label { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; }
+.opts .lbl { color: var(--muted); font-weight: 600; margin-right: 2px; }
+.opts select { height: 28px; }
 
 /* zoom: a small paper tab on the mat's corner */
 .zoombox { position: absolute; right: var(--s3); bottom: calc(var(--tl-h, 72px) + var(--s3)); z-index: 4; display: flex; align-items: center; gap: 2px;
@@ -333,6 +343,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       <button class="tool" data-tool="picker" data-icon="picker" aria-pressed="false" aria-label="Pick a colour" aria-keyshortcuts="I"><span class="tip">Pick a colour</span><kbd>I</kbd></button>
       <button class="tool" data-tool="line" data-icon="line" aria-pressed="false" aria-label="Line" aria-keyshortcuts="L"><span class="tip">Line</span><kbd>L</kbd></button>
       <button class="tool" data-tool="rect" data-icon="rect" aria-pressed="false" aria-label="Box" aria-keyshortcuts="R"><span class="tip">Box</span><kbd>R</kbd></button>
+      <button class="tool" data-tool="ellipse" data-icon="ellipse" aria-pressed="false" aria-label="Ellipse" aria-keyshortcuts="O"><span class="tip">Ellipse</span><kbd>O</kbd></button>
+      <button class="tool" data-tool="dither" data-icon="dither" aria-pressed="false" aria-label="Dither brush" aria-keyshortcuts="D"><span class="tip">Dither brush</span><kbd>D</kbd></button>
+      <button class="tool" data-tool="shade" data-icon="shade" aria-pressed="false" aria-label="Shade" aria-keyshortcuts="S"><span class="tip">Shade along the palette</span><kbd>S</kbd></button>
     </div>
     <span class="sep" aria-hidden="true"></span>
     <button class="rail-btn" id="undo" data-icon="undo" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
@@ -355,6 +368,17 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <button class="btn" id="removeColour">Remove</button>
         </div>
         <label class="toggle"><input type="checkbox" id="lock"> Only palette colours</label>
+        <details class="sub" id="rampBox">
+          <summary>Make a ramp from this colour</summary>
+          <div class="row">
+            <label class="toggle" for="rampN">Shades each side</label>
+            <select id="rampN"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
+            <label class="toggle"><input type="checkbox" id="rampShift" checked> Shift hue</label>
+          </div>
+          <div class="pal" style="cursor:default"><span class="strip" id="rampPreview" aria-hidden="true" style="height:22px"></span></div>
+          <button class="btn primary" id="rampAdd">Add these colours</button>
+          <p class="hint">Shadows lean toward blue and highlights toward yellow, the way light does. The new colours sit next to this one, so the Shade tool steps through them in order.</p>
+        </details>
         <details class="sub" id="lospecBox">
           <summary>Load a palette</summary>
           <ul class="pals" id="palList" aria-label="Lospec palettes"><li class="hint">Loading palettes…</li></ul>
@@ -430,6 +454,27 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   </aside>
 
   <div class="stage">
+  <div class="opts" id="opts" role="group" aria-label="Tool options">
+    <label class="toggle" data-for="pencil eraser"><input type="checkbox" id="optPerfect" checked> Pixel-perfect</label>
+    <span class="hint" data-for="pencil eraser">Removes the doubled pixel at corners while you draw.</span>
+    <label class="toggle" data-for="rect ellipse"><input type="checkbox" id="optFilled"> Filled</label>
+    <span class="hint" data-for="line">Hold Shift for clean angles: flat, 2:1, 45°, 1:2, upright.</span>
+    <span class="hint" data-for="rect ellipse">Hold Shift for a square or circle.</span>
+    <label data-for="fill" class="toggle">Fill <select id="optFill"><option value="touching">touching pixels</option><option value="diagonal">touching, corners too</option><option value="all">every pixel of that colour</option></select></label>
+    <span class="seg" data-for="shade" role="radiogroup" aria-label="Shade direction">
+      <label><input type="radio" name="shadeDir" value="1" checked> Lighter</label>
+      <label><input type="radio" name="shadeDir" value="-1"> Darker</label>
+    </span>
+    <span class="hint" data-for="shade">Steps each pixel once per stroke to the next colour in palette order; right-click goes the other way. Keep ramps in order (Palette, Make a ramp).</span>
+    <span class="hint" data-for="dither">Paints every other pixel, in a checkerboard.</span>
+    <span class="hint" data-for="picker">Click a pixel to make its colour the current one.</span>
+    <span class="spacer"></span>
+    <span class="seg" role="group" aria-label="Mirror drawing">
+      <span class="lbl">Mirror</span>
+      <button class="chip" id="mirX" aria-pressed="false" title="Mirror left and right">Left–right</button>
+      <button class="chip" id="mirY" aria-pressed="false" title="Mirror top and bottom">Top–bottom</button>
+    </span>
+  </div>
   <div class="mat" id="mat">
     <div class="board" id="board">
       <canvas class="ruler x" id="rulerX" aria-hidden="true"></canvas>
@@ -585,13 +630,92 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     c[y * W + x] = s; pending.set(y * W + x, s); recomposite();
     if (!flushTimer) flushTimer = setTimeout(flush, 40);
   }
+  let pendingLabel = 'stroke';
   function flush() {
     flushTimer = null;
     if (!pending.size) return;
     const pixels = [...pending].map(([i, s]) => [i % W, Math.floor(i / W), s]);
     pending.clear();
-    api('pixels', { pixels, ...at() });
+    api('pixels', { pixels, label: pendingLabel, ...at() });
     draw();
+  }
+  // ---- mirror, strokes, shapes ----
+  let mirX = false, mirY = false;
+  const mirrors = (x, y) => {
+    const out = [[x, y]];
+    if (mirX) out.push([W - 1 - x, y]);
+    if (mirY) out.push([x, H - 1 - y]);
+    if (mirX && mirY) out.push([W - 1 - x, H - 1 - y]);
+    return out;
+  };
+  const mirrorAll = cells => { const seen = new Set(), out = []; for (const [x, y] of cells) for (const [a, b] of mirrors(x, y)) { const k = b * W + a; if (!seen.has(k)) { seen.add(k); out.push([a, b]); } } return out; };
+  $('mirX').onclick = () => { mirX = !mirX; $('mirX').setAttribute('aria-pressed', mirX); draw(); };
+  $('mirY').onclick = () => { mirY = !mirY; $('mirY').setAttribute('aria-pressed', mirY); draw(); };
+  // One stroke: remembers each pixel's value before the stroke (for pixel-perfect corrections and
+  // shading each pixel only once) and the path of points the pointer actually visited.
+  let stroke = null;
+  function strokeStart(erase, dir) { stroke = { orig: new Map(), path: [], erase, dir }; pendingLabel = tool === 'shade' ? 'shade' : 'stroke'; }
+  function strokeSet(x, y, v) {
+    const c = celOf(frameAt(curFrame), curLayer, true), i = y * W + x;
+    if (!stroke.orig.has(i)) stroke.orig.set(i, c[i]);
+    queuePixel(x, y, v);
+  }
+  function strokeRestore(x, y) { const i = y * W + x; if (stroke.orig.has(i)) queuePixel(x, y, stroke.orig.get(i)); }
+  function strokePoint(x, y) {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const c = celOf(frameAt(curFrame), curLayer, true);
+    for (const [a, b] of mirrors(x, y)) {
+      const i = b * W + a;
+      if (tool === 'shade') {
+        if (stroke.orig.has(i)) continue;
+        const now = c[i];
+        if (now === EMPTY) { stroke.orig.set(i, now); continue; }
+        const next = Math.max(0, Math.min(doc.palette.length - 1, now + stroke.dir));
+        strokeSet(a, b, next);
+      } else if (tool === 'dither') {
+        if ((a + b) % 2 === 0) strokeSet(a, b, stroke.erase ? EMPTY : slot);
+      } else strokeSet(a, b, stroke.erase ? EMPTY : slot);
+    }
+    // Pixel-perfect: when the last three points form an L, drop the corner pixel.
+    const p = stroke.path;
+    if (p.length && p[p.length - 1][0] === x && p[p.length - 1][1] === y) return;
+    p.push([x, y]);
+    if ((tool === 'pencil' || tool === 'eraser') && $('optPerfect').checked && p.length >= 3) {
+      const [a, b, d] = p.slice(-3);
+      const ortho = (u, v) => Math.abs(u[0] - v[0]) + Math.abs(u[1] - v[1]) === 1;
+      if (ortho(a, b) && ortho(b, d) && Math.abs(a[0] - d[0]) === 1 && Math.abs(a[1] - d[1]) === 1) {
+        for (const [mx, my] of mirrors(b[0], b[1])) strokeRestore(mx, my);
+        p.splice(p.length - 2, 1);
+      }
+    }
+  }
+  // Shift on a line snaps to the clean pixel-art slopes; on a box or ellipse it makes a square.
+  function snapEnd(x0, y0, x1, y1, shift) {
+    if (!shift) return [x1, y1];
+    const dx = x1 - x0, dy = y1 - y0;
+    if (tool !== 'line') { const m = Math.max(Math.abs(dx), Math.abs(dy)); return [x0 + Math.sign(dx || 1) * m, y0 + Math.sign(dy || 1) * m]; }
+    const slopes = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1]];
+    let best = slopes[0], bd = Infinity;
+    for (const [sx, sy] of slopes) { const ang = Math.abs(Math.atan2(Math.abs(dy), Math.abs(dx)) - Math.atan2(sy, sx)); if (ang < bd) { bd = ang; best = [sx, sy]; } }
+    const n = Math.max(Math.round(Math.abs(dx) / (best[0] || 1)), Math.round(Math.abs(dy) / (best[1] || 1)));
+    return [x0 + Math.sign(dx) * best[0] * n, y0 + Math.sign(dy) * best[1] * n];
+  }
+  function ellipseCells(x0, y0, w, h, filled) {
+    const cx = (w - 1) / 2, cy = (h - 1) / 2, rx = w / 2, ry = h / 2, inside = new Set(), out = [];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (((i - cx) / rx) ** 2 + ((j - cy) / ry) ** 2 <= 1) inside.add(j * w + i);
+    for (const k of inside) {
+      const i = k % w, j = Math.floor(k / w);
+      const edge = i === 0 || j === 0 || i === w - 1 || j === h - 1 || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !inside.has((j + dy) * w + i + dx));
+      if (filled || edge) out.push([x0 + i, y0 + j]);
+    }
+    return out;
+  }
+  function shapeCells(x0, y0, x1, y1) {
+    const filled = $('optFilled').checked, [a, b] = [Math.min(x0, x1), Math.max(x0, x1)], [c, d] = [Math.min(y0, y1), Math.max(y0, y1)];
+    if (tool === 'line') return lineCells(x0, y0, x1, y1);
+    if (tool === 'ellipse') return ellipseCells(a, c, b - a + 1, d - c + 1, filled);
+    if (filled) { const out = []; for (let y = c; y <= d; y++) for (let x = a; x <= b; x++) out.push([x, y]); return out; }
+    return rectCells(x0, y0, x1, y1);
   }
   let lastCursor = 0;
   function sendCursor(x, y) {
@@ -742,6 +866,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('slotColor').disabled = slot === EMPTY; if (c) $('slotColor').value = c.slice(0, 7);
     $('removeColour').disabled = slot === EMPTY;
     $('palCount').textContent = doc.palette.length;
+    if ($('rampBox').open) previewRamp();
     $('curSwatch').className = slot === EMPTY ? 'clear' : ''; $('curSwatch').style.background = c || '';
     $('curHex').textContent = slot === EMPTY ? 'Transparent' : `${c}, colour ${slot + 1}`;
   }
@@ -933,9 +1058,55 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
   $('expScale').onchange = updateExports;
 
+  // ---- ramp maker: shades either side of the selected colour, hue-shifted like real light ----
+  const toHsl = hex => {
+    let [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const sat = d / (1 - Math.abs(2 * l - 1));
+    const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(h * 60 + 360) % 360, sat, l];
+  };
+  const fromHsl = (h, sat, l) => {
+    const c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return '#' + [r, g, b].map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+  };
+  const towards = (h, target, amt) => { let d = ((target - h + 540) % 360) - 180; return (h + Math.sign(d) * Math.min(Math.abs(d), amt) + 360) % 360; };
+  function makeRamp(hex, n, shift) {
+    const [h, sat, l] = toHsl(hex.slice(0, 7)), darks = [], lights = [];
+    const down = l / (n + 1), up = (1 - l) / (n + 1.2);
+    for (let k = 1; k <= n; k++) {
+      darks.unshift(fromHsl(shift ? towards(h, 245, 9 * k) : h, Math.min(1, sat * (1 + .08 * k)), Math.max(.03, l - down * k)));
+      lights.push(fromHsl(shift ? towards(h, 55, 7 * k) : h, Math.max(0, sat * (1 - .12 * k)), Math.min(.97, l + up * k)));
+    }
+    return { darks, lights };
+  }
+  function previewRamp() {
+    const c = colourOf(slot), el = $('rampPreview'); el.innerHTML = '';
+    if (!c) return;
+    const { darks, lights } = makeRamp(c, Number($('rampN').value), $('rampShift').checked);
+    for (const h of [...darks, c, ...lights]) { const i = document.createElement('i'); i.style.background = h; if (h === c) i.style.boxShadow = 'inset 0 0 0 2px #16221e'; el.appendChild(i); }
+  }
+  $('rampBox').addEventListener('toggle', previewRamp);
+  $('rampN').onchange = previewRamp; $('rampShift').onchange = previewRamp;
+  $('rampAdd').onclick = async () => {
+    const c = colourOf(slot);
+    if (!c) { note('Pick a palette colour first; a ramp grows from it.', true); return; }
+    const { darks, lights } = makeRamp(c, Number($('rampN').value), $('rampShift').checked);
+    const base = slot;
+    if (darks.length && !(await api('palette', { insert: { at: base, colors: darks } }))) return;
+    const now = base + darks.length;
+    if (lights.length && !(await api('palette', { insert: { at: now + 1, colors: lights } }))) return;
+    slot = now; note(`Added a ${darks.length + lights.length + 1}-colour ramp around colour ${now + 1}.`);
+  };
+
   // ---- tools ----
+  const isBrush = () => ['pencil', 'eraser', 'dither', 'shade'].includes(tool);
+  const isShape = () => ['line', 'rect', 'ellipse'].includes(tool);
   function setTool(t) {
     tool = t; kanchor = null; preview = null;
+    document.querySelectorAll('#opts [data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(t); });
     document.querySelectorAll('.tool').forEach(b => { const on = b.dataset.tool === t; b.setAttribute('aria-pressed', on); b.tabIndex = on ? 0 : -1; });
     draw();
   }
@@ -1172,6 +1343,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     rect:   ['############', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '############'],
     undo:   ['....#.......', '...##.......', '..#######...', '.########+..', '..##.....#+.', '...#......#.', '..........#.', '..........#.', '.........#..', '.......##...', '..######....', '............'],
     redo:   ['.......#....', '.......##...', '...#######..', '..+########.', '.+#.....##..', '.#......#...', '.#..........', '.#..........', '..#.........', '...##.......', '....######..', '............'],
+    ellipse:['....####....', '..##....##..', '.#........#.', '.#........#.', '#..........#', '#..........#', '#..........#', '#..........#', '.#........#.', '.#........#.', '..##....##..', '....####....'],
+    dither: ['#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#'],
+    shade:  ['############', '#++++++++++#', '#++++++++++#', '#+++++++++.#', '#++++++++..#', '#+++++++...#', '#++++++....#', '#+++++.....#', '#++++......#', '#+++.......#', '#++........#', '############'],
     grid:   ['#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..'],
   };
   function iconSvg(rows) {
@@ -1241,6 +1415,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       ctx.strokeStyle = tagOf(p.author); ctx.lineWidth = 2; ctx.strokeRect(p.x * s + 1, p.y * s + 1, s - 2, s - 2);
     }
     const mark = kcur && document.activeElement === cv ? kcur : hover;
+    if (mirX || mirY) {
+      ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(232,97,140,.9)'; ctx.lineWidth = 1.5; ctx.beginPath();
+      if (mirX) { ctx.moveTo(W * s / 2, 0); ctx.lineTo(W * s / 2, H * s); }
+      if (mirY) { ctx.moveTo(0, H * s / 2); ctx.lineTo(W * s, H * s / 2); }
+      ctx.stroke(); ctx.restore();
+    }
     drawRulers();
     if (mark) { ctx.strokeStyle = '#14201c'; ctx.lineWidth = 2; ctx.strokeRect(mark[0] * s + 1, mark[1] * s + 1, s - 2, s - 2);
       ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 1; ctx.strokeRect(mark[0] * s + 3, mark[1] * s + 3, s - 6, s - 6); }
@@ -1283,10 +1463,15 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function commitShape(x0, y0, x1, y1, erase) {
     const s = erase ? EMPTY : slot;
     if (!canPaint()) return;
-    if (tool === 'line') api('line', { x0, y0, x1, y1, color: s, ...at() });
-    else api('rect', { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0) + 1, h: Math.abs(y1 - y0) + 1, color: s, outline: true, ...at() });
+    const cells = mirrorAll(shapeCells(x0, y0, x1, y1)).filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H);
+    const x = Math.min(x0, x1), y = Math.min(y0, y1), w = Math.abs(x1 - x0) + 1, h = Math.abs(y1 - y0) + 1, filled = $('optFilled').checked;
+    // Without mirroring, send the shape itself (the feed and agents then see "drew a box"); with it, the pixels.
+    if (mirX || mirY) api('pixels', { pixels: cells.map(([a, b]) => [a, b, s]), label: 'stroke', ...at() });
+    else if (tool === 'line') api('line', { x0, y0, x1, y1, color: s, ...at() });
+    else if (tool === 'ellipse') api('ellipse', { x, y, w, h, color: s, filled, ...at() });
+    else api('rect', { x, y, w, h, color: s, outline: !filled, ...at() });
     const c = celOf(frameAt(curFrame), curLayer, true);
-    for (const [x, y] of (tool === 'line' ? lineCells : rectCells)(x0, y0, x1, y1)) if (x >= 0 && y >= 0 && x < W && y < H) c[y * W + x] = s;
+    for (const [a, b] of cells) c[b * W + a] = s;
     recomposite();
   }
   function pick(x, y) { const s = px[y * W + x]; if (s !== undefined && s !== EMPTY) { selectSlot(s); note(`Picked colour ${s + 1}`); } }
@@ -1302,10 +1487,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if ((moveMode || e.altKey) && traceImg()) { const [tx, ty] = tracePos(); traceDrag = { dx: x - tx, dy: y - ty }; return; }
     const erase = e.button === 2 || tool === 'eraser';
     if (tool === 'picker') { pick(x, y); return; }
-    if (tool === 'fill') { if (canPaint()) api('fill', { x, y, color: e.button === 2 ? EMPTY : slot, ...at() }); return; }
+    if (tool === 'fill') {
+      if (canPaint()) for (const [a, b] of mirrors(x, y)) api('fill', { x: a, y: b, color: e.button === 2 ? EMPTY : slot, mode: $('optFill').value, ...at() });
+      return;
+    }
     if (!canPaint()) return;
     drag = { x0: x, y0: y, x, y, erase };
-    if (tool === 'pencil' || tool === 'eraser') queuePixel(x, y, erase ? EMPTY : slot);
+    if (isBrush()) { const dir = Number(document.querySelector('input[name=shadeDir]:checked').value) * (e.button === 2 ? -1 : 1); strokeStart(erase, dir); strokePoint(x, y); }
     else preview = [[x, y]];
     draw();
   });
@@ -1315,16 +1503,16 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (x < 0 || y < 0 || x >= W || y >= H) { if (hover) { hover = null; draw(); } return; }
     if (!hover || hover[0] !== x || hover[1] !== y) { hover = [x, y]; $('coords').textContent = `${x}, ${y}`; sendCursor(x, y); }
     if (drag) {
-      if (tool === 'pencil' || tool === 'eraser') for (const [a, b] of lineCells(drag.x, drag.y, x, y)) queuePixel(a, b, drag.erase ? EMPTY : slot);
-      else preview = (tool === 'line' ? lineCells : rectCells)(drag.x0, drag.y0, x, y);
-      drag.x = x; drag.y = y;
+      if (isBrush() && stroke) for (const [a, b] of lineCells(drag.x, drag.y, x, y).slice(1)) strokePoint(a, b);
+      if (isBrush()) { drag.x = x; drag.y = y; }
+      else { [drag.x, drag.y] = snapEnd(drag.x0, drag.y0, x, y, e.shiftKey); preview = mirrorAll(shapeCells(drag.x0, drag.y0, drag.x, drag.y)); }
     }
     draw();
   });
   cv.addEventListener('pointerup', () => {
     if (traceDrag) { traceDrag = null; return; }
-    if (drag && (tool === 'line' || tool === 'rect') && preview) commitShape(drag.x0, drag.y0, drag.x, drag.y, drag.erase);
-    drag = null; preview = null; flush(); draw();
+    if (drag && isShape() && preview) commitShape(drag.x0, drag.y0, drag.x, drag.y, drag.erase);
+    drag = null; preview = null; stroke = null; flush(); draw();
   });
   cv.addEventListener('pointerleave', () => { hover = null; $('coords').textContent = '–'; draw(); });
 
@@ -1344,13 +1532,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (moveMode || e.altKey) { if (traceImg()) { const [tx, ty] = tracePos(); moveTrace(tx + arrow[0], ty + arrow[1]); } return; }
       const n = e.shiftKey ? 8 : 1;
       kcur = [Math.max(0, Math.min(W - 1, kcur[0] + arrow[0] * n)), Math.max(0, Math.min(H - 1, kcur[1] + arrow[1] * n))];
-      if (kanchor) preview = (tool === 'line' ? lineCells : rectCells)(kanchor[0], kanchor[1], kcur[0], kcur[1]);
+      if (kanchor) preview = mirrorAll(shapeCells(kanchor[0], kanchor[1], kcur[0], kcur[1]));
       sendCursor(kcur[0], kcur[1]); announce(); draw(); return;
     }
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       const [x, y] = kcur;
-      if (tool === 'pencil' || tool === 'eraser') { if (canPaint()) { queuePixel(x, y, tool === 'eraser' ? EMPTY : slot); flush(); } }
+      if (isBrush()) { if (canPaint()) { strokeStart(tool === 'eraser', Number(document.querySelector('input[name=shadeDir]:checked').value)); strokePoint(x, y); stroke = null; flush(); } }
       else if (tool === 'fill') { if (canPaint()) api('fill', { x, y, color: slot, ...at() }); }
       else if (tool === 'picker') pick(x, y);
       else if (!kanchor) { kanchor = [x, y]; preview = [[x, y]]; note(`Start set at ${x}, ${y}. Move, then press Space again.`); }
@@ -1368,7 +1556,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (k === ',' || k === '.') { e.preventDefault(); goFrame(curFrame + (k === ',' ? -1 : 1)); return; }
     if (e.key === 'Enter' && e.target === document.body) { $('play').click(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const t = { b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect' }[k];
+    const t = { b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', o: 'ellipse', d: 'dither', s: 'shade' }[k];
     if (t) setTool(t);
     if (e.key === '#') $('gridBtn').click();
     if (e.key === '+' || e.key === '=') $('zoomIn').click();
