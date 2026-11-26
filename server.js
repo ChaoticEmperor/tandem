@@ -75,6 +75,10 @@ function save(doc) {
 function writeNow(doc) {
   clearTimeout(doc.saveTimer); doc.saveTimer = null;
   fs.mkdirSync(DOCS, { recursive: true });
+  // undo and redo live in a side file, so a restart keeps them
+  const hfile = path.join(DOCS, doc.id + '.history.json');
+  fs.writeFileSync(hfile + '.tmp', JSON.stringify({ history: doc.history, redo: Object.fromEntries(doc.redo) }));
+  fs.renameSync(hfile + '.tmp', hfile);
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
   const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid } = doc;
   fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid }));
@@ -83,8 +87,15 @@ function writeNow(doc) {
 function loadAll() {
   fs.mkdirSync(DOCS, { recursive: true });
   for (const f of fs.readdirSync(DOCS)) {
-    if (!f.endsWith('.json')) continue;
-    try { makeDoc(JSON.parse(fs.readFileSync(path.join(DOCS, f), 'utf8'))); }
+    if (!f.endsWith('.json') || f.endsWith('.history.json')) continue;
+    try {
+      const doc = makeDoc(JSON.parse(fs.readFileSync(path.join(DOCS, f), 'utf8')));
+      try {
+        const h = JSON.parse(fs.readFileSync(path.join(DOCS, doc.id + '.history.json'), 'utf8'));
+        doc.history = Array.isArray(h.history) ? h.history.slice(-HISTORY) : [];
+        doc.redo = new Map(Object.entries(h.redo || {}));
+      } catch {}
+    }
     catch (e) { console.error(`skipped ${f}: ${e.message}`); }
   }
   // One-time move of the single-canvas file (data/canvas.json, colours stored as hex) into a sprite.
@@ -218,14 +229,22 @@ function resolveTarget(doc, b, author) {
   }
   return { frame, layer };
 }
+const CLASH_MS = 10_000;
 function commit(doc, author, target, writes, label, { keepRedo = false } = {}) {
   const { frame, layer } = target;
   const cel = celOf(doc, frame, layer, writes.size > 0);
-  const changes = [];
+  const changes = [], overwrote = [], now = Date.now();
+  doc.touched = doc.touched || new Map(); // "frame:layer:i" -> {author, at}: who last changed each pixel, briefly
   if (cel) for (const [i, after] of writes) {
     const before = cel[i];
-    if (before !== after) { cel[i] = after; changes.push([i, before, after]); }
+    if (before !== after) {
+      cel[i] = after; changes.push([i, before, after]);
+      const key = `${frame.id}:${layer.id}:${i}`, t = doc.touched.get(key);
+      if (t && t.author !== author && now - t.at < CLASH_MS && label !== 'undo' && label !== 'redo') overwrote.push([i % doc.width, Math.floor(i / doc.width), t.author]);
+      doc.touched.set(key, { author, at: now });
+    }
   }
+  if (doc.touched.size > 20000) for (const [k, t] of doc.touched) if (now - t.at > CLASH_MS) doc.touched.delete(k);
   if (!changes.length) return { changed: 0, version: doc.version, layer: layer.id, frame: frameIndex(doc, frame) };
   doc.version++;
   doc.updatedAt = Date.now();
@@ -233,11 +252,12 @@ function commit(doc, author, target, writes, label, { keepRedo = false } = {}) {
   if (doc.history.length > HISTORY) doc.history.shift();
   if (!keepRedo) doc.redo.delete(author); // a fresh edit ends the redo trail
   record(doc, author, `${OP_WORDS[label] || label}, ${changes.length} px${layer.draft ? ' (draft)' : ''}`);
+  if (overwrote.length) { const whose = [...new Set(overwrote.map(o => o[2]))].join(', '); record(doc, author, `painted over ${overwrote.length} px that ${whose} had just changed`); }
   broadcast(doc, 'op', { author, label, version: doc.version, layer: layer.id, frame: frame.id,
-    pixels: changes.map(([i, , a]) => [i % doc.width, Math.floor(i / doc.width), a]) });
+    pixels: changes.map(([i, , a]) => [i % doc.width, Math.floor(i / doc.width), a]), ...(overwrote.length ? { overwrote } : {}) });
   touch(doc, author, changes[changes.length - 1][0], 'edit');
   save(doc);
-  return { changed: changes.length, version: doc.version, layer: layer.id, frame: frameIndex(doc, frame) };
+  return { changed: changes.length, version: doc.version, layer: layer.id, frame: frameIndex(doc, frame), ...(overwrote.length ? { overwrote: overwrote.length } : {}) };
 }
 
 const ops = {
@@ -556,8 +576,9 @@ function record(doc, author, text) {
 const OP_WORDS = { stroke: 'painted', shade: 'shaded', move: 'moved a selection', pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', ellipse: 'drew an ellipse', undo: 'undid an edit', redo: 'redid an edit' };
 
 // ---------- presence + events ----------
-function touch(doc, author, i, kind) {
-  doc.presence.set(author, { author, x: i % doc.width, y: Math.floor(i / doc.width), kind, at: Date.now() });
+function touch(doc, author, i, kind, extra = {}) {
+  const old = doc.presence.get(author) || {};
+  doc.presence.set(author, { ...old, author, x: i % doc.width, y: Math.floor(i / doc.width), kind, at: Date.now(), ...extra });
   broadcast(doc, 'presence', [...doc.presence.values()]);
 }
 function sse(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
@@ -851,7 +872,9 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'redo') return send(res, 200, { ok: true, ...redo(doc, author) });
     if (route === 'presence') {
       const x = Number(b.x), y = Number(b.y);
-      if (inBounds(doc, x, y)) touch(doc, author, y * doc.width + x, b.kind || 'cursor');
+      const sel = b.sel && ['x', 'y', 'w', 'h'].every(k => Number.isInteger(b.sel[k])) ? { x: b.sel.x, y: b.sel.y, w: b.sel.w, h: b.sel.h } : null;
+      const extra = { sel, ...(Number.isInteger(b.frame) ? { frame: b.frame } : {}) };
+      if (inBounds(doc, x, y)) touch(doc, author, y * doc.width + x, b.kind || 'cursor', extra);
       else { doc.presence.delete(author); broadcast(doc, 'presence', [...doc.presence.values()]); }
       return send(res, 200, { ok: true });
     }
@@ -900,7 +923,10 @@ const server = http.createServer(async (req, res) => {
       // Deleted sprites move to data/trash, so a mistake can be undone by moving the file back.
       fs.mkdirSync(path.join(DATA, 'trash'), { recursive: true });
       const file = path.join(DOCS, doc.id + '.json');
-      if (fs.existsSync(file)) fs.renameSync(file, path.join(DATA, 'trash', `${doc.id}-${Date.now()}.json`));
+      const stamp = Date.now();
+      if (fs.existsSync(file)) fs.renameSync(file, path.join(DATA, 'trash', `${doc.id}-${stamp}.json`));
+      const hfile = path.join(DOCS, doc.id + '.history.json');
+      if (fs.existsSync(hfile)) fs.renameSync(hfile, path.join(DATA, 'trash', `${doc.id}-${stamp}.history.json`));
       docs.delete(doc.id);
       for (const c of doc.clients) sse(c, 'deleted', { id: doc.id, author: authorOf(b, req, url) });
       broadcastAll('docs', docList());
@@ -952,6 +978,15 @@ const server = http.createServer(async (req, res) => {
     send(res, status, { error: e.code === 'ENOENT' ? 'Not found.' : e.message });
   }
 });
+
+// On stop or restart, write every sprite first, so no edit waiting for its save is lost.
+function shutdown(sig) {
+  for (const d of docs.values()) { if (d.saveTimer) { try { writeNow(d); } catch (e) { console.error(`could not save ${d.id}: ${e.message}`); } } }
+  console.log(`saved, stopping (${sig})`);
+  process.exit(0);
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 loadAll();
 server.listen(PORT, HOST, () => {

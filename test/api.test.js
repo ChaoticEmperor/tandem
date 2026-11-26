@@ -306,3 +306,21 @@ test('lint: key green, holes and outline gaps (flora\'s checks)', async () => {
   assert.ok(r.issues.some(i => i.kind === 'contour-gap' && i.x === 5 && i.y === 4), 'outline gap at 5,4');
   assert.equal(typeof r.strayShare, 'number');
 });
+
+// ---------- phase 6 ----------
+test('painting over pixels someone else just changed is reported as a clash', async () => {
+  await post('/api/docs', { name: 'Clash', width: 4, height: 4 });
+  await post('/api/d/clash/pixels', { pixels: [[1, 1, 0]], author: 'ann' });
+  const r = await post('/api/d/clash/pixels', { pixels: [[1, 1, 1]], author: 'bob' });
+  assert.equal(r.body.overwrote, 1);
+  assert.ok((await get('/api/d/clash/activity')).some(a => /painted over 1 px that ann had just changed/.test(a.text)));
+  const own = await post('/api/d/clash/pixels', { pixels: [[1, 1, 2]], author: 'bob' });
+  assert.equal(own.body.overwrote, undefined, 'painting over your own pixels is not a clash');
+});
+
+test('undo history is written to disk so a restart keeps it', async () => {
+  await post('/api/d/clash/pixels', { pixels: [[2, 2, 0]], author: 'keep' });
+  await new Promise(r => setTimeout(r, 450)); // past the save debounce
+  const h = JSON.parse(fs.readFileSync(path.join(dataDir, 'docs', 'clash.history.json'), 'utf8'));
+  assert.ok(h.history.some(e => e.author === 'keep'));
+});

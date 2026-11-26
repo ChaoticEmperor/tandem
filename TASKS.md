@@ -49,8 +49,8 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Bench: four original briefs (character, walk cycle, seamless tile, prop) and a mechanical grader (bench/)
 
 ## Phase 6: together and platform
-- [ ] Conflict marking when two people edit the same pixel; cross-author history
-- [ ] Live strokes and selections of others; follow mode; notes panel
+- [x] Clash marking: painting over pixels someone else changed in the last 10 s is reported to both (cross-author undo still to do)
+- [x] Others' selections shown live; follow mode (click a person; Escape stops) (notes panel still to do)
 - [ ] Large maps in chunks, then tilemaps
-- [ ] History that survives a restart (snapshots)
+- [x] Undo and redo history survives a restart (side file per sprite); every sprite saved on shutdown
 - [ ] Access tokens for LAN sharing; launchd service; touch support pass

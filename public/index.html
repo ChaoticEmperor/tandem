@@ -92,6 +92,9 @@ kbd { font: inherit; font-size: 11px; color: var(--muted); font-variant-numeric:
 .person { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 6px; border-radius: 999px; background: var(--paper-2); font-size: var(--t-xs); font-weight: 600; max-width: 150px; }
 .person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.person .follow { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+.person:has(.follow):hover { background: #d3dbd2; }
+.person.following { background: var(--ink); color: var(--paper); }
 
 /* ---- workspace ---- */
 main { display: grid; grid-template-columns: 52px 252px minmax(0, 1fr) 240px; min-height: 0; overflow: hidden; }
@@ -679,7 +682,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   let cell = Number(store.get('tandem.zoom')) || 0;
   let tool = 'pencil', slot = 0, showGrid = store.get('tandem.grid') !== '0';
   let me = store.get('tandem.name') || 'Paul';
-  let people = [], flashes = [], hover = null, drag = null, preview = null, kcur = null, kanchor = null;
+  let people = [], clashes = [], following = null, flashes = [], hover = null, drag = null, preview = null, kcur = null, kanchor = null;
   let es = null;
   const cv = $('cv'), ctx = cv.getContext('2d');
   const colourOf = s => (s === EMPTY || !doc ? null : doc.palette[s]);
@@ -795,9 +798,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return rectCells(x0, y0, x1, y1);
   }
   let lastCursor = 0;
-  function sendCursor(x, y) {
-    const now = Date.now(); if (now - lastCursor < 120) return; lastCursor = now;
-    fetch(`${base()}/presence`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, x, y }) }).catch(() => {});
+  let lastXY = [0, 0];
+  function sendCursor(x, y, force) {
+    lastXY = [x, y];
+    const now = Date.now(); if (!force && now - lastCursor < 120) return; lastCursor = now;
+    const r = (typeof float !== 'undefined' && float) || (typeof sel !== 'undefined' && sel) || null;
+    fetch(`${base()}/presence`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ author: me, x, y, frame: curFrame, sel: r ? { x: r.x, y: r.y, w: r.w, h: r.h } : null }) }).catch(() => {});
   }
 
   function connect(id) {
@@ -845,6 +852,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       }
       if (here) recomposite();
       updateThumb(frames.indexOf(f));
+      if (d.overwrote && !mine) {
+        const mineHit = d.overwrote.filter(o => o[2] === me);
+        if (mineHit.length && here) { for (const [x, y] of mineHit) clashes.push({ x, y, t: performance.now() }); animate(); }
+        if (mineHit.length) note(`${d.author} painted over ${mineHit.length} pixel${mineHit.length === 1 ? '' : 's'} you had just changed. Undo is yours to use if it was a mistake: they can undo theirs.`, true);
+      }
       draw(); if (flashes.length) animate();
     });
     es.addEventListener('palette', e => {
@@ -860,7 +872,16 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (!items.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Edits on this sprite, from you, other people and agents, appear here.'; feed.appendChild(li); }
       for (const it of items) log(it.author, it.text, it.at); });
     es.addEventListener('activity', e => { const it = JSON.parse(e.data); log(it.author, it.text, it.at); });
-    es.addEventListener('presence', e => { people = JSON.parse(e.data); renderPeople(); renderTags(); });
+    es.addEventListener('presence', e => {
+      people = JSON.parse(e.data); renderPeople(); renderTags();
+      const p = following && people.find(q => q.author === following);
+      if (p) {
+        if (Number.isInteger(p.frame) && p.frame !== curFrame && frames[p.frame]) goFrame(p.frame);
+        const m = $('mat'), r = cv.getBoundingClientRect(), mr = m.getBoundingClientRect();
+        const px = r.left + (p.x + .5) * cell, py = r.top + (p.y + .5) * cell;
+        if (px < mr.left + 40 || px > mr.right - 40 || py < mr.top + 40 || py > mr.bottom - 40) { m.scrollLeft += px - (mr.left + mr.width / 2); m.scrollTop += py - (mr.top + mr.height / 2); }
+      }
+    });
   }
   function describe(d) {
     const n = d.pixels.length, what = { pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', undo: 'undid an edit' }[d.label] || d.label;
@@ -1201,6 +1222,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
   function dropFloat() {
     if (!float) return;
+    setTimeout(() => sendCursor(...lastXY, true), 0);
     const writes = new Map();
     if (float.src) for (let j = 0; j < float.src.h; j++) for (let i = 0; i < float.src.w; i++) writes.set(`${float.src.x + i},${float.src.y + j}`, null);
     float.data.forEach((hex, k) => { if (hex === null) return; const x = float.x + (k % float.w), y = float.y + Math.floor(k / float.w); if (x >= 0 && y >= 0 && x < W && y < H) writes.set(`${x},${y}`, hex); });
@@ -1437,10 +1459,16 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const box = $('people'); box.innerHTML = '';
     const names = new Set([me, ...people.filter(p => Date.now() - p.at < 120000).map(p => p.author)]);
     for (const n of names) {
-      const li = document.createElement('li'); li.className = 'person';
+      const li = document.createElement('li'); li.className = 'person' + (following === n ? ' following' : '');
       const dot = document.createElement('i'); dot.style.background = tagOf(n);
-      const s = document.createElement('span'); s.textContent = n === me ? `${n} (you)` : n; s.title = n;
-      li.append(dot, s); box.appendChild(li);
+      const s = document.createElement('span'); s.textContent = n === me ? `${n} (you)` : following === n ? `Following ${n}` : n; s.title = n === me ? n : `Follow ${n}'s cursor`;
+      if (n !== me) {
+        const b = document.createElement('button'); b.className = 'follow'; b.setAttribute('aria-pressed', following === n);
+        b.setAttribute('aria-label', following === n ? `Stop following ${n}` : `Follow ${n}`);
+        b.onclick = () => { following = following === n ? null : n; note(following ? `Following ${n}. Press Escape or click again to stop.` : 'Stopped following.'); renderPeople(); };
+        b.append(dot, s); li.appendChild(b);
+      } else li.append(dot, s);
+      box.appendChild(li);
     }
   }
   const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -1691,7 +1719,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     for (const p of people) {
       if (p.author === me || Date.now() - p.at > 60000 || p.x >= W || p.y >= H) continue;
       ctx.strokeStyle = tagOf(p.author); ctx.lineWidth = 2; ctx.strokeRect(p.x * s + 1, p.y * s + 1, s - 2, s - 2);
+      if (p.sel && (p.frame === undefined || p.frame === curFrame)) { // their selection, dashed in their colour
+        ctx.save(); ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5; ctx.strokeRect(p.sel.x * s + .5, p.sel.y * s + .5, p.sel.w * s - 1, p.sel.h * s - 1); ctx.restore();
+      }
     }
+    clashes = clashes.filter(c => now - c.t < 4000);
+    for (const c of clashes) { ctx.strokeStyle = `rgba(184,58,49,${1 - (now - c.t) / 4000})`; ctx.lineWidth = Math.max(2, s / 5); ctx.strokeRect(c.x * s - 1, c.y * s - 1, s + 2, s + 2); }
     const mark = kcur && document.activeElement === cv ? kcur : hover;
     if (mirX || mirY) {
       ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(232,97,140,.9)'; ctx.lineWidth = 1.5; ctx.beginPath();
@@ -1726,7 +1759,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function animate() {
     if (animating || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     animating = true;
-    const step = () => { draw(); if (flashes.length) requestAnimationFrame(step); else animating = false; };
+    const step = () => { draw(); if (flashes.length || clashes.length) requestAnimationFrame(step); else animating = false; };
     requestAnimationFrame(step);
   }
 
@@ -1805,8 +1838,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   });
   cv.addEventListener('pointerup', () => {
     if (traceDrag) { traceDrag = null; return; }
-    if (floatDrag) { floatDrag = null; return; }
-    if (selDrag) { selDrag = null; if (sel && sel.w * sel.h <= 1 && !float) sel = null; draw(); return; }
+    if (floatDrag) { floatDrag = null; sendCursor(...lastXY, true); return; }
+    if (selDrag) { selDrag = null; if (sel && sel.w * sel.h <= 1 && !float) sel = null; sendCursor(...lastXY, true); draw(); return; }
     if (drag && isShape() && preview) commitShape(drag.x0, drag.y0, drag.x, drag.y, drag.erase);
     drag = null; preview = null; stroke = null; flush(); draw();
   });
@@ -1848,6 +1881,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 
   addEventListener('keydown', e => {
     if (e.target.matches('input, select, textarea') || dlg.open) return;
+    if (e.key === 'Escape' && following && !float && !sel) { following = null; note('Stopped following.'); renderPeople(); return; }
     const k = e.key.toLowerCase();
     if (tool === 'select' || float || sel) {
       const mod = e.metaKey || e.ctrlKey;
