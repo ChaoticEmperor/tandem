@@ -42,11 +42,11 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Tile grid saved per sprite (agents see it), with snapping for selections and moves
 - [x] Reference size: actual, fit the sprite, half, double, 4× (crop still to do)
 
-## Phase 5: agents
+## Phase 5: agents (done)
 - [x] Lint: stray pixels, doubled corners, lone specks, near-duplicate and unused colours (banding and uneven steps still to do)
 - [x] Compare against a reference PNG: size, shape, colours, dark share, fill, with notes
 - [x] MCP server wrapping the API (17 tools, registered for Claude at user level)
-- [ ] Test set of asset types (character, walk cycle, tile, prop) to grade agent output
+- [x] Bench: four original briefs (character, walk cycle, seamless tile, prop) and a mechanical grader (bench/)
 
 ## Phase 6: together and platform
 - [ ] Conflict marking when two people edit the same pixel; cross-author history

@@ -1,0 +1,26 @@
+{
+  "character": {
+    "title": "Top-down character",
+    "size": [32, 32],
+    "brief": "Paint an original top-down character, seen from above, facing right: a night courier in a hooded raincoat carrying a lantern. 32x32 canvas, figure about 20 to 28 px tall. Hard 1-pixel dark outline, 2 to 3 tones per material, light from the top left. At most 16 colours, palette locked once settled. No stray pixels, no holes.",
+    "checks": { "maxColours": 16, "outlined": true, "maxStrays": 0, "maxHoles": 0, "heightRange": [20, 28], "minFill": 0.35 }
+  },
+  "walk": {
+    "title": "Walk cycle",
+    "size": [32, 32],
+    "brief": "Animate the courier from the character brief walking right: 8 frames of 32x32, 100 ms each. Keep the head height steady within 2 px, move legs and arms as whole parts, change between 3% and 35% of the figure between frames, and keep the same palette in every frame.",
+    "checks": { "frames": 8, "maxColours": 16, "heightWobble": 2, "changeRange": [0.03, 0.35], "maxStrays": 0 }
+  },
+  "tile": {
+    "title": "Seamless ground tile",
+    "size": [16, 16],
+    "brief": "Paint a 16x16 grass-and-dirt ground tile that repeats seamlessly in every direction. Fill every pixel, at most 8 colours, low contrast, no feature in the middle that makes the repeat obvious. Check it with Tile 3x3 and Half offset.",
+    "checks": { "maxColours": 8, "full": true, "seamless": true }
+  },
+  "prop": {
+    "title": "Prop",
+    "size": [24, 24],
+    "brief": "Paint an original treasure chest prop, three-quarter top-down view, on a 24x24 canvas. Dark outline, wood and metal as separate ramps of 3 tones, one highlight per material, light from the top left. At most 12 colours. No stray pixels, no holes, no doubled corners on the outline.",
+    "checks": { "maxColours": 12, "outlined": true, "maxStrays": 0, "maxHoles": 0, "maxDoubles": 2, "minFill": 0.5 }
+  }
+}
