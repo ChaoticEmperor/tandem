@@ -25,9 +25,10 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Agent drafts: paint into a proposal layer the person accepts or rejects
 - [x] Redo (per author)
 
-## Phase 3: drawing tools
+## Phase 3: drawing tools (mostly done)
 - [x] Pixel-perfect pencil (no doubled corners)
-- [ ] Selection (rectangle, lasso, magic wand) with move, copy, paste, flip, rotate 90°
+- [x] Rectangle selection with move, copy, cut, paste (across sprites), flip, rotate 90°, delete; one undo step per move
+- [ ] Lasso and magic-wand selection
 - [x] Mirror drawing (horizontal, vertical, both)
 - [x] Line snapping to clean slopes (1:1, 2:1, 1:2, straight); Shift squares boxes and ellipses
 - [x] Ellipse, filled box and ellipse; fill options (touching, diagonal, every pixel of a colour)

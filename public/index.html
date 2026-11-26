@@ -227,7 +227,11 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .timeline .dur input { width: 72px; }
 
 /* tool options: a thin paper strip above the mat, showing only what the current tool uses */
-.opts { display: flex; align-items: center; gap: var(--s3); padding: 6px var(--s3); min-height: 44px; background: var(--paper); border-bottom: 1px solid var(--line); flex-wrap: wrap; font-size: var(--t-s); }
+.opts { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); height: 44px; background: var(--paper); border-bottom: 1px solid var(--line); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; font-size: var(--t-s); white-space: nowrap; }
+/* one line, always the same height, so changing tools never moves the canvas */
+.opts .hint { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.opts > * { flex-shrink: 0; }
+.opts > .hint { flex-shrink: 1; }
 .opts [hidden] { display: none !important; }
 .opts .hint { max-width: none; }
 .opts .spacer { flex: 1; }
@@ -337,6 +341,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 <main>
   <nav class="rail" aria-label="Tools">
     <div role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" id="tools" style="display:contents">
+      <button class="tool" data-tool="select" data-icon="select" aria-pressed="false" aria-label="Select" aria-keyshortcuts="M"><span class="tip">Select and move</span><kbd>M</kbd></button>
       <button class="tool" data-tool="pencil" data-icon="pencil" aria-pressed="true" aria-label="Pencil" aria-keyshortcuts="B"><span class="tip">Pencil</span><kbd>B</kbd></button>
       <button class="tool" data-tool="eraser" data-icon="eraser" aria-pressed="false" aria-label="Eraser" aria-keyshortcuts="E"><span class="tip">Eraser</span><kbd>E</kbd></button>
       <button class="tool" data-tool="fill" data-icon="fill" aria-pressed="false" aria-label="Fill" aria-keyshortcuts="G"><span class="tip">Fill an area</span><kbd>G</kbd></button>
@@ -467,6 +472,17 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     </span>
     <span class="hint" data-for="shade">Steps each pixel once per stroke to the next colour in palette order; right-click goes the other way. Keep ramps in order (Palette, Make a ramp).</span>
     <span class="hint" data-for="dither">Paints every other pixel, in a checkerboard.</span>
+    <span class="seg" data-for="select" role="group" aria-label="Selection">
+      <button class="chip" id="selCopy" aria-keyshortcuts="Meta+C Control+C">Copy</button>
+      <button class="chip" id="selCut" aria-keyshortcuts="Meta+X Control+X">Cut</button>
+      <button class="chip" id="selPaste" aria-keyshortcuts="Meta+V Control+V">Paste</button>
+      <button class="chip" id="selFlipH" aria-keyshortcuts="Shift+H">Flip ↔</button>
+      <button class="chip" id="selFlipV" aria-keyshortcuts="Shift+V">Flip ↕</button>
+      <button class="chip" id="selRot" aria-keyshortcuts="Shift+R">Rotate 90°</button>
+      <button class="chip" id="selDel" aria-keyshortcuts="Delete">Delete</button>
+      <button class="chip" id="selDone" aria-keyshortcuts="Enter">Done</button>
+    </span>
+    <span class="hint" data-for="select" id="selHint">Drag to select. Drag inside it, or use the arrow keys, to move. ⌘A selects everything.</span>
     <span class="hint" data-for="picker">Click a pixel to make its colour the current one.</span>
     <span class="spacer"></span>
     <span class="seg" role="group" aria-label="Mirror drawing">
@@ -725,6 +741,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 
   function connect(id) {
     if (es) es.close();
+    if (float) cancelFloat(); sel = null;
     docId = id; store.set('tandem.doc', id);
     const u = new URL(location.href); u.searchParams.set('doc', id); history.replaceState(null, '', u);
     es = new EventSource(`/api/d/${encodeURIComponent(id)}/events`);
@@ -962,7 +979,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         ico(l.locked ? LOCK : UNLOCK, l.locked, `${l.locked ? 'Unlock' : 'Lock'} layer ${l.name}`, () => layerApi({ set: { id: l.id, locked: !l.locked } })));
       const nm = document.createElement('button'); nm.className = 'nm'; nm.textContent = l.name; nm.title = l.name;
       nm.setAttribute('aria-pressed', l.id === curLayer); nm.setAttribute('aria-label', `Paint on ${l.name}`);
-      nm.onclick = () => { flush(); curLayer = l.id; renderLayers(); };
+      nm.onclick = () => { dropFloat(); sel = null; flush(); curLayer = l.id; renderLayers(); };
       li.appendChild(nm);
       if (l.draft) {
         const acts = document.createElement('div'); acts.className = 'acts';
@@ -1027,7 +1044,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
   function goFrame(i) {
     if (!frames.length) return;
-    flush();
+    dropFloat(); flush();
     curFrame = (i + frames.length) % frames.length;
     recomposite(); renderFrames(); draw();
   }
@@ -1101,10 +1118,97 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     slot = now; note(`Added a ${darks.length + lights.length + 1}-colour ramp around colour ${now + 1}.`);
   };
 
+  // ---- selection ----
+  // sel: the selected rectangle. float: pixels lifted off the layer (or pasted), drawn on top until
+  // they are dropped, which sends one "move" edit (one undo step). Colours are kept as hex, so a
+  // copy from one sprite pastes into another and lands on its nearest palette colour.
+  let sel = null, float = null, clip = null, selDrag = null, floatDrag = null;
+  const inRect = (r, x, y) => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+  const normRect = (x0, y0, x1, y1) => { const x = Math.max(0, Math.min(x0, x1)), y = Math.max(0, Math.min(y0, y1)); return { x, y, w: Math.min(W - 1, Math.max(x0, x1)) - x + 1, h: Math.min(H - 1, Math.max(y0, y1)) - y + 1 }; };
+  function grab(r) { // hex colours (null = empty) of the active layer inside r
+    const c = celOf(frameAt(curFrame), curLayer, false), out = [];
+    for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) { const v = c ? c[(r.y + j) * W + r.x + i] : EMPTY; out.push(v === EMPTY ? null : doc.palette[v]); }
+    return out;
+  }
+  function lift() {
+    if (float || !sel || !canPaint()) return !!float;
+    float = { ...sel, data: grab(sel), src: { ...sel } };
+    const c = celOf(frameAt(curFrame), curLayer, true);
+    for (let j = 0; j < sel.h; j++) for (let i = 0; i < sel.w; i++) c[(sel.y + j) * W + sel.x + i] = EMPTY; // shown lifted
+    recomposite(); return true;
+  }
+  function dropFloat() {
+    if (!float) return;
+    const writes = new Map();
+    if (float.src) for (let j = 0; j < float.src.h; j++) for (let i = 0; i < float.src.w; i++) writes.set(`${float.src.x + i},${float.src.y + j}`, null);
+    float.data.forEach((hex, k) => { if (hex === null) return; const x = float.x + (k % float.w), y = float.y + Math.floor(k / float.w); if (x >= 0 && y >= 0 && x < W && y < H) writes.set(`${x},${y}`, hex); });
+    const pixels = [...writes].map(([k, v]) => { const [x, y] = k.split(',').map(Number); return [x, y, v]; });
+    sel = { x: Math.max(0, float.x), y: Math.max(0, float.y), w: float.w, h: float.h };
+    float = null;
+    if (pixels.length) api('pixels', { pixels, label: 'move', ...at() });
+    draw();
+  }
+  function cancelFloat() {
+    if (!float) return;
+    if (float.src) { const c = celOf(frameAt(curFrame), curLayer, true); float.data.forEach((hex, k) => { const x = float.src.x + (k % float.src.w), y = float.src.y + Math.floor(k / float.src.w); c[y * W + x] = hex === null ? EMPTY : doc.palette.indexOf(hex); }); recomposite(); }
+    float = null; draw();
+  }
+  function selCopy() { if (!sel && !float) return note('Select an area first.'); clip = float ? { w: float.w, h: float.h, data: float.data.slice() } : { w: sel.w, h: sel.h, data: grab(sel) }; note(`Copied ${clip.w}×${clip.h}.`); }
+  function selClear() {
+    if (float) { if (float.src) { const src = float.src; float = { ...float, data: float.data.map(() => null) }; dropFloat(); sel = src; } else { float = null; } draw(); return; }
+    if (!sel || !canPaint()) return;
+    const pixels = []; for (let j = 0; j < sel.h; j++) for (let i = 0; i < sel.w; i++) pixels.push([sel.x + i, sel.y + j, null]);
+    api('pixels', { pixels, label: 'stroke', ...at() });
+  }
+  function selPaste() {
+    if (!clip) return note('Nothing copied yet. Select an area and press ⌘C.');
+    if (!canPaint()) return;
+    dropFloat();
+    const at0 = sel || (hover ? { x: hover[0], y: hover[1] } : { x: 0, y: 0 });
+    float = { x: Math.min(at0.x, Math.max(0, W - clip.w)), y: Math.min(at0.y, Math.max(0, H - clip.h)), w: clip.w, h: clip.h, data: clip.data.slice(), src: null };
+    setTool('select'); note('Pasted. Drag or use the arrow keys to place it, then press Enter.'); draw();
+  }
+  function transform(kind) {
+    if (!lift()) return note('Select an area first.');
+    const { w, h, data } = float, out = new Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const v = data[j * w + i];
+      if (kind === 'h') out[j * w + (w - 1 - i)] = v;
+      else if (kind === 'v') out[(h - 1 - j) * w + i] = v;
+      else out[i * h + (h - 1 - j)] = v; // rotate 90° clockwise: new width is h
+    }
+    if (kind === 'r') { float.w = h; float.h = w; }
+    float.data = out; draw();
+  }
+  $('selCopy').onclick = selCopy;
+  $('selCut').onclick = () => { selCopy(); selClear(); };
+  $('selPaste').onclick = selPaste;
+  $('selFlipH').onclick = () => transform('h');
+  $('selFlipV').onclick = () => transform('v');
+  $('selRot').onclick = () => transform('r');
+  $('selDel').onclick = selClear;
+  $('selDone').onclick = () => { dropFloat(); sel = null; draw(); };
+  function drawSelection(s) {
+    if (float) {
+      ctx.save();
+      float.data.forEach((hex, k) => { if (!hex) return; ctx.fillStyle = hex; ctx.fillRect((float.x + (k % float.w)) * s, (float.y + Math.floor(k / float.w)) * s, s, s); });
+      ctx.restore();
+    }
+    const r = float || sel;
+    if (!r) return;
+    const t = (performance.now() / 60) % 8;
+    ctx.save(); ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#ffffff'; ctx.lineDashOffset = 0; ctx.strokeRect(r.x * s + .5, r.y * s + .5, r.w * s - 1, r.h * s - 1);
+    ctx.strokeStyle = '#16221e'; ctx.lineDashOffset = 4; ctx.strokeRect(r.x * s + .5, r.y * s + .5, r.w * s - 1, r.h * s - 1);
+    ctx.restore();
+    $('selHint').textContent = float ? `${r.w}×${r.h} at ${r.x}, ${r.y}. Enter drops it here; Escape puts it back.` : `${r.w}×${r.h} selected at ${r.x}, ${r.y}. Drag inside or use the arrows to move it.`;
+  }
+
   // ---- tools ----
   const isBrush = () => ['pencil', 'eraser', 'dither', 'shade'].includes(tool);
   const isShape = () => ['line', 'rect', 'ellipse'].includes(tool);
   function setTool(t) {
+    if (t !== 'select' && typeof dropFloat === 'function') { dropFloat(); sel = null; }
     tool = t; kanchor = null; preview = null;
     document.querySelectorAll('#opts [data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(t); });
     document.querySelectorAll('.tool').forEach(b => { const on = b.dataset.tool === t; b.setAttribute('aria-pressed', on); b.tabIndex = on ? 0 : -1; });
@@ -1343,6 +1447,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     rect:   ['############', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '############'],
     undo:   ['....#.......', '...##.......', '..#######...', '.########+..', '..##.....#+.', '...#......#.', '..........#.', '..........#.', '.........#..', '.......##...', '..######....', '............'],
     redo:   ['.......#....', '.......##...', '...#######..', '..+########.', '.+#.....##..', '.#......#...', '.#..........', '.#..........', '..#.........', '...##.......', '....######..', '............'],
+    select: ['##.##.##.##.', '#..........#', '............', '#..........#', '#..........#', '............', '#..........#', '#..........#', '............', '#..........#', '#..........#', '.##.##.##.##'],
     ellipse:['....####....', '..##....##..', '.#........#.', '.#........#.', '#..........#', '#..........#', '#..........#', '#..........#', '.#........#.', '.#........#.', '..##....##..', '....####....'],
     dither: ['#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#'],
     shade:  ['############', '#++++++++++#', '#++++++++++#', '#+++++++++.#', '#++++++++..#', '#+++++++...#', '#++++++....#', '#+++++.....#', '#++++......#', '#+++.......#', '#++........#', '############'],
@@ -1394,6 +1499,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       for (const [x, y] of preview) { ctx.fillStyle = c || '#f7f9f6'; ctx.fillRect(x * s, y * s, s, s); }
     }
     if (showGrid && s >= 6) gridLines(ctx, W, H, s);
+    drawSelection(s);
     // The trace sits on top of the pixels, so it stays visible over finished areas.
     const ti = traceImg();
     if (ti) {
@@ -1485,6 +1591,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const [x, y] = cellAt(e);
     kcur = null;
     if ((moveMode || e.altKey) && traceImg()) { const [tx, ty] = tracePos(); traceDrag = { dx: x - tx, dy: y - ty }; return; }
+    if (tool === 'select') {
+      if (float && inRect(float, x, y)) { floatDrag = { dx: x - float.x, dy: y - float.y }; return; }
+      if (!float && sel && inRect(sel, x, y)) { if (lift()) floatDrag = { dx: x - float.x, dy: y - float.y }; return; }
+      dropFloat(); selDrag = { x0: x, y0: y }; sel = null; draw(); return;
+    }
     const erase = e.button === 2 || tool === 'eraser';
     if (tool === 'picker') { pick(x, y); return; }
     if (tool === 'fill') {
@@ -1500,6 +1611,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   cv.addEventListener('pointermove', e => {
     const [x, y] = cellAt(e);
     if (traceDrag) { moveTrace(x - traceDrag.dx, y - traceDrag.dy); return; }
+    if (floatDrag) { float.x = x - floatDrag.dx; float.y = y - floatDrag.dy; draw(); return; }
+    if (selDrag) { sel = normRect(selDrag.x0, selDrag.y0, Math.max(0, Math.min(W - 1, x)), Math.max(0, Math.min(H - 1, y))); draw(); return; }
     if (x < 0 || y < 0 || x >= W || y >= H) { if (hover) { hover = null; draw(); } return; }
     if (!hover || hover[0] !== x || hover[1] !== y) { hover = [x, y]; $('coords').textContent = `${x}, ${y}`; sendCursor(x, y); }
     if (drag) {
@@ -1511,6 +1624,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   });
   cv.addEventListener('pointerup', () => {
     if (traceDrag) { traceDrag = null; return; }
+    if (floatDrag) { floatDrag = null; return; }
+    if (selDrag) { selDrag = null; if (sel && sel.w * sel.h <= 1 && !float) sel = null; draw(); return; }
     if (drag && isShape() && preview) commitShape(drag.x0, drag.y0, drag.x, drag.y, drag.erase);
     drag = null; preview = null; stroke = null; flush(); draw();
   });
@@ -1526,6 +1641,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     note(`${kcur[0]}, ${kcur[1]}: ${s === EMPTY ? 'empty' : `colour ${s + 1}`}${kanchor ? `. Line from ${kanchor[0]}, ${kanchor[1]}` : ''}`);
   }
   cv.addEventListener('keydown', e => {
+    if (tool === 'select') return; // the selection's own keys (arrows, Enter, Escape) are handled page-wide
+    if (!kcur) kcur = [Math.floor(W / 2), Math.floor(H / 2)];
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrow) {
       e.preventDefault();
@@ -1551,12 +1668,26 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   addEventListener('keydown', e => {
     if (e.target.matches('input, select, textarea') || dlg.open) return;
     const k = e.key.toLowerCase();
+    if (tool === 'select' || float || sel) {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && k === 'a') { e.preventDefault(); dropFloat(); setTool('select'); sel = { x: 0, y: 0, w: W, h: H }; draw(); return; }
+      if (mod && k === 'c') { e.preventDefault(); selCopy(); return; }
+      if (mod && k === 'x') { e.preventDefault(); selCopy(); selClear(); return; }
+      if (mod && k === 'd') { e.preventDefault(); dropFloat(); sel = null; draw(); return; }
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); selClear(); return; }
+      if (e.key === 'Enter' && (float || sel)) { e.preventDefault(); dropFloat(); sel = null; draw(); return; }
+      if (e.key === 'Escape' && (float || sel)) { e.preventDefault(); if (float) cancelFloat(); else { sel = null; draw(); } return; }
+      if (e.shiftKey && ['H', 'V', 'R'].includes(e.key)) { e.preventDefault(); transform(e.key.toLowerCase()); return; }
+      const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (arrow && (float || sel) && !e.altKey) { e.preventDefault(); if (lift()) { const n = e.shiftKey ? 8 : 1; float.x += arrow[0] * n; float.y += arrow[1] * n; draw(); } return; }
+    }
+    if ((e.metaKey || e.ctrlKey) && k === 'v') { e.preventDefault(); selPaste(); return; }
     if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); api(e.shiftKey ? 'redo' : 'undo', {}); return; }
     if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); api('redo', {}); return; }
     if (k === ',' || k === '.') { e.preventDefault(); goFrame(curFrame + (k === ',' ? -1 : 1)); return; }
     if (e.key === 'Enter' && e.target === document.body) { $('play').click(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const t = { b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', o: 'ellipse', d: 'dither', s: 'shade' }[k];
+    const t = { m: 'select', b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', o: 'ellipse', d: 'dither', s: 'shade' }[k];
     if (t) setTool(t);
     if (e.key === '#') $('gridBtn').click();
     if (e.key === '+' || e.key === '=') $('zoomIn').click();
