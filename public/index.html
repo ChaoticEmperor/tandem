@@ -64,6 +64,12 @@ input[type=text], input[type=number], select {
   min-height: 32px; padding: 4px 8px; border: 1px solid var(--field); border-radius: var(--r-m); background: #fff; font-size: var(--t-s);
 }
 input[type=text]:hover, input[type=number]:hover, select:hover { border-color: var(--muted); }
+/* selects draw their own chevron, so the padding and its position match the buttons beside them */
+select {
+  appearance: none; -webkit-appearance: none; height: 32px; line-height: 1.2; padding: 0 32px 0 12px; font-weight: 600; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2316221e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 10px 6px; text-overflow: ellipsis;
+}
 input[type=number] { font-variant-numeric: tabular-nums; }
 input[type=range] { width: 100%; accent-color: var(--ink); }
 input[type=checkbox] { accent-color: var(--ink); width: 15px; height: 15px; }
@@ -253,6 +259,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   .bar #curHex, .bar .zoom .fit { display: none; }
 }
 @media (pointer: coarse) {
+  select { height: 44px; }
   .btn, select, input[type=text], input[type=number] { min-height: 44px; }
   .chip { min-height: 44px; min-width: 44px; }
   .tool, .rail-btn { width: 44px; height: 44px; }
