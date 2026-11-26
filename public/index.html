@@ -689,7 +689,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <label for="cmpRef" style="font-size:13px;font-weight:600">Compare with</label>
           <select id="cmpRef" style="flex:1 1 100%;min-width:0"></select>
           <button class="btn" id="runCmp">Compare</button>
-          <button class="btn" id="runDiff" hidden title="Mark every pixel that differs from the reference (its chosen cell)">Diff</button>
+          <button class="btn" id="runDiff" title="Mark every pixel that differs from the reference (its chosen cell)">Diff</button>
         </div>
         <ul class="issues" id="cmpList" aria-live="polite"></ul>
       </div>
@@ -1671,7 +1671,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('clearLint').onclick = () => { lintMarks = []; diffMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
   function renderCmpRefs() {
     const pngs = refs().filter(r => /\.png$/i.test(r.name));
-    $('cmpRow').hidden = !pngs.length; probeDiff();
+    $('cmpRow').hidden = !pngs.length;
     const sel = $('cmpRef'), keep = sel.value; sel.innerHTML = '';
     for (const r of pngs) sel.add(new Option(r.name, r.name, false, r.name === keep));
   }
@@ -1688,15 +1688,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   };
 
   // ---- diff: pixel by pixel against the reference's chosen cell (needs the server's diff route) ----
-  let diffMarks = [], hasDiff = null;
-  async function probeDiff() {
-    if (hasDiff !== null || !doc) return;
-    try {
-      const r = await fetch(`${base()}/diff?ref=__probe__.png&frame=0`), j = await r.json().catch(() => ({}));
-      hasDiff = !(r.status === 404 && /^No route/.test(j.error || ''));
-    } catch { hasDiff = null; }
-    $('runDiff').hidden = !hasDiff;
-  }
+  let diffMarks = [];
   const pct = v => (typeof v === 'number' ? `${Math.round(v <= 1 ? v * 100 : v)}%` : '–');
   const shiftWords = (dx, dy) => [dx && `${Math.abs(dx)} px ${dx > 0 ? 'right' : 'left'}`, dy && `${Math.abs(dy)} px ${dy > 0 ? 'down' : 'up'}`].filter(Boolean).join(' and ');
   $('runDiff').onclick = async () => {
@@ -1844,9 +1836,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   // ---- reference cells: one frame of a sheet, chosen per reference (remembered in this browser) ----
   let refCells = {};
   try { refCells = JSON.parse(store.get('tandem.refcells') || '{}') || {}; } catch {}
-  const refMeta = name => refCells[name] || {};
+  // With no choice saved, a sheet that divides into sprite-sized cells defaults to them, following the frame,
+  // so Show, Trace, Onion and Diff all measure one frame against its own cell, never the whole sheet.
+  const defaultMeta = r => { const iw = r && r.img ? r.img.width : 0, ih = r && r.img ? r.img.height : 0;
+    return iw && W && iw % W === 0 && ih % H === 0 && (iw > W || ih > H) ? { w: W, h: H, index: 0, follow: true } : {}; };
+  const refMeta = name => refCells[name] || defaultMeta(library.find(r => r.name === name));
   function setMeta(name, patch) {
-    refCells[name] = { ...refMeta(name), ...patch }; store.set('tandem.refcells', JSON.stringify(refCells));
+    refCells[name] = { ...refMeta(name), ...patch };  // the first change keeps the default's other fields store.set('tandem.refcells', JSON.stringify(refCells));
     renderRefTools(); drawRef(); draw();
   }
   const measureOnly = r => !!(r && (r.measureOnly ?? r.meta?.measureOnly));
@@ -1873,7 +1869,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function focusRef(name) {
     refView.focus = name; saveView();
     const r = refs().find(x => x.name === name);
-    if (r && r.img && !refCells[name]) { const g = guessCell(r); if (g) { setMeta(name, { ...g, index: 0 }); } }
+    if (r && r.img && !refCells[name] && !defaultMeta(r).w) { const g = guessCell(r); if (g) { setMeta(name, { ...g, index: 0 }); } }
     renderRefList(); drawRef(); draw();
   }
   function renderRefList() {
