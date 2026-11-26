@@ -1030,8 +1030,8 @@ async function docRoute(req, res, url, doc, route) {
     }
     if (route === 'activity') return send(res, 200, doc.activity);
     if (route === 'lint' || route === 'anim-lint') {
-      const q = url.searchParams, num = k => (q.has(k) ? Number(q.get(k)) : undefined), eo = engineer.optionsFrom(q);
-      const lintOf = slots => engineer.merge(check.lint(slots, doc.width, doc.height, doc.palette, { flat: num('flat'), dark: num('dark'), hole: num('hole') }), engineer.lint(slots, doc.width, doc.height, doc.palette, eo), q.get('checks'));
+      const q = url.searchParams, num = k => (q.has(k) ? Number(q.get(k)) : undefined), eo = { ...engineer.optionsFrom(q), dark: darkArg(url) };
+      const lintOf = slots => engineer.merge(check.lint(slots, doc.width, doc.height, doc.palette, { flat: num('flat'), dark: darkArg(url), hole: num('hole') }), engineer.lint(slots, doc.width, doc.height, doc.palette, eo), q.get('checks'));
       if (route === 'lint' && q.get('frames') !== 'all') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...lintOf(slots) }); }
       return send(res, 200, engineer.animReport(doc, composite, eo, q.get('checks'), route === 'lint' ? lintOf : null));
     }
