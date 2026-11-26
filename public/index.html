@@ -30,11 +30,12 @@
   --r-s: 5px; --r-m: 8px;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; }
+/* The app fills the window exactly; the side panels and the mat scroll inside it, never the page. */
 body {
   font-family: "Bricolage Grotesque", system-ui, sans-serif;
   font-size: 15px; color: var(--ink); background: var(--mat);
-  display: grid; grid-template-rows: auto 1fr; min-height: 100vh;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
 button, input, select { font: inherit; color: inherit; }
@@ -70,7 +71,7 @@ label { cursor: pointer; }
 
 /* header: a strip of paper taped across the mat */
 header {
-  background: var(--sheet); display: flex; align-items: center; gap: 14px 18px; flex-wrap: wrap;
+  position: relative; background: var(--sheet); display: flex; align-items: center; gap: 14px 18px; flex-wrap: wrap;
   padding: 8px 18px; border-bottom: 1px solid var(--line);
 }
 h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; margin: 0; display: flex; align-items: center; gap: 10px; }
@@ -88,8 +89,9 @@ h1 .mark i { width: 8px; height: 8px; display: block; }
 .person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 
-main { display: grid; grid-template-columns: 236px minmax(0, 1fr) 240px; min-height: 0; }
-aside { background: var(--sheet); padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 20px; overflow: auto; }
+main { display: grid; grid-template-columns: 236px minmax(0, 1fr) 240px; min-height: 0; overflow: hidden; }
+main > * { min-height: 0; }
+aside { position: relative; background: var(--sheet); padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 20px; overflow: auto; }
 aside.left { border-right: 1px solid var(--line); }
 aside.right { border-left: 1px solid var(--line); }
 h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; color: var(--muted); text-wrap: balance; }
@@ -125,8 +127,9 @@ details[open] summary { margin-bottom: 6px; }
   background-color: var(--mat);
   background-image: linear-gradient(var(--mat-line) 1px, transparent 1px), linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
   background-size: 24px 24px;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 32px; padding: 40px 40px 56px;
+  display: flex; flex-wrap: nowrap; align-items: safe center; justify-content: safe center; gap: 32px; padding: 40px 40px 56px;
 }
+.board, .refcard { flex: none; }
 .board { position: relative; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 8px 0 -2px rgba(0,0,0,.18); }
 .board canvas { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
 .board canvas.moving { cursor: move; }
@@ -134,9 +137,10 @@ details[open] summary { margin-bottom: 6px; }
 .tag { position: absolute; left: 0; top: 0; pointer-events: none; font-size: 12px; font-weight: 600; padding: 1px 6px;
   border-radius: 4px 4px 4px 0; color: #fff; white-space: nowrap; transition: transform .12s linear; }
 .refshelf { display: contents; }
-.refcard { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.refcard { margin: 0; position: relative; }
 .refcard canvas { display: block; image-rendering: pixelated; background: #f7f9f6; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
-.refcard figcaption { color: var(--mat-ink); font-size: 12px; }
+.refcard figcaption { position: absolute; top: 100%; left: 0; margin-top: 6px; color: var(--mat-ink); font-size: 12px; white-space: nowrap; }
+/* the caption sits outside the card's box, so the reference lines up with the canvas */
 .status { position: absolute; left: 16px; bottom: 12px; color: var(--mat-ink); font-size: 13px; font-variant-numeric: tabular-nums; max-width: calc(100% - 32px); }
 .status.bad { color: #ffd2cc; font-weight: 600; }
 
@@ -160,9 +164,10 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
 .err { color: var(--danger); font-size: 13px; margin: 0; min-height: 1em; }
 
 @media (max-width: 960px) {
-  main { grid-template-columns: 1fr; }
+  body { height: auto; overflow: visible; grid-template-rows: auto auto; }
+  main { grid-template-columns: 1fr; overflow: visible; }
   aside.left, aside.right { border: 0; }
-  aside.left { order: 2; } .mat { order: 1; min-height: 62vh; padding: 24px 16px 48px; } aside.right { order: 3; }
+  aside.left { order: 2; } .mat { order: 1; min-height: 62vh; padding: 24px 16px 48px; flex-wrap: wrap; align-content: safe center; } aside.right { order: 3; }
   .who { margin-left: 0; }
 }
 @media (pointer: coarse) { .btn, .tool, select, input[type=text], input[type=number] { min-height: 44px; } .chip { min-height: 44px; min-width: 44px; } }
