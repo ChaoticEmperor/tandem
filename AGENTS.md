@@ -52,7 +52,8 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `/api/refs` | The project's reference library: `[{name, url, bytes, measureOnly}]`. A sprite's own references are `refs` in `canvas`; attach with `POST refs {"add": name}` |
 | `/api/refs/<name>/palette?cell=&index=` | The reference's distinct colours (or one cell's), commonest first: `{colours: [{hex, count, share}], total, notes}` |
 | `activity` | This sprite's recent edits: who did what, and when |
-| `lint?frame=&layer=&flat=&dark=` | **Run after painting.** Stray pixels, doubled corners (on the outline of outlined art, else on thin lines), lone specks, leftover key green, holes, outline gaps, large flat fills, near-duplicate and unused colours, each with coordinates and a fix. Also `strayShare` (strays as a share of the figure) and `outlined`. `flat` and `dark` tune the thresholds to approved art |
+| `lint?frame=&layer=&flat=&dark=` | **Run after painting.** Stray pixels, doubled corners (on the outline of outlined art, else on thin lines), lone specks, leftover key green, holes, outline gaps, large flat fills, near-duplicate and unused colours, each with coordinates and a fix. Also `strayShare` (strays as a share of the figure) and `outlined`. `flat` and `dark` tune the thresholds to approved art. It also runs the craft checks below, and `light` estimates where the light comes from |
+| `anim-lint?checks=` | **Run after animating.** Every frame and the animation: ground-line swim, one-frame pixel flashes, durations off whole 60 Hz ticks, duplicate frames, a frame or layer lit from the wrong side. `lint?frames=all` gives the same plus each frame's lint. See "Craft checks" |
 | `compare?ref=<png>&frame=&cell=&index=&dark=` | Your frame against a reference PNG: size, shape, colour count, dark-pixel share, fill, plus plain notes on what differs. When the two are plainly different kinds of subject it says so instead of giving size advice |
 | `diff?ref=<png>&frame=&cell=&index=` | Pixel diff against a reference: `exact` (share of pixels opaque in either whose colour matches), `silhouette` (IoU of the shapes), `placement` (as exact once each of your colours is mapped to the reference colour it most often lands on), `bestShift` `{dx, dy, exact}` (moving your frame by dx, dy within 2 px; + is right/down), `mismatches` `[[x, y, yours, theirs], ...]` (hex or `null`, at most 2000), `size` |
 | `diff.png?ref=&scale=8&…` | Your frame with each mismatched pixel framed in red, the reference faint where you left a pixel empty |
@@ -71,6 +72,32 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
   of it. `sprite.dark` / `reference.dark` show the rule used. `dark=0.25` replaces it with a plain
   OKLab L cutoff. (Until 2026-11-26 it was luma < 0.12, which counted tinted inks such as `#32222e`
   as 0% dark.)
+
+## Craft checks
+
+`lint` and `anim-lint` also apply the pixel-art-engineer craft rules. Each issue has `kind`,
+`severity` (`warn` is a fault, `info` is worth a look), `x`, `y`, `points` and a fix in `message`.
+`checks=jaggy,banding` keeps only those kinds (the hygiene kinds above too). Any threshold below can
+be given in the query (`lint?jaggy=1.6&deltaE=0.02`) to tune it to approved art.
+
+| Kind | Catches | Threshold (default) |
+|---|---|---|
+| `jaggy` | A step on a slope of the silhouette that breaks the staircase (1-3-1, 2-2v-2 zigzags), with the run as `steps`. Runs longer than `jaggyRun` count as flat edges, and corners where two colours meet are left alone | `jaggy` (1.2, log2 jump in step length), `jaggyRun` (3), `jaggyMin` (5 steps) |
+| `banding` | One shade running as a ring parallel to the outline on every side | `band` (0.5 of the ring), `bandMin` (12 px) |
+| `super-pixel` | A diagonal shade band of constant width whose edges step together, reading as chunky blocks | `superMin` (3 rows) |
+| `pillow` | Dark rim on every side, lightest middle, no light direction | `pillow` (0.08 OKLab L) |
+| `edge-aa` | Semi-transparent edge pixels (warn), or a colour used only as lone pixels on the silhouette corners (info) | — |
+| `near-oklab` | Two used colours closer than `deltaE` in OKLab (pairs `near` already reported are not repeated) | `deltaE` (0.03) |
+| `ramp-steps`, `ramp-hue` | A ramp (colours that touch and share a hue) with uneven lightness steps, or hue shifting back and forth | `rampRatio` (4) |
+| `pure-black` | `#000000` in use (warn inside the figure, info as outline only) | — |
+| `backdrop` | The silhouette edge vanishes on neutral grey `#808080` or muddy brown `#5b4a3a` | `backdrop` (0.1 OKLab), `backdropShare` (0.4) |
+| `ticks` (anim) | A frame duration not a whole number of 60 Hz ticks; suggests the nearest (4 ticks = 67 ms, 5 = 83, 6 = 100) | `ms` (1) |
+| `dup-frame` (anim) | A frame identical to the one before; suggests one longer frame | — |
+| `ground-swim` (anim, info) | A frame whose ground line (lowest row with `ground`+ pixels) differs from the usual; `ground` lists every frame's row | `ground` (2) |
+| `flash` (anim) | A pixel that appears or vanishes for one frame in an otherwise still area, not explained by a one-pixel move | — |
+| `light-flip` (anim) | A frame, or a layer in a frame, lit from the opposite side to the majority | `lightMin` (0.2) |
+
+These measure craft, not taste: a sheet can pass every check and still be wrong. Look at it.
 
 ## Paint (POST, JSON body)
 
@@ -117,6 +144,7 @@ bin/tandem ascii                 # read
 bin/tandem palette lospec endesga-32          # or: palette add '#123' '#456' ... / palette replace ...
 bin/tandem layers add Shading; bin/tandem frames add --copy
 bin/tandem set 3 4 2 --layer Shading --frame 1 --draft
+bin/tandem lint --checks jaggy,banding --jaggy 1.6   # or: lint --anim
 bin/tandem export gif walk.gif --scale 4
 bin/tandem import hero-sheet.png --size 32x32   # PNG or sheet -> new sprite; prints its id
 bin/tandem diff fox-run.png --cell 24x24 --index 3 --frame 3 --png diff.png   # pixel diff, red marks

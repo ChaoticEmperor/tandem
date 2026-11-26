@@ -14,6 +14,7 @@ const zlib = require('zlib');
 const check = require('./lib/check');
 const measure = require('./lib/measure');
 const crypto = require('crypto');
+const engineer = require('./lib/engineer');
 
 const args = parseArgs(process.argv.slice(2));
 const PORT = Number(args.port ?? process.env.TANDEM_PORT ?? 7480);
@@ -920,7 +921,12 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'anim.gif') return send(res, 200, gif(doc, url), 'image/gif', download(url, `${doc.id}.gif`));
     if (route === 'presence') return send(res, 200, [...doc.presence.values()]);
     if (route === 'activity') return send(res, 200, doc.activity);
-    if (route === 'lint') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...check.lint(slots, doc.width, doc.height, doc.palette, { flat: url.searchParams.has('flat') ? Number(url.searchParams.get('flat')) : undefined, dark: url.searchParams.has('dark') ? Number(url.searchParams.get('dark')) : undefined, hole: url.searchParams.has('hole') ? Number(url.searchParams.get('hole')) : undefined }) }); }
+    if (route === 'lint' || route === 'anim-lint') {
+      const q = url.searchParams, num = k => (q.has(k) ? Number(q.get(k)) : undefined), eo = engineer.optionsFrom(q);
+      const lintOf = slots => engineer.merge(check.lint(slots, doc.width, doc.height, doc.palette, { flat: num('flat'), dark: num('dark'), hole: num('hole') }), engineer.lint(slots, doc.width, doc.height, doc.palette, eo), q.get('checks'));
+      if (route === 'lint' && q.get('frames') !== 'all') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...lintOf(slots) }); }
+      return send(res, 200, engineer.animReport(doc, composite, eo, q.get('checks'), route === 'lint' ? lintOf : null));
+    }
     if (route === 'compare') {
       const name = refName(url.searchParams.get('ref') || ''), ref = loadRef(name, url), dark = darkArg(url);
       const { frame } = viewSlots(doc, url);
@@ -1013,7 +1019,7 @@ async function docRoute(req, res, url, doc, route) {
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['batch', 'lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['batch', 'lint', 'anim-lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {
@@ -1165,7 +1171,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // sprites: /api/d/<id>/<route>, or the short /api/<route> for the default sprite (or ?doc=<id>)
-    const m = /^\/api\/d\/([a-z0-9-]+)\/([\w.]+)$/.exec(p);
+    const m = /^\/api\/d\/([a-z0-9-]+)\/([\w.-]+)$/.exec(p);
     if (m) return await docRoute(req, res, url, getDoc(m[1]), m[2]);
     const short = p.startsWith('/api/') && p.slice(5);
     if (short && SHORT.has(short)) return await docRoute(req, res, url, getDoc(url.searchParams.get('doc') || DEFAULT_DOC()), short);

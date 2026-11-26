@@ -7,7 +7,7 @@ const BASE = (process.env.TANDEM_URL || 'http://localhost:7480').replace(/\/$/, 
 const AUTHOR = process.env.TANDEM_AUTHOR || 'agent';
 const TOKEN_H = process.env.TANDEM_TOKEN ? { 'x-tandem-token': process.env.TANDEM_TOKEN } : {};
 const flags = {}, pos = [];
-const BOOL = new Set(['json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft', 'off']); // flags that take no value
+const BOOL = new Set(['json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft', 'off', 'anim']); // flags that take no value
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   if (argv[i].startsWith('--')) { const [k, v] = argv[i].slice(2).split('='); flags[k] = v ?? (!BOOL.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true); }
@@ -64,6 +64,10 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   layers add <name> | rename <l> <name> | hide | show | lock | unlock | merge | remove <l>
   layers accept|reject <l>       accept a draft into its layer, or drop it
   frames                         list frames;  frames add [after] [--copy] | remove <i> | time <i> <ms>
+  lint [--frame i] [--layer l] [--checks a,b] [--json] [--<threshold> n ...]
+                                 pixel-art faults and craft checks for one frame, with coordinates and a fix
+  lint --anim [--checks a,b] [--json]   the animation: ground-line swim, pixel flashes, ticks, duplicate frames
+                                 thresholds: --flat --dark --hole --jaggy --band --pillow --deltaE ... (see AGENTS.md)
   export <png|gif|sheet|json> <file> [--scale 4] [--frame i]
   import <file.png> [more.png ...] [--name N] [--size 32x32]
                                  a PNG (a sheet splits into --size frames) or several PNGs as frames,
@@ -116,6 +120,17 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
       break;
     }
     case 'ascii': process.stdout.write(await (await get(D('canvas.txt') + '?' + new URLSearchParams({ ...(flags.plain ? { rulers: '0' } : {}), ...(flags.frame !== undefined ? { frame: flags.frame } : {}), ...(flags.layer !== undefined ? { layer: flags.layer } : {}) }))).text()); break;
+    case 'lint': {
+      const skip = new Set(['doc', 'json', 'anim', 'draft']), qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(flags)) if (!skip.has(k) && !(flags.anim && (k === 'frame' || k === 'layer'))) qs.set(k, String(v));
+      const r = await (await get(D(flags.anim ? 'anim-lint' : 'lint') + (qs.toString() ? '?' + qs : ''))).json();
+      if (flags.json) { console.log(JSON.stringify(r, null, 1)); break; }
+      if (r.light && !Array.isArray(r.light)) console.log(`light from the ${r.light.from} (strength ${r.light.strength})`);
+      if (r.ground) console.log('ground rows: ' + r.ground.join(' '));
+      for (const i of r.issues) console.log(`${i.severity.padEnd(4)} ${i.kind.padEnd(12)} ${i.x !== undefined ? `${i.x},${i.y}`.padEnd(7) : '       '} ${i.message}`);
+      console.log(Object.entries(r.counts).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ') || 'clean');
+      break;
+    }
     case 'png': {
       if (!pos[0]) die('png <out.png>');
       const q = `?scale=${flags.scale || 8}${flags.grid ? '&grid' : ''}`;
