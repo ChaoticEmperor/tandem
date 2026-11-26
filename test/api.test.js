@@ -354,3 +354,22 @@ test('batch paints several layers in one request; png can flatten onto a backdro
   const png = Buffer.from(await (await fetch(base + '/api/d/batch/canvas.png?bg=ff0000')).arrayBuffer());
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
 });
+
+test('import: a PNG sheet becomes a sprite split into frames, with its colours as the palette', async () => {
+  // make a 2-frame 4x4 sheet with Tandem itself, then import its sheet export
+  await post('/api/docs', { name: 'Src', width: 4, height: 4 });
+  await post('/api/d/src/palette', { colors: ['#112233', '#ffcc00'] });
+  await post('/api/d/src/rows', { rows: ['ab..', 'ab..'] });
+  await post('/api/d/src/frames', { add: true });
+  await post('/api/d/src/rows', { rows: ['..ba', '..ba'], frame: 1 });
+  const sheet = Buffer.from(await (await fetch(base + '/api/d/src/sheet.png')).arrayBuffer());
+  const r = await (await fetch(base + '/api/import?name=Imported%20Sheet&fw=4&fh=4&author=t', { method: 'POST', body: sheet })).json();
+  assert.equal(r.frames, 2); assert.equal(r.colours, 2);
+  const s = await get('/api/d/imported-sheet/canvas');
+  assert.equal(s.rows[0][0], '#112233');
+  const t1 = await text('/api/d/imported-sheet/canvas.txt?frame=1&rulers=0');
+  assert.match(t1, /\.\.ba/);
+  // a frame of the wrong size is refused with a reason
+  const bad = await fetch(base + '/api/d/imported-sheet/import-frame', { method: 'POST', body: sheet });
+  assert.equal(bad.status, 400);
+});

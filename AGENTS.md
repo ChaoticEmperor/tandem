@@ -19,6 +19,8 @@ its own size and **palette**, plus **layers** (index 0 is the bottom) and **fram
 | `POST /api/docs` | `{"name", "width", "height", "palette"?}` makes one; returns its `id` |
 | `POST /api/docs/rename` | `{"id", "name"}` |
 | `POST /api/docs/delete` | `{"id"}`: moves it to the trash folder. Ask the person first |
+| `POST /api/import?name=&fw=&fh=` | Body: a PNG. Makes a sprite from it; a sheet is split into `fw`×`fh` frames (empty cells skipped). Its exact colours become the palette (256 at most, else index it first); semi-transparent pixels round to solid or clear and are counted in `softPixels` |
+| `POST /api/d/<id>/import-frame` | Body: a PNG the sprite's size. Adds it as a new frame |
 
 Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<route>` (or
 `/api/<route>?doc=<id>`) reaches the default sprite, `main`.

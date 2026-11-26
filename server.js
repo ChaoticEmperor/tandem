@@ -1003,6 +1003,54 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
 
+    // import: PNG files become a sprite. POST /api/import?name=&fw=&fh= with the PNG as the body makes a
+    // sprite (a sheet is split into fw x fh frames); POST /api/d/<id>/import-frame appends one PNG as a frame.
+    if (req.method === 'POST' && (p === '/api/import' || /^\/api\/d\/[a-z0-9-]+\/import-frame$/.test(p))) {
+      const buf = await readBody(req, 20e6);
+      let img;
+      try { img = check.decodePng(buf); } catch (e) { throw httpError(400, `That file could not be read as a PNG (${e.message}). Export it as an 8-bit PNG and try again.`); }
+      const author = url.searchParams.get('author') || 'anonymous';
+      let doc, fw, fh;
+      if (p === '/api/import') {
+        fw = Number(url.searchParams.get('fw')) || img.width; fh = Number(url.searchParams.get('fh')) || img.height;
+        if (img.width % fw || img.height % fh) throw httpError(400, `The image is ${img.width}×${img.height}, which does not divide into ${fw}×${fh} frames.`);
+        checkSize(fw, fh);
+        const name = String(url.searchParams.get('name') || 'Imported').trim().slice(0, 60) || 'Imported';
+        doc = makeDoc({ id: slug(name), name, width: fw, height: fh, palette: [] });
+        doc.frames = [];
+      } else {
+        doc = getDoc(p.split('/')[3]); fw = doc.width; fh = doc.height;
+        if (img.width !== fw || img.height !== fh) throw httpError(400, `This frame is ${img.width}×${img.height}; the sprite is ${fw}×${fh}.`);
+      }
+      // colours: exact, up to 256 across the whole sprite; partial transparency rounds to on or off
+      const cols = img.width / fw, rows = img.height / fh, lid = doc.layers[0].id, added = [];
+      if (doc.frames.length + cols * rows > MAX_FRAMES) throw httpError(400, `That would pass ${MAX_FRAMES} frames.`);
+      let soft = 0;
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const cel = new Array(fw * fh).fill(EMPTY);
+        for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+          const o = ((r * fh + y) * img.width + c * fw + x) * 4, a = img.rgba[o + 3];
+          if (a > 0 && a < 255) soft++;
+          if (a < 128) continue;
+          const hex = '#' + [img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]].map(v => v.toString(16).padStart(2, '0')).join('');
+          let i = doc.palette.indexOf(hex);
+          if (i < 0) {
+            if (doc.palette.length >= MAX_COLOURS) { if (p === '/api/import') docs.delete(doc.id); throw httpError(400, `The image has more than ${MAX_COLOURS} colours. Reduce its colours (index it) and import again.`); }
+            doc.palette.push(hex); i = doc.palette.length - 1;
+          }
+          cel[y * fw + x] = i;
+        }
+        if (cel.every(v => v === EMPTY) && cols * rows > 1) continue;   // empty cells at the end of a sheet are skipped
+        const f = { id: newId('f'), duration: 100, cels: { [lid]: cel } };
+        doc.frames.push(f); added.push(doc.frames.length - 1);
+      }
+      if (!doc.frames.length) doc.frames.push({ id: newId('f'), duration: 100, cels: {} });
+      if (!doc.palette.length) doc.palette = DEFAULT_PALETTE.slice();
+      record(doc, author, p === '/api/import' ? `imported ${doc.frames.length} frame${doc.frames.length === 1 ? '' : 's'} from a PNG` : 'imported a frame');
+      structureChanged(doc, author, 'frames');
+      return send(res, 200, { ok: true, id: doc.id, name: doc.name, width: fw, height: fh, frames: doc.frames.length, added: added.length, colours: doc.palette.length, softPixels: soft });
+    }
+
     // Lospec palettes (fetched once, then cached in data/lospec/)
     if (req.method === 'GET' && p === '/api/lospec') {
       const all = await Promise.all(LOSPEC_PICKS.map(sl => lospec(sl).catch(() => null)));

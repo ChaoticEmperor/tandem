@@ -382,6 +382,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       <img id="docThumb" alt="" width="20" height="20"><span id="docLabel">Sprite</span><kbd>⌘K</kbd>
     </button>
     <button class="btn" id="newDoc">New sprite</button>
+    <button class="btn" id="importDoc" title="Open PNG files as a sprite">Import…</button>
+    <input type="file" id="importFile" accept="image/png" multiple hidden>
   </div>
   <div class="who">
     <ul class="people" id="people" aria-label="People here"></ul>
@@ -686,6 +688,26 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <div class="row">
       <button class="btn primary" type="submit" id="docSubmit">Create sprite</button>
       <button class="btn" type="button" id="docCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="importDialog" aria-labelledby="importHead">
+  <form id="importForm" method="dialog">
+    <h2 id="importHead">Import PNG</h2>
+    <p class="hint" id="importWhat"></p>
+    <label class="field">Name <input type="text" id="importName" required maxlength="60" autocomplete="off"></label>
+    <div id="importSheet">
+      <div class="row">
+        <label class="field">Frame width <input type="number" id="importFw" min="1" max="256" inputmode="numeric" style="width:90px"></label>
+        <label class="field">Frame height <input type="number" id="importFh" min="1" max="256" inputmode="numeric" style="width:90px"></label>
+      </div>
+      <p class="hint" id="importFrames"></p>
+    </div>
+    <p class="err" id="importErr" aria-live="polite"></p>
+    <div class="row">
+      <button class="btn primary" type="submit" id="importSubmit">Import</button>
+      <button class="btn" type="button" id="importCancel">Cancel</button>
     </div>
   </form>
 </dialog>
@@ -1019,6 +1041,50 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     dlgMode = 'new'; $('docDialogHead').textContent = 'New sprite'; $('docSubmit').textContent = 'Create sprite';
     $('docName').value = ''; $('docW').value = W || 32; $('docH').value = H || 32; $('docErr').textContent = '';
     $('docSize').hidden = false; dlg.showModal(); $('docName').focus();
+  };
+  // import: one PNG (a single image or a sheet split into frames), or several PNGs as frames in name order
+  let importFiles = [], importSize = null;
+  $('importDoc').onclick = () => $('importFile').click();
+  $('importFile').onchange = async e => {
+    importFiles = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    e.target.value = '';
+    if (!importFiles.length) return;
+    try { const bm = await createImageBitmap(importFiles[0]); importSize = { w: bm.width, h: bm.height }; bm.close(); }
+    catch { note(`${importFiles[0].name} could not be read as an image.`, true); return; }
+    const { w, h } = importSize, one = importFiles.length === 1;
+    $('importName').value = importFiles[0].name.replace(/\.png$/i, '').replace(/[_-]+/g, ' ').replace(/\s*\d+$/, one ? '$&' : '').trim().slice(0, 60) || 'Imported';
+    $('importWhat').textContent = one ? `${importFiles[0].name}, ${w}×${h}.` : `${importFiles.length} files, ${w}×${h} each; each file becomes a frame, in name order.`;
+    $('importSheet').hidden = !one;
+    // guess square frames for a strip
+    const f = w > h && w % h === 0 ? h : h > w && h % w === 0 ? w : 0;
+    $('importFw').value = f || w; $('importFh').value = f || h;
+    $('importErr').textContent = ''; importCount(); $('importDialog').showModal(); $('importName').select();
+  };
+  function importCount() {
+    const fw = Number($('importFw').value), fh = Number($('importFh').value), { w, h } = importSize || {};
+    $('importFrames').textContent = !(fw > 0 && fh > 0) ? '' : w % fw || h % fh ? `${w}×${h} does not divide into ${fw}×${fh} frames.` : `${(w / fw) * (h / fh)} frame${(w / fw) * (h / fh) === 1 ? '' : 's'} of ${fw}×${fh}. Empty cells are skipped.`;
+  }
+  $('importFw').oninput = $('importFh').oninput = importCount;
+  $('importCancel').onclick = () => $('importDialog').close();
+  $('importForm').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('importName').value.trim() || 'Imported', one = importFiles.length === 1;
+    const fw = one ? Number($('importFw').value) : importSize.w, fh = one ? Number($('importFh').value) : importSize.h;
+    $('importSubmit').disabled = true; $('importErr').textContent = '';
+    try {
+      const q = `name=${encodeURIComponent(name)}&fw=${fw}&fh=${fh}&author=${encodeURIComponent(me)}`;
+      let r = await fetch('/api/import?' + q, { method: 'POST', body: importFiles[0] }), j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      const first = j;
+      for (const f of importFiles.slice(1)) {
+        r = await fetch(`/api/d/${first.id}/import-frame?author=${encodeURIComponent(me)}`, { method: 'POST', body: f }); j = await r.json();
+        if (!r.ok) throw new Error(`${f.name}: ${j.error}`);
+      }
+      $('importDialog').close(); doc = null; connect(first.id);
+      const soft = j.softPixels ? ` ${j.softPixels} semi-transparent pixels were rounded to solid or clear.` : '';
+      note(`Imported “${first.name}”: ${j.frames} frame${j.frames === 1 ? '' : 's'}, ${j.colours} colours.${soft}`);
+    } catch (err) { $('importErr').textContent = err.message; }
+    $('importSubmit').disabled = false;
   };
   $('renameDoc').onclick = () => {
     dlgMode = 'rename'; $('docDialogHead').textContent = 'Rename sprite'; $('docSubmit').textContent = 'Rename sprite';
