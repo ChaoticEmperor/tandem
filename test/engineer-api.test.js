@@ -46,3 +46,16 @@ test('anim-lint reports timing, duplicate frames and the ground line', async () 
   assert.equal(all.frames.length, 2);
   assert.deepEqual(Object.keys(all.counts), ['ticks']);
 });
+
+test('doubles=edge judges doubled corners only on the silhouette', async () => {
+  const id = (await post('/api/docs', { name: 'doubles', width: 8, height: 8 })).id;
+  // outlined box with an interior dark line that turns a doubled corner at (3,3)
+  await post(`/api/d/${id}/rows`, { x: 0, y: 0, legend: { o: '#20141c', m: '#c08040' }, rows: [
+    'oooooooo', 'ommmmmmo', 'ommmmmmo', 'ommooooo', 'ommommmo', 'ommommmo', 'ommmmmmo', 'oooooooo'] });
+  const all = await get(`/api/d/${id}/lint?checks=double`);
+  const edge = await get(`/api/d/${id}/lint?checks=double&doubles=edge`);
+  assert.ok(all.issues.some(i => i.x === 3 && i.y === 3), JSON.stringify(all.issues.map(i => [i.x, i.y])));
+  assert.ok(!edge.issues.some(i => i.x === 3 && i.y === 3));
+  assert.ok(edge.issues.every(i => i.x === 0 || i.y === 0 || i.x === 7 || i.y === 7));
+  assert.equal((await fetch(`${base}/api/d/${id}/lint?doubles=some`)).status, 400);
+});
