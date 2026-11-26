@@ -983,6 +983,11 @@ function loadRef(name, url) {
   try { return measure.prepareRef(img, { cell: url.searchParams.get('cell'), index: url.searchParams.get('index') ?? undefined }); }
   catch (e) { throw httpError(e.status || 400, e.message); }
 }
+const doublesArg = q => {
+  const d = q.get('doubles') ?? 'all';
+  if (d !== 'all' && d !== 'edge') throw httpError(400, 'doubles is "all" (default) or "edge" (only corners on the silhouette).');
+  return d;
+};
 const darkArg = url => {
   if (!url.searchParams.has('dark')) return undefined;
   const d = Number(url.searchParams.get('dark'));
@@ -1031,7 +1036,7 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'activity') return send(res, 200, doc.activity);
     if (route === 'lint' || route === 'anim-lint') {
       const q = url.searchParams, num = k => (q.has(k) ? Number(q.get(k)) : undefined), eo = { ...engineer.optionsFrom(q), dark: darkArg(url) };
-      const lintOf = slots => engineer.merge(check.lint(slots, doc.width, doc.height, doc.palette, { flat: num('flat'), dark: darkArg(url), hole: num('hole') }), engineer.lint(slots, doc.width, doc.height, doc.palette, eo), q.get('checks'));
+      const lintOf = slots => engineer.merge(check.lint(slots, doc.width, doc.height, doc.palette, { flat: num('flat'), dark: darkArg(url), hole: num('hole'), doubles: doublesArg(q) }), engineer.lint(slots, doc.width, doc.height, doc.palette, eo), q.get('checks'));
       if (route === 'lint' && q.get('frames') !== 'all') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...lintOf(slots) }); }
       return send(res, 200, engineer.animReport(doc, composite, eo, q.get('checks'), route === 'lint' ? lintOf : null));
     }
