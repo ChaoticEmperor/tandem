@@ -92,9 +92,12 @@ const TOOLS = [
       const body = { add: { add: { after: a.after, copy: !!a.copy } }, time: { set: { index: a.index, duration: a.ms } }, move: { move: { from: a.from, to: a.to } }, remove: { remove: a.index } }[a.action];
       return text(await http('POST', D(a.sprite, 'frames'), { ...body, ...who(a) }));
     } },
-  { name: 'tandem_lint', description: 'Check a frame for pixel-art faults: stray pixels, doubled corners, lone specks, near-duplicate or unused colours. Each comes with coordinates and a fix. Run it after painting.',
-    inputSchema: { type: 'object', required: ['sprite'], properties: { ...sprite, frame: N, layer: where.layer } },
-    run: async a => text(await http('GET', D(a.sprite, 'lint') + q({ frame: a.frame, layer: a.layer }))) },
+  { name: 'tandem_lint', description: 'Check a frame for pixel-art faults: stray pixels, doubled corners, lone specks, near-duplicate or unused colours, plus the craft checks (jaggy staircases, banding, super-pixels, pillow shading, outer-edge AA, OKLab ramps, pure black, readability on grey and brown). Each comes with coordinates and a fix, and `light` estimates the light direction. Run it after painting. `animation: true` checks every frame and the animation instead: ground-line swim, one-frame pixel flashes, durations off whole 60 Hz ticks, duplicate frames, a frame or layer lit from the wrong side.',
+    inputSchema: { type: 'object', required: ['sprite'], properties: { ...sprite, frame: N, layer: where.layer,
+      animation: { type: 'boolean', description: 'Check all frames and the animation (the anim-lint route) instead of one frame' },
+      checks: { type: 'string', description: 'Comma-separated kinds to keep, e.g. "jaggy,banding,ticks" (default all)' },
+      options: { type: 'object', description: 'Thresholds to tune to approved art, e.g. {"jaggy": 1.6, "deltaE": 0.02, "flat": 0.3}. See AGENTS.md for the list', additionalProperties: { type: 'number' } } } },
+    run: async a => text(await http('GET', D(a.sprite, a.animation ? 'anim-lint' : 'lint') + q({ frame: a.animation ? undefined : a.frame, layer: a.animation ? undefined : a.layer, checks: a.checks, ...(a.options || {}) }))) },
   { name: 'tandem_compare', description: "Compare a frame with one of the sprite's reference PNGs: size, shape, colours, dark-pixel share, fill, and notes on what differs.",
     inputSchema: { type: 'object', required: ['sprite', 'ref'], properties: { ...sprite, ref: S, frame: N } },
     run: async a => text(await http('GET', D(a.sprite, 'compare') + q({ ref: a.ref, frame: a.frame }))) },
