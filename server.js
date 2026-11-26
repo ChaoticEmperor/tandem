@@ -50,7 +50,7 @@ function slug(name) {
   return id;
 }
 function makeDoc(src) {
-  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity } = src;
+  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid } = src;
   checkSize(width, height);
   let { layers, frames } = src;
   if (!layers || !frames) { // a single-layer sprite from before layers existed
@@ -61,7 +61,7 @@ function makeDoc(src) {
     id, name: String(name || id).slice(0, 60), width, height,
     palette: (palette || DEFAULT_PALETTE).slice(0, MAX_COLOURS), locked: !!locked,
     layers, frames, version: version || 0, updatedAt: updatedAt || Date.now(),
-    refs: Array.isArray(refs) ? refs : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
+    grid: Number.isInteger(grid) ? grid : 0, refs: Array.isArray(refs) ? refs : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
     history: [], redo: new Map(), clients: new Set(), presence: new Map(), saveTimer: null,
   };
   docs.set(id, doc);
@@ -75,8 +75,8 @@ function writeNow(doc) {
   clearTimeout(doc.saveTimer); doc.saveTimer = null;
   fs.mkdirSync(DOCS, { recursive: true });
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
-  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity } = doc;
-  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity }));
+  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid } = doc;
+  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid }));
   fs.renameSync(tmp, file);
 }
 function loadAll() {
@@ -377,7 +377,7 @@ function redo(doc, author) {
 
 // ---------- layer and frame structure ----------
 const WHY_WORDS = { resize: 'resized the sprite', clear: 'cleared the sprite', frames: 'changed the frames', layers: 'changed the layers',
-  accept: 'accepted a draft', reject: 'rejected a draft', draft: 'started a draft', refs: 'changed the references' };
+  accept: 'accepted a draft', reject: 'rejected a draft', draft: 'started a draft', refs: 'changed the references', grid: 'changed the tile grid' };
 function structureChanged(doc, author, why) { if (author && WHY_WORDS[why]) record(doc, author, WHY_WORDS[why]); doc.version++; doc.updatedAt = Date.now(); save(doc); resetAll(doc, author, why); broadcastAll('docs', docList()); }
 function layerOp(doc, b, author) {
   const out = {};
@@ -586,7 +586,7 @@ function rowsOf(doc, slots) {
 function state(doc) {
   const flat = composite(doc, doc.frames[0]);
   return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt,
-    palette: doc.palette, locked: doc.locked, layers: doc.layers, frames: doc.frames, refs: doc.refs,
+    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, frames: doc.frames, refs: doc.refs,
     pixels: flat, rows: rowsOf(doc, flat) }; // pixels/rows: frame 0, all visible layers
 }
 function viewSlots(doc, url) {
@@ -604,6 +604,7 @@ function text(doc, url) {
   const layerList = doc.layers.map((l, i) => `${i}:${l.name}${l.draft ? ' (draft)' : ''}${l.visible ? '' : ' (hidden)'}${l.locked ? ' (locked)' : ''}`).join(', ');
   const head = [`# ${doc.name} (${doc.id}) ${doc.width}x${doc.height} v${doc.version}, ${doc.palette.length} colours${doc.locked ? ', locked' : ''}`,
     `# frame ${fi} of ${doc.frames.length} (${frame.duration} ms), ${label}. Layers bottom to top: ${layerList}`,
+    ...(doc.grid ? [`# tile grid: ${doc.grid} px (keep tiles and parts on these lines)`] : []),
     `# '.' empty. x runs right, y runs down, from 0. Send rows back without a legend and these letters mean the same colours.`];
   doc.palette.forEach((h, i) => head.push(`${GLYPHS[i] || '?'}=${h}${used.has(i) ? '' : '  (unused)'}`));
   const body = [];
@@ -818,6 +819,15 @@ async function docRoute(req, res, url, doc, route) {
       return send(res, 200, { ok: true, width: w, height: h, version: doc.version });
     }
     if (route === 'palette') return send(res, 200, { ok: true, ...(await paletteOp(doc, { ...b, author })) });
+    if (route === 'settings') { // {grid: 0 | 2..256}: the sprite's tile size, shown on the canvas and in canvas.txt
+      if (b.grid !== undefined) {
+        const g = Number(b.grid);
+        if (!Number.isInteger(g) || (g !== 0 && (g < 2 || g > MAX_SIDE))) throw httpError(400, `The tile grid is 0 (off) or a whole number from 2 to ${MAX_SIDE}.`);
+        doc.grid = g;
+      }
+      structureChanged(doc, author, 'grid');
+      return send(res, 200, { ok: true, grid: doc.grid });
+    }
     if (route === 'refs') { // {add: name} attaches a library image to this sprite; {remove: name} detaches it
       if (b.add) { const n = refName(b.add); if (!fs.existsSync(path.join(REFS, n))) throw httpError(404, `No reference called "${n}" in the library.`); if (!doc.refs.includes(n)) doc.refs.push(n); }
       if (b.remove) doc.refs = doc.refs.filter(r => r !== b.remove);
@@ -843,7 +853,7 @@ async function docRoute(req, res, url, doc, route) {
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {

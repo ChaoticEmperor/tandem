@@ -265,3 +265,12 @@ test('palette insert puts a ramp next to its colour and keeps pixels on their co
   assert.deepEqual(s.palette, ['#000000', '#ff0000', '#ff5555', '#ffaaaa', '#0000ff']);
   assert.equal(s.rows[0][0], '#0000ff', 'the blue pixel is still blue');
 });
+
+// ---------- phase 4 ----------
+test('the tile grid is saved with the sprite and shown to agents', async () => {
+  await post('/api/docs', { name: 'Tiles', width: 32, height: 32 });
+  assert.equal((await post('/api/d/tiles/settings', { grid: 16 })).body.grid, 16);
+  assert.equal((await get('/api/d/tiles/canvas')).grid, 16);
+  assert.match(await text('/api/d/tiles/canvas.txt'), /tile grid: 16 px/);
+  assert.equal((await post('/api/d/tiles/settings', { grid: 1 })).status, 400);
+});

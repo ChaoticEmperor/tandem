@@ -36,11 +36,11 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [ ] Brush sizes; colour-mask painting (only over one colour)
 - [x] Ramp maker with hue shift (palette swap still to do; replace colour = fill "every pixel")
 
-## Phase 4: seeing the work
-- [ ] 1x and 2x preview window
-- [ ] Tile-repeat preview (3×3) and half-tile offset
-- [ ] Grid pitch matching tile size, with snap
-- [ ] Reference scale and crop
+## Phase 4: seeing the work (done)
+- [x] 1x and 2x preview, live while drawing and playing, light or dark backdrop
+- [x] Tile-repeat preview (3×3) and half-tile offset, wrapping like a game map
+- [x] Tile grid saved per sprite (agents see it), with snapping for selections and moves
+- [x] Reference size: actual, fit the sprite, half, double, 4× (crop still to do)
 
 ## Phase 5: agents
 - [ ] Lint: stray and lone pixels, off-palette colours, banding, uneven line steps

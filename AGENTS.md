@@ -62,6 +62,7 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `palette` | `{"add": "#hex"}`, `{"set": {"index", "color"}}` (recolours every pixel in that slot), `{"remove": n, "into"?: m}`, `{"insert": {"at", "colors"}}` (later slots shift up; pixels keep their colours), `{"locked": true}`, `{"lospec": "endesga-32"}` or `{"colors": [...]}` (replace; pixels snap to the nearest new colour; `"mode": "append"` adds instead) |
 | `canvas` | `{"width", "height", "keep": true}` resizes. Without `keep` it clears the sprite for everyone: ask first |
 | `presence` | `{"x", "y"}` shows your cursor without painting |
+| `settings` | `{"grid": 16}` sets the sprite's tile size (0 turns it off); `canvas.txt` and `canvas` report it. Keep tiles and parts on its lines |
 
 Every paint returns `{"ok": true, "changed": <pixels>, "version": <n>}`; an error returns
 `{"error": "…"}` saying what to change.

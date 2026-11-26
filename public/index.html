@@ -249,6 +249,15 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .zoombox input[type=range] { width: 96px; margin: 0 4px; }
 .zoombox output { min-width: 36px; text-align: center; font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
 
+/* preview: the sprite at real size, the size players will see */
+.preview { display: flex; gap: var(--s3); align-items: flex-end; flex-wrap: wrap; padding: var(--s3); border-radius: var(--r-m);
+  background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; overflow: auto; max-height: 320px; }
+.preview.dark { background: #1b2420; }
+.preview figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.preview canvas { image-rendering: pixelated; display: block; }
+.preview figcaption { font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.preview.dark figcaption { color: var(--mat-dim); }
+
 /* layers */
 .layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .layer { display: grid; grid-template-columns: 28px 28px minmax(0, 1fr); gap: 2px; align-items: center; border-radius: var(--r-m); padding: 2px; }
@@ -416,6 +425,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         <div class="trace-tools" id="traceTools" hidden>
           <label class="toggle" for="refOpacity">Trace opacity</label>
           <input type="range" id="refOpacity" min="10" max="100" value="45">
+          <div class="row">
+            <label for="refSize" style="font-size:13px;font-weight:600">Size</label>
+            <select id="refSize"><option value="1">Actual</option><option value="fit">Fit the sprite</option><option value="0.5">Half</option><option value="2">Double</option><option value="4">4×</option></select>
+          </div>
           <button class="btn" id="moveTrace" aria-pressed="false">Move trace</button>
           <p class="hint">The trace sits on top of your pixels. Drag it in Move mode, or nudge it with Option and the arrow keys.</p>
         </div>
@@ -435,6 +448,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         </div>
         <p class="err" id="sizeErr" aria-live="polite"></p>
         <p class="hint" id="sizeHint">Resize keeps the drawing, trimming or adding at the right and bottom.</p>
+        <div class="row">
+          <label for="tileGrid" style="font-size:13px;font-weight:600">Tile grid</label>
+          <select id="tileGrid"><option value="0">Off</option><option value="8">8 px</option><option value="16">16 px</option><option value="32">32 px</option><option value="64">64 px</option></select>
+          <label class="toggle"><input type="checkbox" id="snapGrid"> Snap selections</label>
+        </div>
+        <p class="hint">The tile grid is saved with the sprite, so agents see it too. Snap makes selections and moves land on its lines.</p>
         <div class="row">
           <button class="btn" id="renameDoc">Rename sprite</button>
           <button class="btn" id="fresh">Clear sprite</button>
@@ -518,7 +537,22 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   </div>
   </div>
 
-  <aside class="panel right" aria-label="Layers and activity">
+  <aside class="panel right" aria-label="Preview, layers and activity">
+    <section class="group">
+      <h2>Preview</h2>
+      <div class="body">
+        <div class="seg" role="radiogroup" aria-label="Preview mode" style="display:flex;gap:4px">
+          <button class="chip" id="pvSingle" aria-pressed="true">Sprite</button>
+          <button class="chip" id="pvTile" aria-pressed="false">Tile 3×3</button>
+          <button class="chip" id="pvOffset" aria-pressed="false" title="Shift by half a tile to see the seams">Half offset</button>
+        </div>
+        <div class="preview" id="preview">
+          <figure><canvas id="pv1" role="img" aria-label="Preview at real size"></canvas><figcaption>1×</figcaption></figure>
+          <figure><canvas id="pv2" role="img" aria-label="Preview at double size"></canvas><figcaption>2×</figcaption></figure>
+        </div>
+        <label class="toggle"><input type="checkbox" id="pvDark"> Dark backdrop</label>
+      </div>
+    </section>
     <section class="group">
       <h2>Layers <span class="count" id="layerCount"></span></h2>
       <div class="body">
@@ -764,7 +798,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       recomposite(); renderLayers(); renderFrames();
       $('w').value = W; $('h').value = H; $('lock').checked = s.locked;
       if (slot >= doc.palette.length) slot = doc.palette.length ? 0 : EMPTY;
-      doc.refs = s.refs || []; renderRefList(); drawRef(); draw();
+      doc.refs = s.refs || []; doc.grid = s.grid || 0; $('tileGrid').value = String(doc.grid); if (![...$('tileGrid').options].some(o => o.value === String(doc.grid))) $('tileGrid').add(new Option(`${doc.grid} px`, String(doc.grid), true, true));
+      renderRefList(); drawRef(); draw();
       if (resized) { kcur = null; kanchor = null; if (!store.get('tandem.zoom')) cell = fitCell(); }
       if (!cell) cell = fitCell();
       renderPalette(); renderDocs(); layout();
@@ -1204,6 +1239,64 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('selHint').textContent = float ? `${r.w}×${r.h} at ${r.x}, ${r.y}. Enter drops it here; Escape puts it back.` : `${r.w}×${r.h} selected at ${r.x}, ${r.y}. Drag inside or use the arrows to move it.`;
   }
 
+  // ---- preview ----
+  let pvMode = store.get('tandem.pvMode') || 'single', pvOffset = false, pvPending = false;
+  const off = document.createElement('canvas');
+  function setPv(mode) { pvMode = mode; store.set('tandem.pvMode', mode); $('pvSingle').setAttribute('aria-pressed', mode === 'single'); $('pvTile').setAttribute('aria-pressed', mode === 'tile'); drawPreview(); }
+  $('pvSingle').onclick = () => setPv('single');
+  $('pvTile').onclick = () => setPv('tile');
+  $('pvOffset').onclick = () => { pvOffset = !pvOffset; $('pvOffset').setAttribute('aria-pressed', pvOffset); drawPreview(); };
+  $('pvDark').checked = store.get('tandem.pvDark') === '1'; $('preview').classList.toggle('dark', $('pvDark').checked);
+  $('pvDark').onchange = e => { store.set('tandem.pvDark', e.target.checked ? '1' : '0'); $('preview').classList.toggle('dark', e.target.checked); };
+  function schedulePreview() { if (pvPending) return; pvPending = true; requestAnimationFrame(() => { pvPending = false; drawPreview(); }); }
+  function drawPreview() {
+    if (!doc || !W) return;
+    // the frame as it will ship: visible layers with their opacity, drafts included so you see proposals
+    off.width = W; off.height = H;
+    const g = off.getContext('2d'); g.clearRect(0, 0, W, H);
+    const f = frameAt(curFrame), img = g.createImageData(W, H), d = img.data;
+    for (const l of layers) {
+      if (!l.visible) continue;
+      const c = f && f.cels[l.id]; if (!c) continue;
+      const op = l.opacity ?? 1;
+      for (let i = 0; i < c.length; i++) {
+        const hex = colourOf(c[i]); if (!hex) continue;
+        const o = i * 4, a = op, da = d[o + 3] / 255, oa = a + da * (1 - a);
+        const r = parseInt(hex.slice(1, 3), 16), gg = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+        d[o] = (r * a + d[o] * da * (1 - a)) / oa; d[o + 1] = (gg * a + d[o + 1] * da * (1 - a)) / oa; d[o + 2] = (b * a + d[o + 2] * da * (1 - a)) / oa; d[o + 3] = oa * 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const n = pvMode === 'tile' ? 3 : 1, ox = pvOffset ? Math.floor(W / 2) : 0, oy = pvOffset ? Math.floor(H / 2) : 0;
+    for (const [id, k] of [['pv1', 1], ['pv2', 2]]) {
+      const c = $(id), dpr = window.devicePixelRatio || 1, cw = W * n * k, ch = H * n * k;
+      c.width = cw * dpr; c.height = ch * dpr; c.style.width = cw + 'px'; c.style.height = ch + 'px';
+      const x = c.getContext('2d'); x.setTransform(dpr * k, 0, 0, dpr * k, 0, 0); x.imageSmoothingEnabled = false;
+      // tiles (and the half offset) wrap around, so every edge meets the opposite one, as in a game map
+      for (let ty = -1; ty <= n; ty++) for (let tx = -1; tx <= n; tx++) {
+        if (n === 1 && !pvOffset && (tx || ty)) continue;
+        x.drawImage(off, tx * W - ox, ty * H - oy);
+      }
+    }
+  }
+
+  // ---- tile grid and snapping ----
+  const tile = () => (doc && doc.grid) || 0;
+  $('tileGrid').onchange = e => api('settings', { grid: Number(e.target.value) });
+  $('snapGrid').checked = store.get('tandem.snap') === '1';
+  $('snapGrid').onchange = e => store.set('tandem.snap', e.target.checked ? '1' : '0');
+  const snapOn = () => $('snapGrid').checked && tile() > 1;
+  const snapDown = v => (snapOn() ? Math.floor(v / tile()) * tile() : v);
+  const snapNear = v => (snapOn() ? Math.round(v / tile()) * tile() : v);
+
+  // ---- reference size ----
+  function refScale(img) {
+    const v = (refView.size || {})[refView.trace] ?? '1';
+    if (v === 'fit') return Math.min(W / img.width, H / img.height);
+    return Number(v) || 1;
+  }
+  $('refSize').onchange = e => { refView.size = refView.size || {}; refView.size[refView.trace] = e.target.value; saveView(); draw(); };
+
   // ---- tools ----
   const isBrush = () => ['pencil', 'eraser', 'dither', 'shade'].includes(tool);
   const isShape = () => ['line', 'rect', 'ellipse'].includes(tool);
@@ -1348,6 +1441,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
     $('refCount').textContent = refs().length || '';
     $('traceTools').hidden = !refView.trace;
+    if (refView.trace) $('refSize').value = (refView.size || {})[refView.trace] ?? '1';
   }
   const toggle = (arr, v) => { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); };
   async function addRefs(files) {
@@ -1462,16 +1556,23 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return `<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">${r}</svg>`;
   }
   document.querySelectorAll('[data-icon]').forEach(b => b.insertAdjacentHTML('afterbegin', iconSvg(ICONS[b.dataset.icon])));
+  function gridLinesTileOnly(s) {
+    const t = tile(); ctx.strokeStyle = 'rgba(22,34,30,.55)'; ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let x = t; x < W; x += t) { ctx.moveTo(x * s + .5, 0); ctx.lineTo(x * s + .5, H * s); }
+    for (let y = t; y < H; y += t) { ctx.moveTo(0, y * s + .5); ctx.lineTo(W * s, y * s + .5); }
+    ctx.stroke(); ctx.lineWidth = 1;
+  }
   function gridLines(c, w, h, s) {
     c.strokeStyle = 'rgba(20,32,28,.12)'; c.lineWidth = 1; c.beginPath();
     for (let x = 1; x < w; x++) { c.moveTo(x * s + .5, 0); c.lineTo(x * s + .5, h * s); }
     for (let y = 1; y < h; y++) { c.moveTo(0, y * s + .5); c.lineTo(w * s, y * s + .5); }
     c.stroke();
-    if (w >= 16 || h >= 16) { // every 8th line stronger, like a cutting mat
-      c.strokeStyle = 'rgba(20,32,28,.28)'; c.beginPath();
-      for (let x = 8; x < w; x += 8) { c.moveTo(x * s + .5, 0); c.lineTo(x * s + .5, h * s); }
-      for (let y = 8; y < h; y += 8) { c.moveTo(0, y * s + .5); c.lineTo(w * s, y * s + .5); }
-      c.stroke();
+    const t = c === ctx && tile() ? tile() : 8;
+    if (w >= 16 || h >= 16 || (c === ctx && tile())) { // stronger lines every tile (or every 8), like a cutting mat
+      c.strokeStyle = c === ctx && tile() ? 'rgba(22,34,30,.55)' : 'rgba(20,32,28,.28)'; c.lineWidth = c === ctx && tile() ? 1.5 : 1; c.beginPath();
+      for (let x = t; x < w; x += t) { c.moveTo(x * s + .5, 0); c.lineTo(x * s + .5, h * s); }
+      for (let y = t; y < h; y += t) { c.moveTo(0, y * s + .5); c.lineTo(w * s, y * s + .5); }
+      c.stroke(); c.lineWidth = 1;
     }
   }
   function draw() {
@@ -1499,15 +1600,16 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       for (const [x, y] of preview) { ctx.fillStyle = c || '#f7f9f6'; ctx.fillRect(x * s, y * s, s, s); }
     }
     if (showGrid && s >= 6) gridLines(ctx, W, H, s);
+    else if (tile()) { const keep = showGrid; ctx.save(); gridLinesTileOnly(s); ctx.restore(); }
     drawSelection(s);
     // The trace sits on top of the pixels, so it stays visible over finished areas.
     const ti = traceImg();
     if (ti) {
-      const [tx, ty] = tracePos();
+      const [tx, ty] = tracePos(), k = refScale(ti);
       ctx.save(); ctx.globalAlpha = $('refOpacity').value / 100; ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(ti, tx * s, ty * s, ti.width * s, ti.height * s); ctx.restore();
+      ctx.drawImage(ti, tx * s, ty * s, ti.width * k * s, ti.height * k * s); ctx.restore();
       ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--trace'); ctx.lineWidth = moveMode ? 2.5 : 1.5;
-      ctx.strokeRect(tx * s + .5, ty * s + .5, ti.width * s - 1, ti.height * s - 1); ctx.restore();
+      ctx.strokeRect(tx * s + .5, ty * s + .5, ti.width * k * s - 1, ti.height * k * s - 1); ctx.restore();
     }
     const now = performance.now();
     flashes = flashes.filter(f => now - f.t < 1400);
@@ -1527,7 +1629,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (mirY) { ctx.moveTo(0, H * s / 2); ctx.lineTo(W * s, H * s / 2); }
       ctx.stroke(); ctx.restore();
     }
-    drawRulers();
+    drawRulers(); schedulePreview();
     if (mark) { ctx.strokeStyle = '#14201c'; ctx.lineWidth = 2; ctx.strokeRect(mark[0] * s + 1, mark[1] * s + 1, s - 2, s - 2);
       ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 1; ctx.strokeRect(mark[0] * s + 3, mark[1] * s + 3, s - 6, s - 6); }
   }
@@ -1611,8 +1713,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   cv.addEventListener('pointermove', e => {
     const [x, y] = cellAt(e);
     if (traceDrag) { moveTrace(x - traceDrag.dx, y - traceDrag.dy); return; }
-    if (floatDrag) { float.x = x - floatDrag.dx; float.y = y - floatDrag.dy; draw(); return; }
-    if (selDrag) { sel = normRect(selDrag.x0, selDrag.y0, Math.max(0, Math.min(W - 1, x)), Math.max(0, Math.min(H - 1, y))); draw(); return; }
+    if (floatDrag) { float.x = snapNear(x - floatDrag.dx); float.y = snapNear(y - floatDrag.dy); draw(); return; }
+    if (selDrag) {
+      let x0 = selDrag.x0, y0 = selDrag.y0, x1 = Math.max(0, Math.min(W - 1, x)), y1 = Math.max(0, Math.min(H - 1, y));
+      if (snapOn()) { const t = tile(); const lo = (a, b) => Math.floor(Math.min(a, b) / t) * t, hi = (a, b) => Math.min((Math.floor(Math.max(a, b) / t) + 1) * t - 1, (a === x0 ? W : H) - 1);
+        [x0, x1] = [lo(x0, x1), Math.min(W - 1, hi(x0, x1))]; [y0, y1] = [lo(y0, y1), Math.min(H - 1, (Math.floor(Math.max(selDrag.y0, y1) / t) + 1) * t - 1)]; }
+      sel = normRect(x0, y0, x1, y1); draw(); return;
+    }
     if (x < 0 || y < 0 || x >= W || y >= H) { if (hover) { hover = null; draw(); } return; }
     if (!hover || hover[0] !== x || hover[1] !== y) { hover = [x, y]; $('coords').textContent = `${x}, ${y}`; sendCursor(x, y); }
     if (drag) {
@@ -1679,7 +1786,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (e.key === 'Escape' && (float || sel)) { e.preventDefault(); if (float) cancelFloat(); else { sel = null; draw(); } return; }
       if (e.shiftKey && ['H', 'V', 'R'].includes(e.key)) { e.preventDefault(); transform(e.key.toLowerCase()); return; }
       const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (arrow && (float || sel) && !e.altKey) { e.preventDefault(); if (lift()) { const n = e.shiftKey ? 8 : 1; float.x += arrow[0] * n; float.y += arrow[1] * n; draw(); } return; }
+      if (arrow && (float || sel) && !e.altKey) { e.preventDefault(); if (lift()) { const n = snapOn() ? tile() : e.shiftKey ? 8 : 1; float.x += arrow[0] * n; float.y += arrow[1] * n; draw(); } return; }
     }
     if ((e.metaKey || e.ctrlKey) && k === 'v') { e.preventDefault(); selPaste(); return; }
     if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); api(e.shiftKey ? 'redo' : 'undo', {}); return; }
@@ -1698,7 +1805,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   addEventListener('resize', () => { if (!store.get('tandem.zoom') && doc) { cell = fitCell(); layout(); } });
 
   // ---- start ----
-  setTool('pencil'); renderPeople(); loadRefs();
+  setTool('pencil'); renderPeople(); loadRefs(); setPv(pvMode);
   fetch('/api/docs').then(r => r.json()).then(list => {
     docs = list;
     if (!list.some(d => d.id === docId)) docId = list[0]?.id;
