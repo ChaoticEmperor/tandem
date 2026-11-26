@@ -69,6 +69,19 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 Every paint returns `{"ok": true, "changed": <pixels>, "version": <n>}`; an error returns
 `{"error": "…"}` saying what to change.
 
+## The MCP server
+
+`mcp/server.js` gives any MCP client Tandem as typed tools (`tandem_read`, `tandem_view` returns
+an image, `tandem_paint_rows`, `tandem_shape`, `tandem_palette`, `tandem_layers`, `tandem_frames`,
+`tandem_lint`, `tandem_compare`, `tandem_view_reference`, `tandem_export` …). It is registered for
+Claude at user level as `tandem`; elsewhere:
+
+```sh
+claude mcp add tandem --scope user -e TANDEM_URL=http://localhost:7480 -- node ~/PersonalProjects/tandem/mcp/server.js
+```
+
+Pass `author` on edits (or set `TANDEM_AUTHOR`) so the person sees who painted.
+
 ## The CLI
 
 `bin/tandem` wraps all of this (`TANDEM_URL`, `TANDEM_AUTHOR`, `TANDEM_DOC` or `--doc`).

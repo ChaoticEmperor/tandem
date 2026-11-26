@@ -43,9 +43,9 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Reference size: actual, fit the sprite, half, double, 4× (crop still to do)
 
 ## Phase 5: agents
-- [ ] Lint: stray and lone pixels, off-palette colours, banding, uneven line steps
-- [ ] Compare against a reference (side by side, size and colour stats)
-- [ ] MCP server wrapping the API
+- [x] Lint: stray pixels, doubled corners, lone specks, near-duplicate and unused colours (banding and uneven steps still to do)
+- [x] Compare against a reference PNG: size, shape, colours, dark share, fill, with notes
+- [x] MCP server wrapping the API (17 tools, registered for Claude at user level)
 - [ ] Test set of asset types (character, walk cycle, tile, prop) to grade agent output
 
 ## Phase 6: together and platform
