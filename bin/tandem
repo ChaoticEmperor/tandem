@@ -7,7 +7,7 @@ const BASE = (process.env.TANDEM_URL || 'http://localhost:7480').replace(/\/$/, 
 const AUTHOR = process.env.TANDEM_AUTHOR || 'agent';
 const TOKEN_H = process.env.TANDEM_TOKEN ? { 'x-tandem-token': process.env.TANDEM_TOKEN } : {};
 const flags = {}, pos = [];
-const BOOL = new Set(['json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft']); // flags that take no value
+const BOOL = new Set(['json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft', 'insert', 'flat', 'painted']); // flags that take no value
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   if (argv[i].startsWith('--')) { const [k, v] = argv[i].slice(2).split('='); flags[k] = v ?? (!BOOL.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true); }
@@ -51,6 +51,16 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   palette add <colour>... | replace <colour>... | set <slot> <colour> | remove <slot>... [--into s] | lock | unlock
     (replace moves each pixel to the nearest new colour; to recolour a slot in place, use set)
   palette lospec <name> [--append]     load a Lospec palette (replaces it unless --append)
+  palette ramp <colour|slot> [--steps 5] [--light 20,90] [--step 0.12] [--shift 20] [--flat] [--insert]
+                                 an OKLCH ramp with even lightness steps, dark to light (prints it; --insert adds it
+                                 around the base, darks before, lights after)
+  palette audit [--ramps 0-4;5,6,7]    each colour in OKLCH, and whether each ramp's lightness steps are even
+  palette swap <slot>=<colour>... [--copy [--name N]]  recolour slots in place, or into a new sprite
+  variant <name> <slot|#hex>=<colour>...            a recoloured copy (faction, biome, equipment); prints its id
+  dither <x> <y> <a> <b> <level> [--matrix 4] [--mode all]   fill a region with an ordered Bayer mix of a and b
+                                 (level 0 = all a .. 16 = all b for --matrix 4; 64 for 8)
+  gradient <x> <y> <w> <h> <colour> <colour>... [--dir down|up|right|left] [--matrix 4] [--painted]
+                                 a dithered gradient across a box (--painted: only over pixels already there)
   new <W>x<H> [--fill colour] [--keep] resize (--keep) or clear this sprite for everyone
   set <x> <y> <colour> [<x> <y> <colour> ...]
   rect <x> <y> <w> <h> <colour> [--outline]
@@ -63,8 +73,12 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   layers                         list layers (0 is the bottom)
   layers add <name> | rename <l> <name> | hide | show | lock | unlock | merge | remove <l>
   layers accept|reject <l>       accept a draft into its layer, or drop it
-  frames                         list frames;  frames add [after] [--copy] | remove <i> | time <i> <ms>
-  export <png|gif|sheet|json> <file> [--scale 4] [--frame i]
+  frames                         list frames;  frames add [after] [--copy] | remove <i> | time <i> <ms> | ticks <i> <n>
+                                 (ticks: 60 Hz display ticks, 4 = 15 fps, 5 = 12 fps, 6 = 10 fps; hold a pose with more)
+  loop <loop|pingpong|once|auto> how the animation plays (once holds the last frame; auto guesses from the name)
+  export <png|gif|sheet|json|godot|preview> <file|dir> [--scale 4] [--frame i] [--columns n] [--pad 1] [--extrude 1]
+                                 scale is whole numbers only. godot writes <dir>/<id>-sheet.png, <id>.tres and
+                                 README-godot.txt; preview is one frame upscaled to at least 512 px a side
   import <file.png> [more.png ...] [--name N] [--size 32x32]
                                  a PNG (a sheet splits into --size frames) or several PNGs as frames,
                                  in name order; prints the new sprite's id (--json for the details)
@@ -96,7 +110,31 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
       else if (sub === 'remove') brief(await call(D('palette'), { remove: pos.slice(1).map(n), ...(flags.into !== undefined ? { into: n(flags.into) } : {}) }));
       else if (sub === 'lock' || sub === 'unlock') await post(D('palette'), { locked: sub === 'lock' });
       else if (sub === 'lospec') await post(D('palette'), { lospec: a, mode: flags.append ? 'append' : 'replace' });
-      else die('palette [add <c>... | replace <c>... | set | remove | lock | unlock | lospec]');
+      else if (sub === 'ramp') {
+        if (a === undefined) die('palette ramp <colour|slot> [--steps 5] [--light lo,hi] [--shift deg] [--flat] [--insert]');
+        const ramp = { base: c(a), steps: flags.steps ? n(flags.steps) : 5, insert: !!flags.insert, ...(flags.flat ? { chroma: 'flat' } : {}),
+          ...(flags.shift !== undefined ? { hueShift: Number(flags.shift) } : {}), ...(flags.step !== undefined ? { step: Number(flags.step) } : {}),
+          ...(flags.light ? { lightness: String(flags.light).split(',').map(Number) } : {}) };
+        const j = await call(D('palette'), { ramp });
+        if (flags.json) console.log(JSON.stringify(j.ramp));
+        else for (const [i, st] of j.ramp.steps.entries()) console.log(`${st.hex}  L ${st.L.toFixed(3)}  C ${st.C.toFixed(3)}  h ${String(st.h).padStart(3)}${i === j.ramp.baseIndex && j.ramp.exactBase ? '  (base)' : ''}${j.ramp.slots ? `  slot ${j.ramp.slots[i]}` : ''}`);
+      }
+      else if (sub === 'audit') {
+        const j = await (await get(D('palette') + (flags.ramps ? '?ramps=' + encodeURIComponent(flags.ramps) : ''))).json();
+        if (flags.json) { console.log(JSON.stringify(j)); break; }
+        for (const k of j.colours) console.log(`${String(k.slot).padStart(3)}  ${k.hex}  L ${k.L.toFixed(3)}  C ${k.C.toFixed(3)}  h ${String(k.h).padStart(3)}`);
+        console.log(`\nramps (${j.source}):`);
+        for (const r of j.ramps) {
+          console.log(`  ${r.slots.join(',')}  ${r.even ? 'even' : 'UNEVEN'}  steps ${r.steps.join(' ')}  hue shift ${r.hueShift}°${r.note ? '  ' + r.note : ''}`);
+          for (const f of r.fixes || []) console.log(`      slot ${f.slot}: ${f.from} -> ${f.to} (L ${f.L})`);
+        }
+      }
+      else if (sub === 'swap') {
+        const pairs = pos.slice(1).map(x => x.split('='));
+        if (!pairs.length || pairs.some(p => p.length !== 2)) die('palette swap <slot>=<colour> ... [--copy [--name N]]');
+        await post(D('palette'), { swap: { from: pairs.map(p => c(p[0])), to: pairs.map(p => p[1]), ...(flags.copy || flags.name ? { copy: flags.name ? String(flags.name) : true } : {}) } });
+      }
+      else die('palette [add <c>... | replace <c>... | set | remove | lock | unlock | lospec | ramp | audit | swap]');
       break;
     }
     case 'status': {
@@ -157,11 +195,39 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
     }
     case 'frames': {
       const [sub, a, b] = pos;
-      if (!sub) { const s = await (await get(D('canvas'))).json(); s.frames.forEach((f, i) => console.log(`${String(i).padStart(3)}  ${f.duration} ms`)); break; }
+      if (!sub) { const s = await (await get(D('canvas'))).json(); s.frames.forEach((f, i) => console.log(`${String(i).padStart(3)}  ${f.duration} ms${f.ticks ? `  ${f.ticks} ticks` : '  (not a whole tick)'}`)); console.log(`plays: ${s.loop} (${s.loopSource})`); break; }
       if (sub === 'add') await post(D('frames'), { add: { after: a === undefined ? undefined : n(a), copy: !!flags.copy } });
       else if (sub === 'remove') await post(D('frames'), { remove: n(a) });
       else if (sub === 'time') await post(D('frames'), { set: { index: n(a), duration: n(b) } });
-      else die('frames [add [after] [--copy] | remove <i> | time <i> <ms>]');
+      else if (sub === 'ticks') await post(D('frames'), { set: { index: n(a), ticks: n(b) } });
+      else die('frames [add [after] [--copy] | remove <i> | time <i> <ms> | ticks <i> <n>]');
+      break;
+    }
+    case 'loop': {
+      const m = pos[0];
+      if (!['loop', 'pingpong', 'once', 'auto'].includes(m)) die('loop <loop|pingpong|once|auto>');
+      const j = await call(D('settings'), { loop: m === 'auto' ? null : m });
+      console.log(`plays: ${j.loop} (${j.loopSource})`);
+      if (j.warning) console.error('warning: ' + j.warning);
+      break;
+    }
+    case 'variant': {
+      const [name, ...rest] = pos, map = {};
+      for (const x of rest) { const [k, v] = x.split('='); if (!v) die('variant <name> <slot|#hex>=<colour> ...'); map[k] = v; }
+      if (!name || !rest.length) die('variant <name> <slot|#hex>=<colour> ...');
+      const j = await call(D('variant'), { name, map });
+      console.log(flags.json ? JSON.stringify(j) : j.id);
+      break;
+    }
+    case 'dither': {
+      if (pos.length < 5) die('dither <x> <y> <a> <b> <level> [--matrix 4] [--mode all]');
+      await paint('fill', { x: n(pos[0]), y: n(pos[1]), mode: flags.mode, dither: { a: c(pos[2]), b: c(pos[3]), level: n(pos[4]), matrix: flags.matrix ? n(flags.matrix) : 4 } });
+      break;
+    }
+    case 'gradient': {
+      if (pos.length < 6) die('gradient <x> <y> <w> <h> <colour> <colour>... [--dir down|up|right|left] [--matrix 4] [--painted]');
+      await paint('gradient', { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), colors: pos.slice(4).map(c), direction: flags.dir || 'down',
+        matrix: flags.matrix ? n(flags.matrix) : 4, ...(flags.painted ? { only: 'painted' } : {}) });
       break;
     }
     case 'import': {
@@ -185,10 +251,24 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
     }
     case 'export': {
       const [kind, out] = pos;
-      const routes = { png: 'canvas.png', gif: 'anim.gif', sheet: 'sheet.png', json: 'sheet.json' };
-      if (!routes[kind] || !out) die('export <png|gif|sheet|json> <file> [--scale 4] [--frame i]');
-      const q = `?scale=${flags.scale || 1}${flags.frame !== undefined ? `&frame=${flags.frame}` : ''}`;
-      fs.writeFileSync(out, Buffer.from(await (await get(D(routes[kind]) + q)).arrayBuffer()));
+      const routes = { png: 'canvas.png', gif: 'anim.gif', sheet: 'sheet.png', json: 'sheet.json', preview: 'preview.png' };
+      if ((!routes[kind] && kind !== 'godot') || !out) die('export <png|gif|sheet|json|godot|preview> <file|dir> [--scale 4] [--frame i] [--columns n] [--pad 1] [--extrude 1]');
+      const qs = new URLSearchParams();
+      if (kind !== 'preview') qs.set('scale', flags.scale || 1);
+      for (const k of ['frame', 'columns', 'pad', 'extrude']) if (flags[k] !== undefined) qs.set(k, flags[k]);
+      if (kind === 'godot') { // a folder ready to drop into a Godot project
+        const pathm = require('path'), id = DOC.replace(/[^a-z0-9-]/g, '');
+        fs.mkdirSync(out, { recursive: true });
+        if (flags.extrude === undefined) qs.set('extrude', 1); // engines want extruded sheets
+        const png = pathm.join(out, `${id}-sheet.png`), tres = pathm.join(out, `${id}.tres`);
+        fs.writeFileSync(png, Buffer.from(await (await get(D('sheet.png') + '?' + qs)).arrayBuffer()));
+        qs.set('texture', `res://${id}-sheet.png`);
+        fs.writeFileSync(tres, await (await get(D('godot.tres') + '?' + qs)).text());
+        fs.writeFileSync(pathm.join(out, 'README-godot.txt'), await (await get('/api/godot-readme')).text());
+        console.log([png, tres, pathm.join(out, 'README-godot.txt')].join('\n'));
+        break;
+      }
+      fs.writeFileSync(out, Buffer.from(await (await get(D(routes[kind]) + '?' + qs)).arrayBuffer()));
       console.log(out);
       break;
     }
