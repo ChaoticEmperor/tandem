@@ -208,7 +208,7 @@ function resolveTarget(doc, b, author) {
       if (doc.layers.length >= MAX_LAYERS) throw httpError(400, `A sprite can have at most ${MAX_LAYERS} layers.`);
       layer = { id: newId('l'), name: `Draft by ${author}`, visible: true, locked: false, opacity: 1, draft: author, target: into.id };
       doc.layers.push(layer);
-      structureChanged(doc, author);
+      structureChanged(doc, author, 'draft');
     }
   } else {
     layer = targetLayer(doc, b.layer);
@@ -346,7 +346,7 @@ function redo(doc, author) {
 }
 
 // ---------- layer and frame structure ----------
-function structureChanged(doc, author) { doc.version++; doc.updatedAt = Date.now(); save(doc); resetAll(doc, author); broadcastAll('docs', docList()); }
+function structureChanged(doc, author, why) { doc.version++; doc.updatedAt = Date.now(); save(doc); resetAll(doc, author, why); broadcastAll('docs', docList()); }
 function layerOp(doc, b, author) {
   const out = {};
   if (b.add !== undefined) {
@@ -394,7 +394,7 @@ function layerOp(doc, b, author) {
     if (!l.draft && doc.layers.filter(x => !x.draft).length === 1) throw httpError(400, 'This is the only layer. Add another before deleting it.');
     removeLayer(doc, l);
   }
-  structureChanged(doc, author);
+  structureChanged(doc, author, b.accept !== undefined ? 'accept' : b.reject !== undefined ? 'reject' : 'layers');
   return { ...out, layers: doc.layers };
 }
 function removeLayer(doc, l) {
@@ -428,7 +428,7 @@ function frameOp(doc, b, author) {
     doc.frames.splice(doc.frames.indexOf(f), 1);
     doc.history = doc.history.filter(h => h.frame !== f.id);
   }
-  structureChanged(doc, author);
+  structureChanged(doc, author, 'frames');
   return { ...out, frames: doc.frames.map(f => ({ id: f.id, duration: f.duration })) };
 }
 
@@ -509,7 +509,7 @@ function touch(doc, author, i, kind) {
 function sse(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
 function broadcast(doc, event, data) { for (const res of doc.clients) sse(res, event, data); }
 function broadcastAll(event, data) { for (const res of allClients) sse(res, event, data); }
-function resetAll(doc, author) { broadcast(doc, 'reset', { ...state(doc), author }); }
+function resetAll(doc, author, why) { broadcast(doc, 'reset', { ...state(doc), author, why }); }
 setInterval(() => {
   for (const res of allClients) res.write(': ping\n\n');
   const now = Date.now();
@@ -759,7 +759,7 @@ async function docRoute(req, res, url, doc, route) {
       }
       Object.assign(doc, { width: w, height: h, history: [] });
       doc.redo.clear();
-      structureChanged(doc, author);
+      structureChanged(doc, author, b.keep ? 'resize' : 'clear');
       return send(res, 200, { ok: true, width: w, height: h, version: doc.version });
     }
     if (route === 'palette') return send(res, 200, { ok: true, ...(await paletteOp(doc, b)) });

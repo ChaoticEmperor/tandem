@@ -213,6 +213,35 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .refcard figcaption { position: absolute; top: 100%; left: 0; margin-top: 6px; color: var(--mat-ink); font-size: var(--t-xs); white-space: nowrap; }
 .refcard::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; background: var(--trace); border-radius: 2px; opacity: .8; }
 
+/* ---- stage: the mat above, the frame timeline below ---- */
+.stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.timeline { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); background: var(--paper); border-top: 1px solid var(--line); min-width: 0; flex-wrap: wrap; }
+.frames { list-style: none; margin: 0; padding: 2px; display: flex; gap: 6px; overflow-x: auto; flex: 1 1 200px; min-width: 0; overscroll-behavior: contain; }
+.fr { position: relative; flex: none; width: 52px; height: 52px; padding: 0; border-radius: var(--r-m); border: 1px solid var(--line); background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; display: grid; place-items: center; transition: border-color .12s, transform .08s; }
+.fr:hover { border-color: var(--ink); }
+.fr:active { transform: translateY(1px); }
+.fr[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.fr canvas { image-rendering: pixelated; max-width: 44px; max-height: 44px; }
+.fr b { position: absolute; left: 3px; top: 2px; font-size: 10px; font-weight: 700; color: var(--ink); background: rgba(241,243,238,.85); border-radius: 3px; padding: 0 3px; font-variant-numeric: tabular-nums; }
+.timeline .dur { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--muted); white-space: nowrap; }
+.timeline .dur input { width: 72px; }
+
+/* layers */
+.layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.layer { display: grid; grid-template-columns: 28px 28px minmax(0, 1fr); gap: 2px; align-items: center; border-radius: var(--r-m); padding: 2px; }
+.layer.active { background: var(--paper-2); box-shadow: inset 3px 0 0 var(--ink); }
+.layer.draft { background: #fbe9ef; box-shadow: inset 3px 0 0 var(--trace); }
+.layer .ico { width: 28px; height: 28px; border: 0; background: transparent; border-radius: var(--r-s); display: grid; place-items: center; color: var(--muted); padding: 0; }
+.layer .ico:hover { background: rgba(0,0,0,.06); color: var(--ink); }
+.layer .ico[aria-pressed="true"] { color: var(--ink); }
+.layer .ico svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
+.layer .nm { text-align: left; border: 0; background: transparent; font-size: var(--t-s); font-weight: 600; padding: 4px 6px; border-radius: var(--r-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 28px; }
+.layer .nm:hover { background: rgba(0,0,0,.05); }
+.layer.hidden .nm { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(0,0,0,.25); }
+.layer .acts { grid-column: 3; display: flex; gap: 4px; padding: 0 0 4px 6px; }
+.icon-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.icon-row .btn { padding: 4px 6px; }
+
 /* ---- status bar ---- */
 .bar {
   display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s3); min-width: 0;
@@ -226,6 +255,7 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .bar .zoom button:hover { background: rgba(255,255,255,.1); }
 .bar .zoom .fit { width: auto; padding: 0 6px; }
 .bar .zoom output { min-width: 30px; text-align: center; color: #fff; font-weight: 700; }
+.bar .where { color: #fff; }
 .bar .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mat-dim); }
 .bar .msg.bad { color: #ffd2cc; font-weight: 700; }
 .bar .conn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #7fd39a; }
@@ -296,6 +326,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     </div>
     <span class="sep" aria-hidden="true"></span>
     <button class="rail-btn" id="undo" data-icon="undo" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
+    <button class="rail-btn" id="redo" data-icon="redo" aria-label="Redo" aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z"><span class="tip">Redo</span></button>
     <button class="rail-btn" id="gridBtn" data-icon="grid" aria-label="Grid lines" aria-pressed="true" aria-keyshortcuts="#"><span class="tip">Grid lines (#)</span></button>
   </nav>
 
@@ -367,10 +398,24 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <button class="btn" id="deleteDoc">Delete sprite</button>
         </div>
         <p class="hint">Clear empties this sprite for everyone. A deleted sprite moves to the project's trash folder.</p>
+        <div class="sub" style="border-top:1px dashed var(--line);padding-top:12px">
+          <div class="row" style="margin-bottom:8px">
+            <label for="expScale" style="font-size:13px;font-weight:600">Export at</label>
+            <select id="expScale"><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select>
+          </div>
+          <div class="row">
+            <a class="btn" id="expPng" download>Frame PNG</a>
+            <a class="btn" id="expGif" download>GIF</a>
+            <a class="btn" id="expSheet" download>Sprite sheet</a>
+            <a class="btn" id="expJson" download>Sheet data</a>
+          </div>
+          <p class="hint" style="margin-top:8px">The sprite sheet puts every frame in a row; the sheet data is the frame positions and times, in the format Aseprite and most game engines read. Drafts are left out.</p>
+        </div>
       </div>
     </details>
   </aside>
 
+  <div class="stage">
   <div class="mat" id="mat">
     <div class="board" id="board">
       <canvas class="ruler x" id="rulerX" aria-hidden="true"></canvas>
@@ -380,8 +425,36 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <p class="vh" id="cvHelp">Arrow keys move the cursor, Shift with an arrow moves 8 pixels. Space or Enter uses the current tool. For Line and Box, press Space at each end. Escape cancels.</p>
     <div class="refshelf" id="refShelf"></div>
   </div>
+  <div class="timeline" role="group" aria-label="Frames">
+    <button class="btn" id="play" aria-pressed="false" aria-keyshortcuts="Enter">Play</button>
+    <ol class="frames" id="frameList" aria-label="Frames"></ol>
+    <button class="btn" id="addFrame" title="Adds a copy of this frame after it">Add frame</button>
+    <button class="btn" id="delFrame">Delete frame</button>
+    <label class="dur">Shows for <input type="number" id="frameDur" min="10" max="10000" step="10" inputmode="numeric"> ms</label>
+    <label class="toggle"><input type="checkbox" id="onion"> Onion skin</label>
+  </div>
+  </div>
 
-  <aside class="panel right" aria-label="Activity">
+  <aside class="panel right" aria-label="Layers and activity">
+    <section class="group">
+      <h2>Layers <span class="count" id="layerCount"></span></h2>
+      <div class="body">
+        <ul class="layers" id="layerList" aria-label="Layers, top first"></ul>
+        <div class="icon-row">
+          <button class="btn" id="addLayer">Add</button>
+          <button class="btn" id="dupLayer">Duplicate</button>
+          <button class="btn" id="upLayer" aria-label="Move layer up">Up</button>
+          <button class="btn" id="downLayer" aria-label="Move layer down">Down</button>
+        </div>
+        <div class="icon-row">
+          <button class="btn" id="renameLayer">Rename</button>
+          <button class="btn" id="mergeLayer">Merge down</button>
+          <button class="btn" id="delLayer">Delete</button>
+        </div>
+        <label class="toggle" for="layerOpacity">Opacity <output id="opVal" style="margin-left:auto;font-variant-numeric:tabular-nums">100%</output></label>
+        <input type="range" id="layerOpacity" min="0" max="100" value="100">
+      </div>
+    </section>
     <section class="group">
       <h2 id="feedHead">Activity</h2>
       <div class="body"><ul class="feed" id="feed" role="log" aria-labelledby="feedHead"><li class="empty">Edits from you, other people and agents appear here.</li></ul></div>
@@ -403,6 +476,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <button id="zoomFit" class="fit">Fit</button>
     <input type="range" id="zoom" min="2" max="48" value="16" class="vh" tabindex="-1" aria-hidden="true">
   </span>
+  <span class="where" id="where"></span>
   <span class="msg" id="status" role="status" aria-live="polite"></span>
   <span class="conn" id="conn" role="status" aria-live="polite">Connecting…</span>
 </footer>
@@ -441,7 +515,28 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 
   // ---- state ----
   let doc = null;                 // {id, name, width, height, palette, locked}
-  let W = 0, H = 0, px = [];      // px holds palette slots (-1 empty)
+  let W = 0, H = 0, px = [];      // px: the current frame flattened (all visible layers), palette slots, -1 empty
+  let layers = [], frames = [], curLayer = null, curFrame = 0, playing = null;
+  let onion = store.get('tandem.onion') === '1';
+  const activeLayer = () => layers.find(l => l.id === curLayer);
+  const frameAt = i => frames[i];
+  function celOf(f, lid, create) { if (!f) return null; if (!f.cels[lid] && create) f.cels[lid] = new Array(W * H).fill(EMPTY); return f.cels[lid] || null; }
+  function flatten(f) {
+    const out = new Array(W * H).fill(EMPTY);
+    if (!f) return out;
+    for (const l of layers) { if (!l.visible) continue; const c = f.cels[l.id]; if (!c) continue; for (let i = 0; i < out.length; i++) if (c[i] !== EMPTY) out[i] = c[i]; }
+    return out;
+  }
+  const recomposite = () => { px = flatten(frameAt(curFrame)); };
+  const at = () => ({ layer: curLayer, frame: curFrame });
+  // Painting goes to the active layer; a locked or hidden one says so instead of silently doing nothing.
+  function canPaint() {
+    const l = activeLayer();
+    if (!l) return false;
+    if (l.locked) { note(`“${l.name}” is locked. Unlock it in Layers, or pick another layer.`, true); return false; }
+    if (!l.visible) { note(`“${l.name}” is hidden. Show it in Layers to paint on it.`, true); return false; }
+    return true;
+  }
   let docs = [];
   let docId = params.get('doc') || store.get('tandem.doc') || null;
   let cell = Number(store.get('tandem.zoom')) || 0;
@@ -471,7 +566,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   const pending = new Map(); let flushTimer = null;
   function queuePixel(x, y, s) {
     if (x < 0 || y < 0 || x >= W || y >= H) return;
-    px[y * W + x] = s; pending.set(y * W + x, s);
+    const c = celOf(frameAt(curFrame), curLayer, true);
+    c[y * W + x] = s; pending.set(y * W + x, s); recomposite();
     if (!flushTimer) flushTimer = setTimeout(flush, 40);
   }
   function flush() {
@@ -479,7 +575,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (!pending.size) return;
     const pixels = [...pending].map(([i, s]) => [i % W, Math.floor(i / W), s]);
     pending.clear();
-    api('pixels', { pixels });
+    api('pixels', { pixels, ...at() });
     draw();
   }
   let lastCursor = 0;
@@ -504,10 +600,15 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const s = JSON.parse(e.data);
       const resized = !doc || doc.width !== s.width || doc.height !== s.height || doc.id !== s.id;
       doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
-      W = s.width; H = s.height; px = s.pixels.slice();
+      W = s.width; H = s.height; layers = s.layers; frames = s.frames;
+      if (!layers.some(l => l.id === curLayer)) curLayer = ([...layers].reverse().find(l => !l.draft) || layers[layers.length - 1]).id;
+      curFrame = Math.min(curFrame, frames.length - 1);
+      recomposite(); renderLayers(); renderFrames();
       $('w').value = W; $('h').value = H; $('lock').checked = s.locked;
       if (slot >= doc.palette.length) slot = doc.palette.length ? 0 : EMPTY;
-      if (s.author) log(s.author, `reset the sprite to ${W}×${H}`);
+      const said = { resize: `resized the sprite to ${W}×${H}`, clear: 'cleared the sprite', frames: 'changed the frames', layers: 'changed the layers',
+        accept: 'accepted a draft', reject: 'rejected a draft', draft: 'started a draft' }[s.why];
+      if (s.author && said) log(s.author, said);
       if (resized) { kcur = null; kanchor = null; if (!store.get('tandem.zoom')) cell = fitCell(); }
       if (!cell) cell = fitCell();
       renderPalette(); renderDocs(); layout();
@@ -516,11 +617,16 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     es.addEventListener('op', e => {
       const d = JSON.parse(e.data);
       const mine = d.author === me;
-      for (const [x, y, s] of d.pixels) {
+      const f = frames.find(fr => fr.id === d.frame), here = f === frameAt(curFrame);
+      const cel = celOf(f, d.layer, true);
+      const myStroke = mine && d.layer === curLayer && here;
+      if (cel) for (const [x, y, s] of d.pixels) {
         const i = y * W + x;
-        if (!(mine && pending.has(i))) px[i] = s;
-        if (!mine) flashes.push({ x, y, color: tagOf(d.author), t: performance.now() });
+        if (!(myStroke && pending.has(i))) cel[i] = s;
+        if (!mine && here) flashes.push({ x, y, color: tagOf(d.author), t: performance.now() });
       }
+      if (here) recomposite();
+      updateThumb(frames.indexOf(f));
       log(d.author, describe(d));
       draw(); if (flashes.length) animate();
     });
@@ -568,6 +674,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     e.preventDefault();
     const name = $('docName').value.trim();
     if (!name) { $('docErr').textContent = 'Give the sprite a name.'; $('docName').focus(); return; }
+    if (dlgMode === 'layer') {
+      if (await layerApi({ set: { id: curLayer, name } })) dlg.close();
+      return;
+    }
     if (dlgMode === 'rename') {
       const j = await post('/api/docs/rename', { id: doc.id, name });
       if (j) { doc.name = j.name; document.title = `${j.name} · Tandem`; dlg.close(); }
@@ -692,6 +802,119 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     choosePal(j); $('lospecName').value = ''; note(`Found ${j.name}.`);
   };
 
+  // ---- layers ----
+  const EYE = ['............', '....####....', '..##....##..', '.#...##...#.', '#...####...#', '#...####...#', '.#...##...#.', '..##....##..', '....####....', '............'];
+  const EYE_OFF = ['#...........', '.#..####....', '..##....##..', '.#.#.##...#.', '#...####...#', '#...####...#', '.#...###..#.', '..##....##..', '....####.#..', '..........#.'];
+  const LOCK = ['....####....', '...#....#...', '...#....#...', '..########..', '..#......#..', '..#..##..#..', '..#..##..#..', '..#......#..', '..########..', '............'];
+  const UNLOCK = ['....####....', '...#....#...', '...#........', '..########..', '..#......#..', '..#......#..', '..#......#..', '..#......#..', '..########..', '............'];
+  const layerApi = body => api('layers', body);
+  function renderLayers() {
+    const ul = $('layerList'); ul.innerHTML = '';
+    for (const l of [...layers].reverse()) {
+      const li = document.createElement('li');
+      li.className = 'layer' + (l.id === curLayer ? ' active' : '') + (l.draft ? ' draft' : '') + (l.visible ? '' : ' hidden');
+      const ico = (rows, pressed, label, fn) => { const b = document.createElement('button'); b.className = 'ico'; b.innerHTML = iconSvg(rows); b.setAttribute('aria-pressed', pressed); b.setAttribute('aria-label', label); b.title = label; b.onclick = fn; return b; };
+      li.append(
+        ico(l.visible ? EYE : EYE_OFF, l.visible, `${l.visible ? 'Hide' : 'Show'} layer ${l.name}`, () => layerApi({ set: { id: l.id, visible: !l.visible } })),
+        ico(l.locked ? LOCK : UNLOCK, l.locked, `${l.locked ? 'Unlock' : 'Lock'} layer ${l.name}`, () => layerApi({ set: { id: l.id, locked: !l.locked } })));
+      const nm = document.createElement('button'); nm.className = 'nm'; nm.textContent = l.name; nm.title = l.name;
+      nm.setAttribute('aria-pressed', l.id === curLayer); nm.setAttribute('aria-label', `Paint on ${l.name}`);
+      nm.onclick = () => { flush(); curLayer = l.id; renderLayers(); };
+      li.appendChild(nm);
+      if (l.draft) {
+        const acts = document.createElement('div'); acts.className = 'acts';
+        const target = layers.find(x => x.id === l.target);
+        const ok = document.createElement('button'); ok.className = 'chip'; ok.textContent = 'Accept'; ok.setAttribute('aria-label', `Accept ${l.name} into ${target ? target.name : 'its layer'}`);
+        ok.onclick = async () => { if (await layerApi({ accept: l.id })) log(me, `accepted ${l.name}`); };
+        const no = document.createElement('button'); no.className = 'chip'; no.textContent = 'Reject';
+        armed(no, 'Sure?', async () => { if (await layerApi({ reject: l.id })) log(me, `rejected ${l.name}`); });
+        acts.append(ok, no); li.appendChild(acts);
+      }
+      ul.appendChild(li);
+    }
+    const a = activeLayer(), idx = layers.indexOf(a), real = layers.filter(l => !l.draft).length;
+    $('layerCount').textContent = layers.length;
+    $('upLayer').disabled = idx >= layers.length - 1; $('downLayer').disabled = idx <= 0;
+    $('mergeLayer').disabled = idx <= 0 || !!(a && a.draft);
+    $('delLayer').disabled = real <= 1 && !(a && a.draft);
+    $('layerOpacity').value = Math.round(((a && a.opacity) ?? 1) * 100); $('opVal').textContent = `${$('layerOpacity').value}%`;
+    updateWhere();
+  }
+  $('addLayer').onclick = async () => { const j = await layerApi({ add: { above: curLayer } }); if (j && j.layer) { curLayer = j.layer; renderLayers(); } };
+  $('dupLayer').onclick = async () => { const j = await layerApi({ duplicate: curLayer }); if (j && j.layer) { curLayer = j.layer; renderLayers(); } };
+  $('upLayer').onclick = () => layerApi({ move: { id: curLayer, to: layers.indexOf(activeLayer()) + 1 } });
+  $('downLayer').onclick = () => layerApi({ move: { id: curLayer, to: layers.indexOf(activeLayer()) - 1 } });
+  $('mergeLayer').onclick = async () => { const j = await layerApi({ merge: curLayer }); if (j && j.layer) { curLayer = j.layer; renderLayers(); } };
+  armed($('delLayer'), 'Delete it?', () => layerApi({ remove: curLayer }));
+  $('layerOpacity').oninput = e => { const l = activeLayer(); if (l) { l.opacity = e.target.value / 100; $('opVal').textContent = `${e.target.value}%`; draw(); } };
+  $('layerOpacity').onchange = e => layerApi({ set: { id: curLayer, opacity: e.target.value / 100 } });
+  $('renameLayer').onclick = () => {
+    dlgMode = 'layer'; $('docDialogHead').textContent = 'Rename layer'; $('docSubmit').textContent = 'Rename layer';
+    $('docName').value = activeLayer().name; $('docErr').textContent = ''; $('docSize').hidden = true; dlg.showModal(); $('docName').select();
+  };
+
+  // ---- frames ----
+  const thumbs = [];
+  function renderFrames() {
+    const ol = $('frameList'); ol.innerHTML = ''; thumbs.length = 0;
+    frames.forEach((f, i) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button'); b.className = 'fr'; b.setAttribute('aria-pressed', i === curFrame);
+      b.setAttribute('aria-label', `Frame ${i + 1}, ${f.duration} ms`);
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const k = 44 / Math.max(W, H); c.style.width = Math.max(1, Math.round(W * k)) + 'px'; c.style.height = Math.max(1, Math.round(H * k)) + 'px';
+      const n = document.createElement('b'); n.textContent = i + 1;
+      b.append(c, n); b.onclick = () => goFrame(i);
+      li.appendChild(b); ol.appendChild(li); thumbs.push(c);
+      updateThumb(i);
+    });
+    $('delFrame').disabled = frames.length <= 1;
+    $('frameDur').value = frameAt(curFrame) ? frameAt(curFrame).duration : 100;
+    ol.children[curFrame]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    updateWhere(); updateExports();
+  }
+  function updateThumb(i) {
+    const c = thumbs[i]; if (!c || !frames[i]) return;
+    const g = c.getContext('2d'), img = g.createImageData(W, H), flat = flatten(frames[i]);
+    for (let p = 0; p < flat.length; p++) {
+      const hex = colourOf(flat[p]); if (!hex) continue;
+      img.data[p * 4] = parseInt(hex.slice(1, 3), 16); img.data[p * 4 + 1] = parseInt(hex.slice(3, 5), 16); img.data[p * 4 + 2] = parseInt(hex.slice(5, 7), 16); img.data[p * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }
+  function goFrame(i) {
+    if (!frames.length) return;
+    flush();
+    curFrame = (i + frames.length) % frames.length;
+    recomposite(); renderFrames(); draw();
+  }
+  $('addFrame').onclick = async () => { const j = await api('frames', { add: { after: curFrame, copy: true } }); if (j && j.frame !== undefined) { curFrame = j.frame; recomposite(); renderFrames(); draw(); } };
+  armed($('delFrame'), 'Delete it?', () => api('frames', { remove: curFrame }));
+  $('frameDur').onchange = e => { const v = Math.round(Number(e.target.value)); if (v >= 10 && v <= 10000) api('frames', { set: { index: curFrame, duration: v } }); else note('A frame shows for 10 to 10,000 ms.', true); };
+  $('onion').checked = onion;
+  $('onion').onchange = e => { onion = e.target.checked; store.set('tandem.onion', onion ? '1' : '0'); draw(); };
+  $('play').onclick = () => {
+    if (playing) { clearTimeout(playing); playing = null; $('play').textContent = 'Play'; $('play').setAttribute('aria-pressed', 'false'); draw(); return; }
+    if (frames.length < 2) { note('Add a second frame to play an animation.'); return; }
+    $('play').textContent = 'Stop'; $('play').setAttribute('aria-pressed', 'true');
+    const step = () => { goFrame(curFrame + 1); playing = setTimeout(step, frameAt(curFrame).duration); };
+    playing = setTimeout(step, frameAt(curFrame).duration);
+  };
+  function updateWhere() {
+    const l = activeLayer();
+    $('where').textContent = l ? `Frame ${curFrame + 1}/${frames.length}, ${l.name}` : '';
+  }
+  // ---- export ----
+  function updateExports() {
+    if (!doc) return;
+    const sc = $('expScale').value, b = `/api/d/${encodeURIComponent(doc.id)}`;
+    $('expPng').href = `${b}/canvas.png?frame=${curFrame}&scale=${sc}&download`;
+    $('expGif').href = `${b}/anim.gif?scale=${sc}&download`;
+    $('expSheet').href = `${b}/sheet.png?scale=${sc}&download`;
+    $('expJson').href = `${b}/sheet.json?scale=${sc}&download`;
+  }
+  $('expScale').onchange = updateExports;
+
   // ---- tools ----
   function setTool(t) {
     tool = t; kanchor = null; preview = null;
@@ -720,6 +943,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('zoomOut').onclick = () => setZoom(cell - (cell <= 8 ? 1 : 2));
   $('zoomFit').onclick = () => { try { localStorage.removeItem('tandem.zoom'); } catch {} cell = fitCell(); layout(); };
   $('undo').onclick = () => api('undo', {});
+  $('redo').onclick = () => api('redo', {});
 
   function sizeInputs() {
     const w = Number($('w').value), h = Number($('h').value);
@@ -887,6 +1111,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     line:   ['..........##', '.........##.', '........##..', '.......##...', '......##....', '.....##.....', '....##......', '...##.......', '..##........', '.##.........', '##..........', '#...........'],
     rect:   ['############', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '############'],
     undo:   ['....#.......', '...##.......', '..#######...', '.########+..', '..##.....#+.', '...#......#.', '..........#.', '..........#.', '.........#..', '.......##...', '..######....', '............'],
+    redo:   ['.......#....', '.......##...', '...#######..', '..+########.', '.+#.....##..', '.#......#...', '.#..........', '.#..........', '..#.........', '...##.......', '....######..', '............'],
     grid:   ['#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..'],
   };
   function iconSvg(rows) {
@@ -918,7 +1143,18 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     for (let y = 0; y < H * s; y += k) for (let x = 0; x < W * s; x += k) {
       ctx.fillStyle = ((x / k + y / k) & 1) ? '#e4e8e3' : '#f7f9f6'; ctx.fillRect(x, y, k, k);
     }
-    for (let i = 0; i < px.length; i++) { const c = colourOf(px[i]); if (c) { ctx.fillStyle = c; ctx.fillRect((i % W) * s, Math.floor(i / W) * s, s, s); } }
+    const paint = (slots, alpha) => {
+      ctx.globalAlpha = alpha;
+      for (let i = 0; i < slots.length; i++) { const c = colourOf(slots[i]); if (c) { ctx.fillStyle = c; ctx.fillRect((i % W) * s, Math.floor(i / W) * s, s, s); } }
+      ctx.globalAlpha = 1;
+    };
+    // Onion skin: the frames either side, faint, under this one.
+    if (onion && !playing) {
+      if (frameAt(curFrame - 1)) paint(flatten(frameAt(curFrame - 1)), .22);
+      if (frameAt(curFrame + 1)) paint(flatten(frameAt(curFrame + 1)), .12);
+    }
+    const f = frameAt(curFrame);
+    for (const l of layers) { if (!l.visible) continue; const c = f && f.cels[l.id]; if (c) paint(c, l.opacity ?? 1); }
     if (preview) {
       const c = colourOf(drag && drag.erase ? EMPTY : slot);
       for (const [x, y] of preview) { ctx.fillStyle = c || '#f7f9f6'; ctx.fillRect(x * s, y * s, s, s); }
@@ -986,9 +1222,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   };
   function commitShape(x0, y0, x1, y1, erase) {
     const s = erase ? EMPTY : slot;
-    if (tool === 'line') api('line', { x0, y0, x1, y1, color: s });
-    else api('rect', { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0) + 1, h: Math.abs(y1 - y0) + 1, color: s, outline: true });
-    for (const [x, y] of (tool === 'line' ? lineCells : rectCells)(x0, y0, x1, y1)) if (x >= 0 && y >= 0 && x < W && y < H) px[y * W + x] = s;
+    if (!canPaint()) return;
+    if (tool === 'line') api('line', { x0, y0, x1, y1, color: s, ...at() });
+    else api('rect', { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0) + 1, h: Math.abs(y1 - y0) + 1, color: s, outline: true, ...at() });
+    const c = celOf(frameAt(curFrame), curLayer, true);
+    for (const [x, y] of (tool === 'line' ? lineCells : rectCells)(x0, y0, x1, y1)) if (x >= 0 && y >= 0 && x < W && y < H) c[y * W + x] = s;
+    recomposite();
   }
   function pick(x, y) { const s = px[y * W + x]; if (s !== undefined && s !== EMPTY) { selectSlot(s); note(`Picked colour ${s + 1}`); } }
 
@@ -1003,7 +1242,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if ((moveMode || e.altKey) && traceImg()) { const [tx, ty] = tracePos(); traceDrag = { dx: x - tx, dy: y - ty }; return; }
     const erase = e.button === 2 || tool === 'eraser';
     if (tool === 'picker') { pick(x, y); return; }
-    if (tool === 'fill') { api('fill', { x, y, color: e.button === 2 ? EMPTY : slot }); return; }
+    if (tool === 'fill') { if (canPaint()) api('fill', { x, y, color: e.button === 2 ? EMPTY : slot, ...at() }); return; }
+    if (!canPaint()) return;
     drag = { x0: x, y0: y, x, y, erase };
     if (tool === 'pencil' || tool === 'eraser') queuePixel(x, y, erase ? EMPTY : slot);
     else preview = [[x, y]];
@@ -1050,8 +1290,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       const [x, y] = kcur;
-      if (tool === 'pencil' || tool === 'eraser') { queuePixel(x, y, tool === 'eraser' ? EMPTY : slot); flush(); }
-      else if (tool === 'fill') api('fill', { x, y, color: slot });
+      if (tool === 'pencil' || tool === 'eraser') { if (canPaint()) { queuePixel(x, y, tool === 'eraser' ? EMPTY : slot); flush(); } }
+      else if (tool === 'fill') { if (canPaint()) api('fill', { x, y, color: slot, ...at() }); }
       else if (tool === 'picker') pick(x, y);
       else if (!kanchor) { kanchor = [x, y]; preview = [[x, y]]; note(`Start set at ${x}, ${y}. Move, then press Space again.`); }
       else { commitShape(kanchor[0], kanchor[1], x, y, false); kanchor = null; preview = null; }
@@ -1063,7 +1303,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   addEventListener('keydown', e => {
     if (e.target.matches('input, select, textarea') || dlg.open) return;
     const k = e.key.toLowerCase();
-    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); api('undo', {}); return; }
+    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); api(e.shiftKey ? 'redo' : 'undo', {}); return; }
+    if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); api('redo', {}); return; }
+    if (k === ',' || k === '.') { e.preventDefault(); goFrame(curFrame + (k === ',' ? -1 : 1)); return; }
+    if (e.key === 'Enter' && e.target === document.body) { $('play').click(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = { b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect' }[k];
     if (t) setTool(t);

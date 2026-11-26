@@ -17,12 +17,13 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Localhost-only by default
 - [x] API tests (`npm test`)
 
-## Phase 2: layers and frames
-- [ ] Layers: show/hide, lock, opacity, reorder, merge; agents address a layer
-- [ ] Frames and a timeline: add, duplicate, delete, timing, playback
-- [ ] Onion skin
-- [ ] Sprite sheet + JSON export, by frame and layer; animated GIF
-- [ ] Agent drafts: paint into a proposal layer the person accepts or rejects
+## Phase 2: layers and frames (done)
+- [x] Layers: show/hide, lock, opacity, reorder, duplicate, merge; agents address a layer
+- [x] Frames and a timeline: add (copy), delete, timing, playback
+- [x] Onion skin
+- [x] Sprite sheet + JSON export; animated GIF; frame PNG
+- [x] Agent drafts: paint into a proposal layer the person accepts or rejects
+- [x] Redo (per author)
 
 ## Phase 3: drawing tools
 - [ ] Pixel-perfect pencil (no doubled corners)
@@ -47,7 +48,7 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [ ] Test set of asset types (character, walk cycle, tile, prop) to grade agent output
 
 ## Phase 6: together and platform
-- [ ] Conflict marking when two people edit the same pixel; cross-author history; redo
+- [ ] Conflict marking when two people edit the same pixel; cross-author history
 - [ ] Live strokes and selections of others; follow mode; notes panel
 - [ ] Large maps in chunks, then tilemaps
 - [ ] History that survives a restart (snapshots)

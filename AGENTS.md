@@ -1,8 +1,8 @@
 # Tandem: notes for agents
 
 Tandem is a shared pixel editor. A person paints in the browser while you paint through this
-API, and each sees the other's strokes live. A project holds several **sprites**, each with its
-own size, **palette** and pixels.
+API, and each sees the other's strokes live. A project holds several **sprites**. Each sprite has
+its own size and **palette**, plus **layers** (index 0 is the bottom) and **frames** (from 0).
 
 - Coordinates: `x` right, `y` down, from `0,0` at the top left.
 - A colour is `#rgb`, `#rrggbb`, `#rrggbbaa`, a **palette slot number**, or `null` (clear).
@@ -23,13 +23,26 @@ own size, **palette** and pixels.
 Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<route>` (or
 `/api/<route>?doc=<id>`) reaches the default sprite, `main`.
 
+## Layers, frames and drafts
+
+- Every paint call takes `"layer"` (index, id or name) and `"frame"` (index). Without them it lands
+  on the top layer of frame 0. A locked layer refuses edits (409).
+- **Drafts:** add `"draft": true` and your strokes go to your own draft layer ("Draft by <you>"),
+  shown on top to everyone. The person accepts it (merged into the layer you aimed at) or rejects
+  it. Prefer drafts for anything large on someone else's sprite.
+- `POST layers`: `{"add": {"name", "above"?}}`, `{"duplicate": l}`, `{"set": {"id", "name"?, "visible"?, "locked"?, "opacity"?}}`,
+  `{"move": {"id", "to"}}`, `{"merge": l}` (into the layer below), `{"remove": l}`, `{"accept": draftId}`, `{"reject": draftId}`.
+- `POST frames`: `{"add": {"after"?, "copy"?}}`, `{"set": {"index", "duration"}}` (ms), `{"move": {"from", "to"}}`, `{"remove": i}`.
+
 ## Look
 
 | GET | Returns |
 |---|---|
-| `canvas.txt` | **Start here.** The palette as `letter=#hex` lines, then the pixels as rows of those letters, with column and row rulers. `?rulers=0` gives bare rows. Each palette slot keeps its letter (slot 0 is `a`, 1 is `b` …) |
-| `canvas.png?scale=8&grid` | A PNG to look at |
-| `canvas` | JSON: `width`, `height`, `version`, `palette`, `locked`, `pixels` (slot numbers, -1 empty), `rows` (colours) |
+| `canvas.txt?frame=&layer=` | **Start here.** The palette as `letter=#hex` lines, then the pixels as rows of those letters, with column and row rulers. `?rulers=0` gives bare rows. Each palette slot keeps its letter (slot 0 is `a`, 1 is `b` …) |
+| `canvas.png?scale=8&grid&frame=&layer=` | A PNG to look at |
+| `sheet.png?scale=&columns=` + `sheet.json` | Sprite sheet of every frame, and its Aseprite-style data (positions, durations) |
+| `anim.gif?scale=` | The animation as a GIF (drafts left out) |
+| `canvas` | JSON: `width`, `height`, `version`, `palette`, `locked`, `layers`, `frames` (with each layer's cel), and `pixels` / `rows` for frame 0 flattened |
 | `presence` | Who is active and where |
 | `events` | Server-Sent Events: `reset`, `op`, `palette`, `presence`, `docs`, `refs` |
 | `/api/refs` | Reference images the person loaded: `[{name, url}]`. Fetch `url` to look at one |
@@ -43,7 +56,7 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `rect` | `{"x", "y", "w", "h", "color", "outline": false}` |
 | `line` | `{"x0", "y0", "x1", "y1", "color"}` |
 | `fill` | `{"x", "y", "color"}` flood fill of the touching same-colour area |
-| `undo` | `{}` undoes your last edit (pixels painted over since are left alone) |
+| `undo` / `redo` | `{}` undoes or redoes your own last edit (pixels painted over since are left alone; a new edit ends your redo trail) |
 | `palette` | `{"add": "#hex"}`, `{"set": {"index", "color"}}` (recolours every pixel in that slot), `{"remove": n, "into"?: m}`, `{"locked": true}`, `{"lospec": "endesga-32"}` or `{"colors": [...]}` (replace; pixels snap to the nearest new colour; `"mode": "append"` adds instead) |
 | `canvas` | `{"width", "height", "keep": true}` resizes. Without `keep` it clears the sprite for everyone: ask first |
 | `presence` | `{"x", "y"}` shows your cursor without painting |
@@ -57,9 +70,13 @@ Every paint returns `{"ok": true, "changed": <pixels>, "version": <n>}`; an erro
 `bin/tandem help` lists it.
 
 ```sh
-export TANDEM_AUTHOR=claude TANDEM_DOC=courier-walk
+export TANDEM_AUTHOR=claude
+export TANDEM_DOC=$(bin/tandem sprite "Courier walk" 32x32)   # prints just the id
 bin/tandem ascii                 # read
-bin/tandem palette lospec endesga-32
+bin/tandem palette lospec endesga-32          # or: palette add '#123' '#456' ... / palette replace ...
+bin/tandem layers add Shading; bin/tandem frames add --copy
+bin/tandem set 3 4 2 --layer Shading --frame 1 --draft
+bin/tandem export gif walk.gif --scale 4
 bin/tandem paint 4 4 - <<'EOF'   # palette letters, no legend needed
 ..aaaa..
 .abbbba.

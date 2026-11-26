@@ -17,12 +17,19 @@ const n = s => { const v = Number(s); if (!Number.isInteger(v)) die(`not a whole
 const c = s => (s === 'none' || s === 'clear' || s === 'null' ? null : /^\d+$/.test(s) ? Number(s) : s);
 
 function die(msg) { console.error('tandem: ' + msg); process.exit(1); }
-async function post(route, body) {
+const TARGET = {
+  ...(flags.layer !== undefined ? { layer: /^\d+$/.test(flags.layer) ? Number(flags.layer) : flags.layer } : {}),
+  ...(flags.frame !== undefined ? { frame: Number(flags.frame) } : {}),
+  ...(flags.draft ? { draft: true } : {}),
+};
+async function call(route, body) {
   const r = await fetch(BASE + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: AUTHOR, ...body }) });
   const j = await r.json();
   if (!r.ok) die(j.error || r.status);
-  console.log(JSON.stringify(j));
+  return j;
 }
+async function post(route, body) { console.log(JSON.stringify(await call(route, body))); }
+const paint = (route, body) => post(D(route), { ...body, ...TARGET });
 async function get(route) {
   const r = await fetch(BASE + route);
   if (!r.ok) die(`${r.status} ${await r.text()}`);
@@ -33,12 +40,12 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   Pick a sprite with --doc <id> or TANDEM_DOC.
 
   docs                           list the sprites
-  sprite <name> <W>x<H>          make a new sprite (prints its id)
+  sprite <name> <W>x<H> [--json] make a new sprite; prints just its id (TANDEM_DOC=$(tandem sprite ...))
   status                         size, version, who is here
-  ascii [--plain]                the canvas as text: fixed palette letters, with rulers unless --plain
+  ascii [--plain] [--frame i] [--layer l]   the canvas as text: fixed palette letters, with rulers unless --plain
   png <out.png> [--scale 8] [--grid]
   palette                        list the palette slots
-  palette add <colour> | set <slot> <colour> | remove <slot> | lock | unlock
+  palette add <colour>... | replace <colour>... | set <slot> <colour> | remove <slot> | lock | unlock
   palette lospec <name> [--append]     load a Lospec palette (replaces it unless --append)
   new <W>x<H> [--fill colour] [--keep] resize (--keep) or clear this sprite for everyone
   set <x> <y> <colour> [<x> <y> <colour> ...]
@@ -48,7 +55,13 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   paint <x> <y> <file|->         paint text rows. Optional legend lines "a=#hex" first, then a blank line.
                                  With no legend the letters are the sprite's own palette letters (see ascii).
                                  '.' and ' ' leave a pixel alone; '_' clears it (no legend)
-  undo                           undo your own last edit
+  undo | redo                    undo or redo your own last edit
+  layers                         list layers (0 is the bottom)
+  layers add <name> | rename <l> <name> | hide | show | lock | unlock | merge | remove <l>
+  layers accept|reject <l>       accept a draft into its layer, or drop it
+  frames                         list frames;  frames add [after] [--copy] | remove <i> | time <i> <ms>
+  export <png|gif|sheet|json> <file> [--scale 4] [--frame i]
+  Paint commands take --layer <i|id|name>, --frame <i> and --draft (paint into your own draft layer)
   watch                          print live edits
 
   colour: #rgb, #rrggbb, #rrggbbaa, a palette slot number, or none to clear`;
@@ -61,18 +74,21 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
     }
     case 'sprite': {
       const m = /^(\d+)x(\d+)$/.exec(pos[1] || ''); if (!pos[0] || !m) die('sprite <name> <W>x<H>');
-      await post('/api/docs', { name: pos[0], width: +m[1], height: +m[2] });
+      const j = await call('/api/docs', { name: pos[0], width: +m[1], height: +m[2] });
+      // Just the id on stdout, so TANDEM_DOC=$(tandem sprite ...) works; --json for the whole reply.
+      console.log(flags.json ? JSON.stringify(j) : j.id);
       break;
     }
     case 'palette': {
       const [sub, a, b] = pos;
       if (!sub) { const s = await (await get(D('canvas'))).json(); s.palette.forEach((h, i) => console.log(`${String(i).padStart(3)}  ${h}`)); if (s.locked) console.log('(locked)'); break; }
-      if (sub === 'add') await post(D('palette'), { add: a });
+      if (sub === 'add') { for (const col of pos.slice(1)) await call(D('palette'), { add: col }); console.log(JSON.stringify(await (await get(D('canvas'))).json().then(s => ({ ok: true, palette: s.palette })))); }
+      else if (sub === 'replace') await post(D('palette'), { colors: pos.slice(1) });
       else if (sub === 'set') await post(D('palette'), { set: { index: n(a), color: b } });
       else if (sub === 'remove') await post(D('palette'), { remove: n(a) });
       else if (sub === 'lock' || sub === 'unlock') await post(D('palette'), { locked: sub === 'lock' });
       else if (sub === 'lospec') await post(D('palette'), { lospec: a, mode: flags.append ? 'append' : 'replace' });
-      else die('palette [add|set|remove|lock|unlock|lospec]');
+      else die('palette [add <c>... | replace <c>... | set | remove | lock | unlock | lospec]');
       break;
     }
     case 'status': {
@@ -82,7 +98,7 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
       for (const x of p) console.log(`  ${x.author}: ${x.kind} at ${x.x},${x.y} (${Math.round((Date.now() - x.at) / 1000)}s ago)`);
       break;
     }
-    case 'ascii': process.stdout.write(await (await get(D('canvas.txt') + (flags.plain ? '?rulers=0' : ''))).text()); break;
+    case 'ascii': process.stdout.write(await (await get(D('canvas.txt') + '?' + new URLSearchParams({ ...(flags.plain ? { rulers: '0' } : {}), ...(flags.frame !== undefined ? { frame: flags.frame } : {}), ...(flags.layer !== undefined ? { layer: flags.layer } : {}) }))).text()); break;
     case 'png': {
       if (!pos[0]) die('png <out.png>');
       const q = `?scale=${flags.scale || 8}${flags.grid ? '&grid' : ''}`;
@@ -99,12 +115,12 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
       if (!pos.length || pos.length % 3) die('set <x> <y> <colour> ...');
       const pixels = [];
       for (let i = 0; i < pos.length; i += 3) pixels.push([n(pos[i]), n(pos[i + 1]), c(pos[i + 2])]);
-      await post(D('pixels'), { pixels });
+      await paint('pixels', { pixels });
       break;
     }
-    case 'rect': await post(D('rect'), { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), color: c(pos[4]), outline: !!flags.outline }); break;
-    case 'line': await post(D('line'), { x0: n(pos[0]), y0: n(pos[1]), x1: n(pos[2]), y1: n(pos[3]), color: c(pos[4]) }); break;
-    case 'fill': await post(D('fill'), { x: n(pos[0]), y: n(pos[1]), color: c(pos[2]) }); break;
+    case 'rect': await paint('rect', { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), color: c(pos[4]), outline: !!flags.outline }); break;
+    case 'line': await paint('line', { x0: n(pos[0]), y0: n(pos[1]), x1: n(pos[2]), y1: n(pos[3]), color: c(pos[4]) }); break;
+    case 'fill': await paint('fill', { x: n(pos[0]), y: n(pos[1]), color: c(pos[2]) }); break;
     case 'paint': {
       const text = fs.readFileSync(pos[2] === '-' || !pos[2] ? 0 : pos[2], 'utf8').replace(/\r/g, '');
       const cut = text.indexOf('\n\n');
@@ -112,10 +128,43 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
       const legend = {};
       for (const line of head.split('\n')) { const m = /^(.)=(\S+)$/.exec(line.trim()); if (m) legend[m[1]] = c(m[2]); }
       const rows = body.replace(/\n+$/, '').split('\n');
-      await post(D('rows'), { x: n(pos[0] ?? 0), y: n(pos[1] ?? 0), rows, ...(Object.keys(legend).length ? { legend } : {}) });
+      await paint('rows', { x: n(pos[0] ?? 0), y: n(pos[1] ?? 0), rows, ...(Object.keys(legend).length ? { legend } : {}) });
       break;
     }
     case 'undo': await post(D('undo'), {}); break;
+    case 'redo': await post(D('redo'), {}); break;
+    case 'layers': {
+      const [sub, a, b] = pos;
+      if (!sub) { const s = await (await get(D('canvas'))).json(); s.layers.forEach((l, i) => console.log(`${String(i).padStart(2)}  ${l.id.padEnd(16)} ${l.name}${l.draft ? `  (draft by ${l.draft})` : ''}${l.visible ? '' : '  (hidden)'}${l.locked ? '  (locked)' : ''}`)); break; }
+      const ref = v => (/^\d+$/.test(v) ? Number(v) : v);
+      if (sub === 'add') await post(D('layers'), { add: { name: a } });
+      else if (sub === 'remove') await post(D('layers'), { remove: ref(a) });
+      else if (sub === 'rename') await post(D('layers'), { set: { id: ref(a), name: b } });
+      else if (sub === 'hide' || sub === 'show') await post(D('layers'), { set: { id: ref(a), visible: sub === 'show' } });
+      else if (sub === 'lock' || sub === 'unlock') await post(D('layers'), { set: { id: ref(a), locked: sub === 'lock' } });
+      else if (sub === 'merge') await post(D('layers'), { merge: ref(a) });
+      else if (sub === 'accept' || sub === 'reject') await post(D('layers'), { [sub]: ref(a) });
+      else die('layers [add <name> | remove | rename <l> <name> | hide | show | lock | unlock | merge | accept | reject]');
+      break;
+    }
+    case 'frames': {
+      const [sub, a, b] = pos;
+      if (!sub) { const s = await (await get(D('canvas'))).json(); s.frames.forEach((f, i) => console.log(`${String(i).padStart(3)}  ${f.duration} ms`)); break; }
+      if (sub === 'add') await post(D('frames'), { add: { after: a === undefined ? undefined : n(a), copy: !!flags.copy } });
+      else if (sub === 'remove') await post(D('frames'), { remove: n(a) });
+      else if (sub === 'time') await post(D('frames'), { set: { index: n(a), duration: n(b) } });
+      else die('frames [add [after] [--copy] | remove <i> | time <i> <ms>]');
+      break;
+    }
+    case 'export': {
+      const [kind, out] = pos;
+      const routes = { png: 'canvas.png', gif: 'anim.gif', sheet: 'sheet.png', json: 'sheet.json' };
+      if (!routes[kind] || !out) die('export <png|gif|sheet|json> <file> [--scale 4] [--frame i]');
+      const q = `?scale=${flags.scale || 1}${flags.frame !== undefined ? `&frame=${flags.frame}` : ''}`;
+      fs.writeFileSync(out, Buffer.from(await (await get(D(routes[kind]) + q)).arrayBuffer()));
+      console.log(out);
+      break;
+    }
     case 'watch': {
       const r = await get(D('events'));
       const dec = new TextDecoder(); let buf = '';
