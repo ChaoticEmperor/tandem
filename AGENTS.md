@@ -47,7 +47,7 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `events` | Server-Sent Events: `reset`, `op`, `palette`, `presence`, `docs`, `refs` |
 | `/api/refs` | The project's reference library: `[{name, url}]`. A sprite's own references are `refs` in `canvas`; attach with `POST refs {"add": name}` |
 | `activity` | This sprite's recent edits: who did what, and when |
-| `lint?frame=&layer=` | **Run after painting.** Stray pixels, doubled corners on 1-pixel lines, lone-colour specks, near-duplicate and unused colours, each with coordinates and a fix |
+| `lint?frame=&layer=&flat=&dark=` | **Run after painting.** Stray pixels, doubled corners (on the outline of outlined art, else on thin lines), lone specks, leftover key green, holes, outline gaps, large flat fills, near-duplicate and unused colours, each with coordinates and a fix. Also `strayShare` (strays as a share of the figure) and `outlined`. `flat` and `dark` tune the thresholds to approved art |
 | `compare?ref=<png>&frame=` | Your frame against a reference PNG: size, shape, colour count, dark-pixel share, fill, plus plain notes on what differs |
 
 ## Paint (POST, JSON body)

@@ -792,7 +792,7 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'anim.gif') return send(res, 200, gif(doc, url), 'image/gif', download(url, `${doc.id}.gif`));
     if (route === 'presence') return send(res, 200, [...doc.presence.values()]);
     if (route === 'activity') return send(res, 200, doc.activity);
-    if (route === 'lint') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...check.lint(slots, doc.width, doc.height, doc.palette) }); }
+    if (route === 'lint') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...check.lint(slots, doc.width, doc.height, doc.palette, { flat: url.searchParams.has('flat') ? Number(url.searchParams.get('flat')) : undefined, dark: url.searchParams.has('dark') ? Number(url.searchParams.get('dark')) : undefined }) }); }
     if (route === 'compare') {
       const name = refName(url.searchParams.get('ref') || '');
       let ref;

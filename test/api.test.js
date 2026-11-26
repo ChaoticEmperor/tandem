@@ -294,3 +294,15 @@ test('compare reports shape and darkness differences against a PNG reference', a
   assert.deepEqual(r.sprite.box, r.reference.box, 'a sprite compared with its own export matches');
   assert.ok(Array.isArray(r.notes) && r.notes.length);
 });
+
+test('lint: key green, holes and outline gaps (flora\'s checks)', async () => {
+  await post('/api/docs', { name: 'Critic', width: 7, height: 7 });
+  await post('/api/d/critic/palette', { colors: ['#000000', '#c08040', '#00ff00'] });
+  await post('/api/d/critic/rows', { rows: ['.aaaaa.', '.abbba.', '.ab.ba.', '.abcba.', '.abbbb.', '.aaaaa.', '.......'] });
+  const r = await get('/api/d/critic/lint');
+  assert.ok(r.issues.some(i => i.kind === 'key-green' && i.x === 3 && i.y === 3), 'key green at 3,3');
+  assert.ok(r.issues.some(i => i.kind === 'hole' && i.x === 3 && i.y === 2), 'hole at 3,2');
+  assert.ok(r.outlined, 'outlined art detected');
+  assert.ok(r.issues.some(i => i.kind === 'contour-gap' && i.x === 5 && i.y === 4), 'outline gap at 5,4');
+  assert.equal(typeof r.strayShare, 'number');
+});
