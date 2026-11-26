@@ -1826,11 +1826,37 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     try {
       const list = await (await fetch('/api/refs')).json();
       const old = new Map(library.map(r => [r.name, r]));
-      library = await Promise.all(list.map(r => old.get(r.name)?.url === r.url ? old.get(r.name) : new Promise(res => {
-        const img = new Image(); img.onload = () => res({ ...r, img }); img.onerror = () => res({ ...r, img: null }); img.src = r.url;
+      // an unchanged image is reused, but its row (measureOnly) is taken fresh: tagging does not change the url
+      library = await Promise.all(list.map(r => old.get(r.name)?.url === r.url ? { ...old.get(r.name), ...r } : new Promise(res => {
+        const img = new Image(); img.onerror = () => res({ ...r, img: null }); img.src = r.url;
+        img.onload = () => { const k = enlargement(img); res({ ...r, img: k > 1 ? shrink(img, k) : img, scale: k }); };
       })));
       libLoaded = true; renderRefList(); draw(); drawRef();
     } catch {}
+  }
+  // An enlarged reference (every pixel a k×k block) is measured at 1×, as the server's compare and diff do,
+  // so its cells, Show and Trace count real pixels.
+  function enlargement(img) {
+    const w = img.width, h = img.height;
+    if (w * h > 4e6 || w < 2 || h < 2) return 1;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    let d; try { d = g.getImageData(0, 0, w, h).data; } catch { return 1; }
+    const same = (a, b) => (d[a + 3] < 128 && d[b + 3] < 128) || (d[a] === d[b] && d[a + 1] === d[b + 1] && d[a + 2] === d[b + 2] && (d[a + 3] < 128) === (d[b + 3] < 128));
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a), n = gcd(w, h);
+    for (let k = n; k > 1; k--) {
+      if (n % k) continue;
+      let ok = true;
+      for (let y = 0; y < h && ok; y++) for (let x = 0; x < w; x++) {
+        if (!same((y * w + x) * 4, ((y - y % k) * w + (x - x % k)) * 4)) { ok = false; break; }
+      }
+      if (ok) return k;
+    }
+    return 1;
+  }
+  function shrink(img, k) {
+    const c = document.createElement('canvas'); c.width = img.width / k; c.height = img.height / k;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, c.width, c.height); return c;
   }
   const refPost = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, ...body }) });
   // ---- reference cells: one frame of a sheet, chosen per reference (remembered in this browser) ----
@@ -1925,7 +1951,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const r = refs().find(x => x.name === refView.focus);
     $('traceTools').hidden = !r || !r.img; if (!r || !r.img) return;
     const m = refMeta(r.name), c = refCell(r), mo = measureOnly(r);
-    $('rtName').textContent = `${r.name}, ${r.img.width}×${r.img.height}`;
+    $('rtName').textContent = `${r.name}, ${r.img.width}×${r.img.height}${r.scale > 1 ? ` (stored ${r.scale}× larger)` : ''}`;
     $('rtMeasure').hidden = !mo; $('rtMeasureOnly').checked = mo;
     if (document.activeElement !== $('rtCw')) $('rtCw').value = c.w;
     if (document.activeElement !== $('rtCh')) $('rtCh').value = c.h;
