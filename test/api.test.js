@@ -210,3 +210,24 @@ test('exports: sprite sheet PNG + JSON and an animated GIF', async () => {
   assert.equal(g.readUInt16LE(6), 12);
   assert.equal(g[g.length - 1], 0x3b, 'GIF trailer');
 });
+
+test('activity is kept per sprite', async () => {
+  await post('/api/docs', { name: 'Act A', width: 4, height: 4 });
+  await post('/api/docs', { name: 'Act B', width: 4, height: 4 });
+  await post('/api/d/act-a/pixels', { pixels: [[0, 0, 1]], author: 'p' });
+  const a = await get('/api/d/act-a/activity'), b = await get('/api/d/act-b/activity');
+  assert.ok(a.some(x => x.author === 'p' && /painted/.test(x.text)));
+  assert.equal(b.length, 0);
+});
+
+test('references attach to one sprite, not all', async () => {
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+  const up = await fetch(base + '/api/refs?name=r.png&doc=act-a&author=p', { method: 'POST', body: png });
+  assert.equal(up.status, 200);
+  assert.deepEqual((await get('/api/d/act-a/canvas')).refs, ['r.png']);
+  assert.deepEqual((await get('/api/d/act-b/canvas')).refs, []);
+  await post('/api/d/act-b/refs', { add: 'r.png' });
+  assert.deepEqual((await get('/api/d/act-b/canvas')).refs, ['r.png']);
+  await post('/api/d/act-a/refs', { remove: 'r.png' });
+  assert.deepEqual((await get('/api/d/act-a/canvas')).refs, []);
+});

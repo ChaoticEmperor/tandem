@@ -214,7 +214,7 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .refcard::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; background: var(--trace); border-radius: 2px; opacity: .8; }
 
 /* ---- stage: the mat above, the frame timeline below ---- */
-.stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.stage { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 .timeline { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); background: var(--paper); border-top: 1px solid var(--line); min-width: 0; flex-wrap: wrap; }
 .frames { list-style: none; margin: 0; padding: 2px; display: flex; gap: 6px; overflow-x: auto; flex: 1 1 200px; min-width: 0; overscroll-behavior: contain; }
 .fr { position: relative; flex: none; width: 52px; height: 52px; padding: 0; border-radius: var(--r-m); border: 1px solid var(--line); background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; display: grid; place-items: center; transition: border-color .12s, transform .08s; }
@@ -225,6 +225,15 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .fr b { position: absolute; left: 3px; top: 2px; font-size: 10px; font-weight: 700; color: var(--ink); background: rgba(241,243,238,.85); border-radius: 3px; padding: 0 3px; font-variant-numeric: tabular-nums; }
 .timeline .dur { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--muted); white-space: nowrap; }
 .timeline .dur input { width: 72px; }
+
+/* zoom: a small paper tab on the mat's corner */
+.zoombox { position: absolute; right: var(--s3); bottom: calc(var(--tl-h, 72px) + var(--s3)); z-index: 4; display: flex; align-items: center; gap: 2px;
+  padding: 3px; border-radius: var(--r-m); background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 6px 16px -6px rgba(0,0,0,.4); }
+.zoombox button { min-width: 30px; height: 30px; border: 0; border-radius: var(--r-s); background: transparent; font-weight: 700; font-size: 16px; color: var(--ink); }
+.zoombox button.txt { font-size: var(--t-xs); padding: 0 8px; }
+.zoombox button:hover { background: var(--paper-2); }
+.zoombox input[type=range] { width: 96px; margin: 0 4px; }
+.zoombox output { min-width: 36px; text-align: center; font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* layers */
 .layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -286,7 +295,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   .panel.left { order: 2; border: 0; } .panel.right { order: 3; border: 0; }
   .bar { position: sticky; bottom: 0; order: 4; height: 30px; gap: var(--s3); overflow: hidden; }
   .bar .coords { min-width: 0; }
-  .bar #curHex, .bar .zoom .fit { display: none; }
+  .bar #curHex { display: none; }
+  .zoombox input[type=range] { display: none; }
 }
 @media (pointer: coarse) {
   select { height: 44px; }
@@ -366,6 +376,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       <summary>References <span class="count" id="refCount"></span></summary>
       <div class="body">
         <ul class="refs" id="refList"></ul>
+        <details class="sub" id="refLibrary" hidden>
+          <summary>From the library <span class="count" id="libCount" style="margin-left:4px"></span></summary>
+          <ul class="refs" id="libList"></ul>
+        </details>
         <div class="row">
           <label class="btn" for="refFile">Add images…</label>
           <input type="file" id="refFile" class="vh" multiple accept="image/png,image/gif,image/jpeg,image/webp">
@@ -425,6 +439,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <p class="vh" id="cvHelp">Arrow keys move the cursor, Shift with an arrow moves 8 pixels. Space or Enter uses the current tool. For Line and Box, press Space at each end. Escape cancels.</p>
     <div class="refshelf" id="refShelf"></div>
   </div>
+  <div class="zoombox" role="group" aria-label="Zoom">
+    <button id="zoomOut" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−, or ⌘ scroll)">−</button>
+    <input type="range" id="zoom" min="1" max="64" value="16" aria-label="Zoom level">
+    <button id="zoomIn" aria-label="Zoom in" aria-keyshortcuts="+" title="Zoom in (+, or ⌘ scroll)">+</button>
+    <output id="zoomVal">16×</output>
+    <button id="zoomFit" class="txt" aria-keyshortcuts="0" title="Fit the sprite in the window (0)">Fit</button>
+    <button id="zoomOne" class="txt" aria-keyshortcuts="1" title="Real size: one screen pixel per sprite pixel (1)">1:1</button>
+  </div>
   <div class="timeline" role="group" aria-label="Frames">
     <button class="btn" id="play" aria-pressed="false" aria-keyshortcuts="Enter">Play</button>
     <ol class="frames" id="frameList" aria-label="Frames"></ol>
@@ -469,13 +491,6 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 <footer class="bar" aria-label="Status">
   <span class="coords" id="coords" aria-hidden="true">–</span>
   <span class="cur" id="cur" aria-hidden="true"><i id="curSwatch"></i><span id="curHex" translate="no"></span></span>
-  <span class="zoom" role="group" aria-label="Zoom">
-    <button id="zoomOut" aria-label="Zoom out" aria-keyshortcuts="-">−</button>
-    <output id="zoomVal" aria-live="off">16×</output>
-    <button id="zoomIn" aria-label="Zoom in" aria-keyshortcuts="+">+</button>
-    <button id="zoomFit" class="fit">Fit</button>
-    <input type="range" id="zoom" min="2" max="48" value="16" class="vh" tabindex="-1" aria-hidden="true">
-  </span>
   <span class="where" id="where"></span>
   <span class="msg" id="status" role="status" aria-live="polite"></span>
   <span class="conn" id="conn" role="status" aria-live="polite">Connecting…</span>
@@ -598,17 +613,17 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     });
     es.addEventListener('reset', e => {
       const s = JSON.parse(e.data);
-      const resized = !doc || doc.width !== s.width || doc.height !== s.height || doc.id !== s.id;
+      const switched = !doc || doc.id !== s.id;
+      const resized = switched || doc.width !== s.width || doc.height !== s.height;
       doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
+      if (switched) { loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
       W = s.width; H = s.height; layers = s.layers; frames = s.frames;
       if (!layers.some(l => l.id === curLayer)) curLayer = ([...layers].reverse().find(l => !l.draft) || layers[layers.length - 1]).id;
       curFrame = Math.min(curFrame, frames.length - 1);
       recomposite(); renderLayers(); renderFrames();
       $('w').value = W; $('h').value = H; $('lock').checked = s.locked;
       if (slot >= doc.palette.length) slot = doc.palette.length ? 0 : EMPTY;
-      const said = { resize: `resized the sprite to ${W}×${H}`, clear: 'cleared the sprite', frames: 'changed the frames', layers: 'changed the layers',
-        accept: 'accepted a draft', reject: 'rejected a draft', draft: 'started a draft' }[s.why];
-      if (s.author && said) log(s.author, said);
+      doc.refs = s.refs || []; renderRefList(); drawRef(); draw();
       if (resized) { kcur = null; kanchor = null; if (!store.get('tandem.zoom')) cell = fitCell(); }
       if (!cell) cell = fitCell();
       renderPalette(); renderDocs(); layout();
@@ -627,7 +642,6 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       }
       if (here) recomposite();
       updateThumb(frames.indexOf(f));
-      log(d.author, describe(d));
       draw(); if (flashes.length) animate();
     });
     es.addEventListener('palette', e => {
@@ -639,6 +653,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     es.addEventListener('docs', e => { docs = JSON.parse(e.data); renderDocs(); });
     es.addEventListener('deleted', e => { const d = JSON.parse(e.data); note(`${d.author} deleted this sprite. Showing another one.`); const next = docs.find(x => x.id !== d.id); if (next) connect(next.id); });
     es.addEventListener('refs', () => loadRefs());
+    es.addEventListener('history', e => { const feed = $('feed'); feed.innerHTML = ''; const items = JSON.parse(e.data);
+      if (!items.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Edits on this sprite, from you, other people and agents, appear here.'; feed.appendChild(li); }
+      for (const it of items) log(it.author, it.text, it.at); });
+    es.addEventListener('activity', e => { const it = JSON.parse(e.data); log(it.author, it.text, it.at); });
     es.addEventListener('presence', e => { people = JSON.parse(e.data); renderPeople(); renderTags(); });
   }
   function describe(d) {
@@ -688,7 +706,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('docSubmit').disabled = true;
     const j = await post('/api/docs', { name, width: w, height: h });
     $('docSubmit').disabled = false;
-    if (j) { dlg.close(); doc = null; connect(j.id); log(me, `made the sprite ${j.name}`); }
+    if (j) { dlg.close(); doc = null; connect(j.id); }
   };
   armed($('deleteDoc'), 'Delete for everyone?', async () => {
     const gone = doc.id, next = docs.find(d => d.id !== gone);
@@ -748,7 +766,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   armed($('removeColour'), 'Clear its pixels?', async () => {
     if (slot === EMPTY) return;
     const r = slot;
-    if (await api('palette', { remove: r })) log(me, `removed colour ${r + 1}`);
+    await api('palette', { remove: r });
   });
   $('lock').onchange = e => api('palette', { locked: e.target.checked });
   // Lospec picker: a starter list with colour strips, plus any other palette by name.
@@ -785,7 +803,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (!chosenPal) return;
     note(mode === 'append' ? 'Adding colours…' : 'Changing the palette…');
     const j = await api('palette', { lospec: chosenPal, mode });
-    if (j) { note(`${mode === 'append' ? 'Added' : 'Now using'} ${chosenPal}: ${j.palette.length} colours. Undo is not available for palette changes.`); log(me, `${mode === 'append' ? 'added the colours of' : 'switched the palette to'} ${chosenPal}`); }
+    if (j) note(`${mode === 'append' ? 'Added' : 'Now using'} ${chosenPal}: ${j.palette.length} colours. Undo is not available for palette changes.`);
   }
   $('palReplace').onclick = () => applyPal('replace');
   $('palAppend').onclick = () => applyPal('append');
@@ -825,9 +843,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         const acts = document.createElement('div'); acts.className = 'acts';
         const target = layers.find(x => x.id === l.target);
         const ok = document.createElement('button'); ok.className = 'chip'; ok.textContent = 'Accept'; ok.setAttribute('aria-label', `Accept ${l.name} into ${target ? target.name : 'its layer'}`);
-        ok.onclick = async () => { if (await layerApi({ accept: l.id })) log(me, `accepted ${l.name}`); };
+        ok.onclick = () => layerApi({ accept: l.id });
         const no = document.createElement('button'); no.className = 'chip'; no.textContent = 'Reject';
-        armed(no, 'Sure?', async () => { if (await layerApi({ reject: l.id })) log(me, `rejected ${l.name}`); });
+        armed(no, 'Sure?', () => layerApi({ reject: l.id }));
         acts.append(ok, no); li.appendChild(acts);
       }
       ul.appendChild(li);
@@ -937,10 +955,32 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('agentsLink').textContent = location.origin + '/AGENTS.md';
   $('gridBtn').setAttribute('aria-pressed', showGrid);
   $('gridBtn').onclick = () => { showGrid = !showGrid; $('gridBtn').setAttribute('aria-pressed', showGrid); store.set('tandem.grid', showGrid ? '1' : '0'); draw(); drawRef(); };
-  const setZoom = z => { cell = Math.max(2, Math.min(48, z)); store.set('tandem.zoom', cell); layout(); };
+  // Zoom keeps the pixel under the anchor (the cursor, or the middle of the mat) where it was.
+  function setZoom(z, ax, ay) {
+    z = Math.max(1, Math.min(64, Math.round(z)));
+    if (z === cell) return;
+    const m = $('mat'), r0 = cv.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    ax = ax ?? mr.left + mr.width / 2; ay = ay ?? mr.top + mr.height / 2;
+    const ux = (ax - r0.left) / cell, uy = (ay - r0.top) / cell;
+    cell = z; store.set('tandem.zoom', cell); layout();
+    const r1 = cv.getBoundingClientRect();
+    m.scrollLeft += r1.left + ux * cell - ax; m.scrollTop += r1.top + uy * cell - ay;
+  }
+  const zoomStep = (dir, ax, ay) => setZoom(dir > 0 ? (cell < 4 ? cell + 1 : cell * 1.25) : (cell <= 4 ? cell - 1 : cell / 1.25), ax, ay);
   $('zoom').oninput = e => setZoom(+e.target.value);
-  $('zoomIn').onclick = () => setZoom(cell + (cell < 8 ? 1 : 2));
-  $('zoomOut').onclick = () => setZoom(cell - (cell <= 8 ? 1 : 2));
+  $('zoomIn').onclick = () => zoomStep(1);
+  $('zoomOut').onclick = () => zoomStep(-1);
+  $('zoomOne').onclick = () => setZoom(1);
+  // ⌘ or Ctrl + scroll, and trackpad pinch (which browsers send as Ctrl + wheel)
+  let wheelAcc = 0;
+  $('mat').addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    wheelAcc += e.deltaY;
+    if (Math.abs(wheelAcc) < 12) return;
+    zoomStep(wheelAcc < 0 ? 1 : -1, e.clientX, e.clientY); wheelAcc = 0;
+  }, { passive: false });
+  new ResizeObserver(() => document.documentElement.style.setProperty('--tl-h', $('frameList').closest('.timeline').offsetHeight + 'px')).observe(document.querySelector('.timeline'));
   $('zoomFit').onclick = () => { try { localStorage.removeItem('tandem.zoom'); } catch {} cell = fitCell(); layout(); };
   $('undo').onclick = () => api('undo', {});
   $('redo').onclick = () => api('redo', {});
@@ -967,11 +1007,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
   }
   const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  function log(author, text) {
+  function log(author, text, at) {
     const li = document.createElement('li');
     const dot = document.createElement('i'); dot.style.background = tagOf(author);
     const span = document.createElement('span'); span.append(`${author === me ? 'You' : author} ${text} `);
-    const tm = document.createElement('time'); tm.textContent = timeFmt.format(new Date()); span.append(tm);
+    const tm = document.createElement('time'); tm.textContent = timeFmt.format(new Date(at || Date.now())); span.append(tm);
     li.append(dot, span);
     const feed = $('feed'); feed.querySelector('.empty')?.remove(); feed.prepend(li);
     while (feed.children.length > 40) feed.lastChild.remove();
@@ -979,46 +1019,66 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function note(text, bad) { const s = $('status'); s.textContent = text; s.classList.toggle('bad', !!bad); }
 
   // ---- references ----
-  let refs = []; // [{name, url, img}]
-  const refView = JSON.parse(store.get('tandem.refs') || '{"shown":[],"trace":null,"pos":{}}');
-  refView.pos = refView.pos || {};
+  // Images live in one project library; each sprite attaches the ones it uses.
+  // Which are shown or traced, and where the trace sits, is remembered per sprite in this browser.
+  let library = [];        // [{name, url, img}] every image in the library
+  let refView = { shown: [], trace: null, pos: {} };
+  const viewKey = () => `tandem.refs.${doc ? doc.id : docId}`;
+  function loadView() { try { refView = JSON.parse(store.get(viewKey()) || 'null') || { shown: [], trace: null, pos: {} }; } catch { refView = { shown: [], trace: null, pos: {} }; } refView.pos = refView.pos || {}; }
+  const saveView = () => store.set(viewKey(), JSON.stringify(refView));
   const urlRef = params.get('ref');
-  if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef);
-  const saveView = () => store.set('tandem.refs', JSON.stringify(refView));
   let moveMode = false;
+  const refs = () => library.filter(r => doc && (doc.refs || []).includes(r.name)); // this sprite's
   async function loadRefs() {
     try {
       const list = await (await fetch('/api/refs')).json();
-      const old = new Map(refs.map(r => [r.name, r]));
-      refs = await Promise.all(list.map(r => old.get(r.name)?.url === r.url ? old.get(r.name) : new Promise(res => {
+      const old = new Map(library.map(r => [r.name, r]));
+      library = await Promise.all(list.map(r => old.get(r.name)?.url === r.url ? old.get(r.name) : new Promise(res => {
         const img = new Image(); img.onload = () => res({ ...r, img }); img.onerror = () => res({ ...r, img: null }); img.src = r.url;
       })));
-      if (refView.trace && !refs.some(r => r.name === refView.trace)) refView.trace = null;
       renderRefList(); draw(); drawRef();
     } catch {}
   }
+  const refPost = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, ...body }) });
   function renderRefList() {
+    if (!doc) return;
+    if (refView.trace && !refs().some(r => r.name === refView.trace)) refView.trace = null;
     const ul = $('refList'); ul.innerHTML = '';
-    for (const r of refs) {
+    for (const r of refs()) {
       const li = document.createElement('li');
-      const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 32; im.height = 32;
+      const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 36; im.height = 36;
       const name = document.createElement('span'); name.className = 'name'; name.textContent = r.name; name.title = r.name + (r.img ? ` (${r.img.width}×${r.img.height})` : '');
       const acts = document.createElement('span'); acts.className = 'acts';
       const btn = (label, pressed, fn, aria) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; if (pressed !== null) b.setAttribute('aria-pressed', pressed); b.setAttribute('aria-label', `${aria} ${r.name}`); b.onclick = fn; acts.appendChild(b); return b; };
       btn('Show', refView.shown.includes(r.name), () => { toggle(refView.shown, r.name); saveView(); renderRefList(); drawRef(); }, 'Show beside the canvas:');
       btn('Trace', refView.trace === r.name, () => { refView.trace = refView.trace === r.name ? null : r.name; if (!refView.trace) setMove(false); saveView(); renderRefList(); draw(); }, 'Trace over the canvas:');
-      armed(btn('Remove', null, () => {}, 'Remove'), 'Sure?', () => fetch('/api/refs/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: r.name, author: me }) }));
+      armed(btn('Detach', null, () => {}, 'Detach from this sprite:'), 'Sure?', () => api('refs', { remove: r.name }));
       li.append(im, name, acts); ul.appendChild(li);
     }
-    if (!refs.length) { const li = document.createElement('li'); li.className = 'hint empty'; li.textContent = 'No references yet. Add images, or drop them on the mat.'; ul.appendChild(li); }
-    $('refCount').textContent = refs.length || '';
+    if (!refs().length) { const li = document.createElement('li'); li.className = 'hint empty'; li.textContent = 'No references on this sprite. Add images, drop them on the mat, or use one from the library.'; ul.appendChild(li); }
+    // the rest of the library, ready to attach here
+    const others = library.filter(r => !(doc.refs || []).includes(r.name));
+    const lib = $('refLibrary'); lib.hidden = !others.length; $('libCount').textContent = others.length;
+    const ll = $('libList'); ll.innerHTML = '';
+    for (const r of others) {
+      const li = document.createElement('li');
+      const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 36; im.height = 36;
+      const name = document.createElement('span'); name.className = 'name'; name.textContent = r.name; name.title = r.name;
+      const acts = document.createElement('span'); acts.className = 'acts';
+      const use = document.createElement('button'); use.className = 'chip'; use.textContent = 'Use here'; use.setAttribute('aria-label', `Use ${r.name} on this sprite`);
+      use.onclick = async () => { if (await api('refs', { add: r.name })) { if (!refView.shown.includes(r.name)) refView.shown.push(r.name); saveView(); } };
+      const del = document.createElement('button'); del.className = 'chip'; del.textContent = 'Delete'; del.setAttribute('aria-label', `Delete ${r.name} from the library`);
+      armed(del, 'Sure?', () => refPost('/api/refs/delete', { name: r.name }));
+      acts.append(use, del); li.append(im, name, acts); ll.appendChild(li);
+    }
+    $('refCount').textContent = refs().length || '';
     $('traceTools').hidden = !refView.trace;
   }
   const toggle = (arr, v) => { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); };
   async function addRefs(files) {
     for (const f of files) {
       if (!f.type.startsWith('image/')) { note(`${f.name} is not an image. Use PNG, GIF, JPEG or WebP.`, true); continue; }
-      const r = await fetch('/api/refs?name=' + encodeURIComponent(f.name) + '&author=' + encodeURIComponent(me), { method: 'POST', body: f });
+      const r = await fetch('/api/refs?name=' + encodeURIComponent(f.name) + '&doc=' + encodeURIComponent(doc.id) + '&author=' + encodeURIComponent(me), { method: 'POST', body: f });
       const j = await r.json();
       if (!r.ok) { note(j.error, true); continue; }
       if (!refView.shown.includes(j.name)) refView.shown.push(j.name);
@@ -1028,7 +1088,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function drawRef() {
     const shelf = $('refShelf'); shelf.innerHTML = '';
     const dpr = window.devicePixelRatio || 1, s = cell;
-    for (const r of refs) {
+    for (const r of refs()) {
       if (!r.img || !refView.shown.includes(r.name)) continue;
       const fig = document.createElement('figure'); fig.className = 'refcard';
       const rc = document.createElement('canvas'), w = r.img.width, h = r.img.height;
@@ -1041,7 +1101,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       fig.append(rc, cap); shelf.appendChild(fig);
     }
   }
-  const traceImg = () => refs.find(r => r.name === refView.trace)?.img;
+  const traceImg = () => refs().find(r => r.name === refView.trace)?.img;
   const tracePos = () => refView.pos[refView.trace] || [0, 0];
   function moveTrace(x, y) {
     if (!refView.trace) return;
@@ -1058,7 +1118,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   // ---- drawing ----
   function fitCell() {
     const m = $('mat'); const avail = Math.min(m.clientWidth - 120, m.clientHeight - 120);
-    return Math.max(2, Math.min(48, Math.floor(avail / Math.max(W, H, 1))));
+    return Math.max(1, Math.min(64, Math.floor(avail / Math.max(W, H, 1))));
   }
   function layout() {
     $('zoom').value = cell; $('zoomVal').textContent = `${cell}×`;
@@ -1314,6 +1374,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (e.key === '+' || e.key === '=') $('zoomIn').click();
     if (e.key === '-') $('zoomOut').click();
     if (e.key === '0') $('zoomFit').click();
+    if (e.key === '1') $('zoomOne').click();
   });
   addEventListener('resize', () => { if (!store.get('tandem.zoom') && doc) { cell = fitCell(); layout(); } });
 

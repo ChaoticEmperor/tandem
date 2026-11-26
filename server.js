@@ -50,7 +50,7 @@ function slug(name) {
   return id;
 }
 function makeDoc(src) {
-  const { id, name, width, height, palette, locked, version, updatedAt } = src;
+  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity } = src;
   checkSize(width, height);
   let { layers, frames } = src;
   if (!layers || !frames) { // a single-layer sprite from before layers existed
@@ -61,6 +61,7 @@ function makeDoc(src) {
     id, name: String(name || id).slice(0, 60), width, height,
     palette: (palette || DEFAULT_PALETTE).slice(0, MAX_COLOURS), locked: !!locked,
     layers, frames, version: version || 0, updatedAt: updatedAt || Date.now(),
+    refs: Array.isArray(refs) ? refs : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
     history: [], redo: new Map(), clients: new Set(), presence: new Map(), saveTimer: null,
   };
   docs.set(id, doc);
@@ -74,8 +75,8 @@ function writeNow(doc) {
   clearTimeout(doc.saveTimer); doc.saveTimer = null;
   fs.mkdirSync(DOCS, { recursive: true });
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
-  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt } = doc;
-  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt }));
+  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity } = doc;
+  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity }));
   fs.renameSync(tmp, file);
 }
 function loadAll() {
@@ -230,6 +231,7 @@ function commit(doc, author, target, writes, label, { keepRedo = false } = {}) {
   doc.history.push({ author, label, frame: frame.id, layer: layer.id, changes });
   if (doc.history.length > HISTORY) doc.history.shift();
   if (!keepRedo) doc.redo.delete(author); // a fresh edit ends the redo trail
+  record(doc, author, `${OP_WORDS[label] || label}, ${changes.length} px${layer.draft ? ' (draft)' : ''}`);
   broadcast(doc, 'op', { author, label, version: doc.version, layer: layer.id, frame: frame.id,
     pixels: changes.map(([i, , a]) => [i % doc.width, Math.floor(i / doc.width), a]) });
   touch(doc, author, changes[changes.length - 1][0], 'edit');
@@ -346,7 +348,9 @@ function redo(doc, author) {
 }
 
 // ---------- layer and frame structure ----------
-function structureChanged(doc, author, why) { doc.version++; doc.updatedAt = Date.now(); save(doc); resetAll(doc, author, why); broadcastAll('docs', docList()); }
+const WHY_WORDS = { resize: 'resized the sprite', clear: 'cleared the sprite', frames: 'changed the frames', layers: 'changed the layers',
+  accept: 'accepted a draft', reject: 'rejected a draft', draft: 'started a draft', refs: 'changed the references' };
+function structureChanged(doc, author, why) { if (author && WHY_WORDS[why]) record(doc, author, WHY_WORDS[why]); doc.version++; doc.updatedAt = Date.now(); save(doc); resetAll(doc, author, why); broadcastAll('docs', docList()); }
 function layerOp(doc, b, author) {
   const out = {};
   if (b.add !== undefined) {
@@ -497,9 +501,19 @@ async function paletteOp(doc, b) {
     }
   }
   doc.version++;
+  record(doc, b.author || 'anonymous', b.lospec ? `loaded the palette ${b.lospec}` : 'changed the palette');
   paletteChanged(doc);
   return { palette: doc.palette, locked: doc.locked, version: doc.version };
 }
+
+// ---------- activity (per sprite, kept with the sprite) ----------
+function record(doc, author, text) {
+  const item = { author, text, at: Date.now() };
+  doc.activity.push(item);
+  if (doc.activity.length > 60) doc.activity.splice(0, doc.activity.length - 60);
+  broadcast(doc, 'activity', item);
+}
+const OP_WORDS = { pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', ellipse: 'drew an ellipse', undo: 'undid an edit', redo: 'redid an edit' };
 
 // ---------- presence + events ----------
 function touch(doc, author, i, kind) {
@@ -533,7 +547,7 @@ function rowsOf(doc, slots) {
 function state(doc) {
   const flat = composite(doc, doc.frames[0]);
   return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt,
-    palette: doc.palette, locked: doc.locked, layers: doc.layers, frames: doc.frames,
+    palette: doc.palette, locked: doc.locked, layers: doc.layers, frames: doc.frames, refs: doc.refs,
     pixels: flat, rows: rowsOf(doc, flat) }; // pixels/rows: frame 0, all visible layers
 }
 function viewSlots(doc, url) {
@@ -736,11 +750,13 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'sheet.json') return send(res, 200, sheetJson(doc, url), 'application/json', download(url, `${doc.id}-sheet.json`));
     if (route === 'anim.gif') return send(res, 200, gif(doc, url), 'image/gif', download(url, `${doc.id}.gif`));
     if (route === 'presence') return send(res, 200, [...doc.presence.values()]);
+    if (route === 'activity') return send(res, 200, doc.activity);
     if (route === 'events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       sse(res, 'reset', state(doc));
       sse(res, 'presence', [...doc.presence.values()]);
       sse(res, 'docs', docList());
+      sse(res, 'history', doc.activity);
       doc.clients.add(res); allClients.add(res);
       req.on('close', () => { doc.clients.delete(res); allClients.delete(res); });
       return;
@@ -762,7 +778,13 @@ async function docRoute(req, res, url, doc, route) {
       structureChanged(doc, author, b.keep ? 'resize' : 'clear');
       return send(res, 200, { ok: true, width: w, height: h, version: doc.version });
     }
-    if (route === 'palette') return send(res, 200, { ok: true, ...(await paletteOp(doc, b)) });
+    if (route === 'palette') return send(res, 200, { ok: true, ...(await paletteOp(doc, { ...b, author })) });
+    if (route === 'refs') { // {add: name} attaches a library image to this sprite; {remove: name} detaches it
+      if (b.add) { const n = refName(b.add); if (!fs.existsSync(path.join(REFS, n))) throw httpError(404, `No reference called "${n}" in the library.`); if (!doc.refs.includes(n)) doc.refs.push(n); }
+      if (b.remove) doc.refs = doc.refs.filter(r => r !== b.remove);
+      structureChanged(doc, author, 'refs');
+      return send(res, 200, { ok: true, refs: doc.refs });
+    }
     if (route === 'layers') return send(res, 200, { ok: true, ...layerOp(doc, b, author) });
     if (route === 'frames') return send(res, 200, { ok: true, ...frameOp(doc, b, author) });
     if (route === 'undo') return send(res, 200, { ok: true, ...undo(doc, author) });
@@ -781,7 +803,7 @@ async function docRoute(req, res, url, doc, route) {
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {
@@ -843,12 +865,15 @@ const server = http.createServer(async (req, res) => {
       const buf = await readBody(req, 10e6);
       fs.mkdirSync(REFS, { recursive: true });
       fs.writeFileSync(path.join(REFS, name), buf);
+      const into = url.searchParams.get('doc') && docs.get(url.searchParams.get('doc'));
+      if (into && !into.refs.includes(name)) { into.refs.push(name); structureChanged(into, url.searchParams.get('author') || 'anonymous', 'refs'); }
       broadcastAll('refs', { author: url.searchParams.get('author') || 'anonymous', added: name });
       return send(res, 200, { ok: true, name });
     }
     if (req.method === 'POST' && p === '/api/refs/delete') {
       const b = await readJson(req);
       fs.rmSync(path.join(REFS, refName(b.name)), { force: true });
+      for (const d of docs.values()) if (d.refs.includes(b.name)) { d.refs = d.refs.filter(r => r !== b.name); structureChanged(d, authorOf(b, req, url), 'refs'); }
       broadcastAll('refs', { author: authorOf(b, req, url), removed: b.name });
       return send(res, 200, { ok: true });
     }

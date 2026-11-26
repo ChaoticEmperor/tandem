@@ -45,7 +45,8 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `canvas` | JSON: `width`, `height`, `version`, `palette`, `locked`, `layers`, `frames` (with each layer's cel), and `pixels` / `rows` for frame 0 flattened |
 | `presence` | Who is active and where |
 | `events` | Server-Sent Events: `reset`, `op`, `palette`, `presence`, `docs`, `refs` |
-| `/api/refs` | Reference images the person loaded: `[{name, url}]`. Fetch `url` to look at one |
+| `/api/refs` | The project's reference library: `[{name, url}]`. A sprite's own references are `refs` in `canvas`; attach with `POST refs {"add": name}` |
+| `activity` | This sprite's recent edits: who did what, and when |
 
 ## Paint (POST, JSON body)
 
