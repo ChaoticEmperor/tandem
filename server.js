@@ -22,6 +22,27 @@ const DOCS = path.join(DATA, 'docs');
 const REFS = path.join(DATA, 'refs');
 const REF_TYPES = { '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 const MAX_SIDE = 256;
+// Access: requests from this machine are always allowed. Others need the token, sent as the
+// x-tandem-token header, ?token= (once; the page then keeps it in a cookie), or that cookie.
+// The token comes from TANDEM_TOKEN, else data/token (made on first start that shares beyond localhost).
+const LOCAL_ONLY = ['127.0.0.1', 'localhost', '::1'].includes(HOST);
+function loadToken() {
+  if (process.env.TANDEM_TOKEN) return process.env.TANDEM_TOKEN;
+  const f = path.join(DATA, 'token');
+  try { return fs.readFileSync(f, 'utf8').trim(); } catch {}
+  if (LOCAL_ONLY) return null;
+  const t = require('crypto').randomBytes(18).toString('base64url');
+  fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(f, t + '\n', { mode: 0o600 });
+  return t;
+}
+const TOKEN = loadToken();
+const isLoopback = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+function allowed(req, url) {
+  if (!TOKEN || isLoopback(req)) return true;
+  const crypto = require('crypto'), safe = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  const cookie = /(?:^|;\s*)tandem_token=([^;]+)/.exec(req.headers.cookie || '');
+  return safe(req.headers['x-tandem-token'], TOKEN) || safe(url.searchParams.get('token'), TOKEN) || (cookie && safe(decodeURIComponent(cookie[1]), TOKEN));
+}
 const MAX_COLOURS = 256;
 const MAX_LAYERS = 32;
 const MAX_FRAMES = 256;
@@ -894,7 +915,14 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   try {
-    if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'index.html')), 'text/html; charset=utf-8');
+    if (!allowed(req, url)) {
+      if (req.method === 'GET' && (p === '/' || p === '/index.html'))
+        return send(res, 401, '<!doctype html><meta charset="utf-8"><title>Tandem</title><body style="font:16px system-ui;padding:40px;max-width:36em">Tandem needs its access link. Ask the person running it for the address with <code>?token=</code> on the end.</body>', 'text/html; charset=utf-8');
+      throw httpError(401, 'Tandem needs its access token: send the x-tandem-token header, or open the access link once.');
+    }
+    // a ?token= visit turns into a cookie, so the page, its live stream and downloads keep working
+    const tokenCookie = TOKEN && url.searchParams.get('token') === TOKEN ? { 'set-cookie': `tandem_token=${encodeURIComponent(TOKEN)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000` } : {};
+    if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'index.html')), 'text/html; charset=utf-8', tokenCookie);
     if (req.method === 'GET' && p === '/AGENTS.md') return send(res, 200, fs.readFileSync(path.join(__dirname, 'AGENTS.md')), 'text/markdown; charset=utf-8');
 
     // project
@@ -992,6 +1020,7 @@ loadAll();
 server.listen(PORT, HOST, () => {
   const addr = server.address();
   console.log(`Tandem on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${addr.port}  (${docs.size} sprites, data ${DATA})`);
+  if (!LOCAL_ONLY) console.log(`Shared beyond this machine. Access link for others: http://<this-machine>:${addr.port}/?token=${TOKEN}`);
 });
 module.exports = { server };
 

@@ -7,12 +7,13 @@ const path = require('path');
 
 const BASE = (process.env.TANDEM_URL || 'http://localhost:7480').replace(/\/$/, '');
 const AUTHOR = process.env.TANDEM_AUTHOR || 'agent';
+const TOKEN_H = process.env.TANDEM_TOKEN ? { 'x-tandem-token': process.env.TANDEM_TOKEN } : {};
 
 // ---------- the HTTP API ----------
 async function http(method, route, body, raw) {
   let r;
   try {
-    r = await fetch(BASE + route, method === 'GET' ? {} : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+    r = await fetch(BASE + route, method === 'GET' ? { headers: TOKEN_H } : { method, headers: { 'content-type': 'application/json', ...TOKEN_H }, body: JSON.stringify(body || {}) });
   } catch {
     throw new Error(`Tandem is not running at ${BASE}. Start it with: cd ~/PersonalProjects/tandem && npm start`);
   }

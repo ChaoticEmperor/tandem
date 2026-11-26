@@ -14,4 +14,8 @@ bin/tandem help                            # CLI for agents and scripts
 - Browsers get live edits over Server-Sent Events; people and agents write through the same HTTP API.
 - The canvas works from the keyboard: arrows move, Space paints.
 
+Sharing on the LAN: `npm start -- --host 0.0.0.0` prints an access link with `?token=`. Requests from this
+machine never need the token; others send it as `x-tandem-token` (CLI and MCP read `TANDEM_TOKEN`) or open
+the link once. Run as a background service: `scripts/install-service.sh` (undo: `scripts/uninstall-service.sh`).
+
 Agent notes: `AGENTS.md` (also served at `/AGENTS.md`). The roadmap: `TASKS.md`.

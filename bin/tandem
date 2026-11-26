@@ -5,6 +5,7 @@ const fs = require('fs');
 
 const BASE = (process.env.TANDEM_URL || 'http://localhost:7480').replace(/\/$/, '');
 const AUTHOR = process.env.TANDEM_AUTHOR || 'agent';
+const TOKEN_H = process.env.TANDEM_TOKEN ? { 'x-tandem-token': process.env.TANDEM_TOKEN } : {};
 const [cmd, ...rest] = process.argv.slice(2);
 const flags = {}, pos = [];
 for (let i = 0; i < rest.length; i++) {
@@ -23,7 +24,7 @@ const TARGET = {
   ...(flags.draft ? { draft: true } : {}),
 };
 async function call(route, body) {
-  const r = await fetch(BASE + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: AUTHOR, ...body }) });
+  const r = await fetch(BASE + route, { method: 'POST', headers: { 'content-type': 'application/json', ...TOKEN_H }, body: JSON.stringify({ author: AUTHOR, ...body }) });
   const j = await r.json();
   if (!r.ok) die(j.error || r.status);
   return j;
@@ -31,7 +32,7 @@ async function call(route, body) {
 async function post(route, body) { console.log(JSON.stringify(await call(route, body))); }
 const paint = (route, body) => post(D(route), { ...body, ...TARGET });
 async function get(route) {
-  const r = await fetch(BASE + route);
+  const r = await fetch(BASE + route, { headers: TOKEN_H });
   if (!r.ok) die(`${r.status} ${await r.text()}`);
   return r;
 }

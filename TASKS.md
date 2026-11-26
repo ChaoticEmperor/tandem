@@ -51,6 +51,6 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 ## Phase 6: together and platform
 - [x] Clash marking: painting over pixels someone else changed in the last 10 s is reported to both (cross-author undo still to do)
 - [x] Others' selections shown live; follow mode (click a person; Escape stops) (notes panel still to do)
-- [ ] Large maps in chunks, then tilemaps
 - [x] Undo and redo history survives a restart (side file per sprite); every sprite saved on shutdown
-- [ ] Access tokens for LAN sharing; launchd service; touch support pass
+- [x] Access token for LAN sharing (this machine always allowed); launchd service scripts
+- [ ] Touch support pass; large maps in chunks and tilemaps (moved to phase 7)
