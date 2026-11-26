@@ -184,7 +184,19 @@ main > * { min-height: 0; }
 .refs li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px var(--s2); align-items: center; font-size: var(--t-s); }
 .refs img { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; background: #fff; border: 1px solid var(--line); border-radius: var(--r-s); grid-row: span 2; }
 .refs .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.refs .acts { display: flex; gap: 4px; }
+.refs .acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.refs .name { border: 0; background: none; padding: 0; text-align: left; font: inherit; font-weight: 600; color: inherit; min-width: 0; border-radius: 2px; }
+.refs button.name { cursor: pointer; }
+.refs button.name:hover { text-decoration: underline; }
+.refs li.focus .name { color: var(--trace); }
+.refs .chip[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.mtag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 700; letter-spacing: .02em; color: #7a1f40; background: #fbe9ef; box-shadow: inset 0 0 0 1px #f0b8ca; vertical-align: 1px; white-space: nowrap; }
+.ref-tools h3 { margin: 0; font-size: var(--t-s); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-tools .lbl { font-size: var(--t-s); font-weight: 600; }
+.ref-tools input[type=number] { width: 56px; }
+.ref-tools output { font-size: var(--t-s); font-variant-numeric: tabular-nums; min-width: 56px; text-align: center; }
+.ref-tools [hidden] { display: none !important; }
+.ref-tools hr { border: 0; border-top: 1px dashed #f0b8ca; margin: 2px 0; width: 100%; }
 .refs .empty { display: block; }
 .trace-tools { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-radius: var(--r-m); background: #fbe9ef; box-shadow: inset 3px 0 0 var(--trace); }
 .trace-tools[hidden] { display: none; }
@@ -220,7 +232,7 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
   border-radius: 4px 4px 4px 0; color: #fff; white-space: nowrap; transition: transform .12s linear; }
 .refshelf { display: contents; }
 .refcard { margin: 0; position: relative; }
-.refcard canvas { display: block; image-rendering: pixelated; background: #f7f9f6; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.refcard canvas { display: block; image-rendering: pixelated; }
 .refcard figcaption { position: absolute; top: 100%; left: 0; margin-top: 6px; color: var(--mat-ink); font-size: var(--t-xs); white-space: nowrap; }
 .refcard::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; background: var(--trace); border-radius: 2px; opacity: .8; }
 
@@ -502,15 +514,40 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <label class="btn" for="refFile">Add images…</label>
           <input type="file" id="refFile" class="vh" multiple accept="image/png,image/gif,image/jpeg,image/webp">
         </div>
-        <div class="trace-tools" id="traceTools" hidden>
-          <label class="toggle" for="refOpacity">Trace opacity</label>
-          <input type="range" id="refOpacity" min="10" max="100" value="45">
+        <div class="trace-tools ref-tools" id="traceTools" role="group" aria-labelledby="rtName" hidden>
+          <h3 id="rtName"></h3>
+          <p class="hint" id="rtMeasure" hidden>Measure only: its licence allows measuring and comparing, not tracing or copying, so Trace and Onion are off.</p>
           <div class="row">
-            <label for="refSize" style="font-size:13px;font-weight:600">Size</label>
-            <select id="refSize"><option value="1">Actual</option><option value="fit">Fit the sprite</option><option value="0.5">Half</option><option value="2">Double</option><option value="4">4×</option></select>
+            <span class="lbl" id="rtCellLbl">Cell</span>
+            <label class="vh" for="rtCw">Cell width in pixels</label>
+            <input type="number" id="rtCw" min="1" max="1024" inputmode="numeric">
+            <span aria-hidden="true">×</span>
+            <label class="vh" for="rtCh">Cell height in pixels</label>
+            <input type="number" id="rtCh" min="1" max="1024" inputmode="numeric">
+            <button class="chip" id="rtWhole" aria-pressed="false" title="Use the whole image, not one cell">Whole</button>
           </div>
-          <button class="btn" id="moveTrace" aria-pressed="false">Move trace</button>
-          <p class="hint">The trace sits on top of your pixels. Drag it in Move mode, or nudge it with Option and the arrow keys.</p>
+          <div class="row" id="rtIdxRow">
+            <button class="chip" id="rtPrev" aria-label="Previous cell" title="Previous cell ([)">‹</button>
+            <output id="rtIdx" aria-live="polite"></output>
+            <button class="chip" id="rtNext" aria-label="Next cell" title="Next cell (])">›</button>
+            <label class="toggle"><input type="checkbox" id="rtFollow"> Follow frame</label>
+          </div>
+          <label class="toggle"><input type="checkbox" id="rtRuler" checked> Numbered pixel grid</label>
+          <hr>
+          <label class="toggle"><input type="checkbox" id="rtOnion"> Onion-skin over the frame</label>
+          <label class="vh" for="rtOnionOp">Onion opacity</label>
+          <input type="range" id="rtOnionOp" min="5" max="90" value="35">
+          <div id="rtTrace">
+            <hr>
+            <label class="toggle" for="refOpacity">Trace opacity</label>
+            <input type="range" id="refOpacity" min="10" max="100" value="45">
+            <div class="row" style="margin-top:8px">
+              <label for="refSize" style="font-size:13px;font-weight:600">Size</label>
+              <select id="refSize"><option value="1">Actual</option><option value="fit">Fit the sprite</option><option value="0.5">Half</option><option value="2">Double</option><option value="4">4×</option></select>
+            </div>
+            <button class="btn" id="moveTrace" aria-pressed="false" style="margin-top:8px">Move trace</button>
+          </div>
+          <p class="hint">Trace and onion sit on top of your pixels. Drag them in Move mode, or nudge with Option and the arrow keys. Show puts the cell beside the canvas at the same pixel size.</p>
         </div>
       </div>
     </details>
@@ -649,7 +686,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         <ul class="issues" id="lintList" aria-live="polite"></ul>
         <div class="row" id="cmpRow" hidden>
           <label for="cmpRef" style="font-size:13px;font-weight:600">Compare with</label>
-          <select id="cmpRef" style="flex:1;min-width:0"></select>
+          <select id="cmpRef" style="flex:1 1 100%;min-width:0"></select>
           <button class="btn" id="runCmp">Compare</button>
         </div>
         <ul class="issues" id="cmpList" aria-live="polite"></ul>
@@ -1354,6 +1391,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     dropFloat(); flush(); if (lintMarks.length) { lintMarks = []; $('lintList').innerHTML = ''; }
     curFrame = (i + frames.length) % frames.length;
     recomposite(); renderFrames(); draw();
+    if (refs().some(r => refMeta(r.name).follow)) { drawRef(); renderRefTools(); }
   }
   $('addFrame').onclick = async () => { const j = await api('frames', { add: { after: curFrame, copy: true } }); if (j && j.frame !== undefined) { curFrame = j.frame; recomposite(); renderFrames(); draw(); } };
   armed($('delFrame'), 'Delete it?', () => api('frames', { remove: curFrame }));
@@ -1597,12 +1635,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   const snapNear = v => (snapOn() ? Math.round(v / tile()) * tile() : v);
 
   // ---- reference size ----
-  function refScale(img) {
-    const v = (refView.size || {})[refView.trace] ?? '1';
-    if (v === 'fit') return Math.min(W / img.width, H / img.height);
+  function refScale(r) {
+    const v = (refView.size || {})[refView.trace] ?? '1', c = refCell(r);
+    if (v === 'fit') return Math.min(W / c.w, H / c.h);
     return Number(v) || 1;
   }
-  $('refSize').onchange = e => { refView.size = refView.size || {}; refView.size[refView.trace] = e.target.value; saveView(); draw(); };
+  $('refSize').onchange = e => { refView.size = refView.size || {}; refView.size[refView.focus] = e.target.value; saveView(); draw(); };
 
   // ---- check: lint this frame, compare with a reference ----
   let lintMarks = [];
@@ -1748,7 +1786,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   // ---- references ----
   // Images live in one project library; each sprite attaches the ones it uses.
   // Which are shown or traced, and where the trace sits, is remembered per sprite in this browser.
-  let library = [];        // [{name, url, img}] every image in the library
+  let library = [], libLoaded = false;  // [{name, url, img}] every image in the library
   let refView = { shown: [], trace: null, pos: {} };
   const viewKey = () => `tandem.refs.${doc ? doc.id : docId}`;
   function loadView() { try { refView = JSON.parse(store.get(viewKey()) || 'null') || { shown: [], trace: null, pos: {} }; } catch { refView = { shown: [], trace: null, pos: {} }; } refView.pos = refView.pos || {}; }
@@ -1763,24 +1801,73 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       library = await Promise.all(list.map(r => old.get(r.name)?.url === r.url ? old.get(r.name) : new Promise(res => {
         const img = new Image(); img.onload = () => res({ ...r, img }); img.onerror = () => res({ ...r, img: null }); img.src = r.url;
       })));
-      renderRefList(); draw(); drawRef();
+      libLoaded = true; renderRefList(); draw(); drawRef();
     } catch {}
   }
   const refPost = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, ...body }) });
+  // ---- reference cells: one frame of a sheet, chosen per reference (remembered in this browser) ----
+  let refCells = {};
+  try { refCells = JSON.parse(store.get('tandem.refcells') || '{}') || {}; } catch {}
+  const refMeta = name => refCells[name] || {};
+  function setMeta(name, patch) {
+    refCells[name] = { ...refMeta(name), ...patch }; store.set('tandem.refcells', JSON.stringify(refCells));
+    renderRefTools(); drawRef(); draw();
+  }
+  const measureOnly = r => !!(r && (r.measureOnly ?? r.meta?.measureOnly));
+  const MEASURE_WHY = 'Measure only: this reference’s licence allows measuring and comparing, not tracing, onion-skinning or copying.';
+  // The crop of the image to use: its chosen cell (row by row, from 0), or the whole image.
+  function refCell(r) {
+    const iw = r.img.width, ih = r.img.height, m = refMeta(r.name);
+    if (m.w > 0 && m.h > 0 && m.w <= iw && m.h <= ih && !(m.w === iw && m.h === ih)) {
+      const cols = Math.floor(iw / m.w), count = cols * Math.floor(ih / m.h);
+      const index = m.follow ? curFrame % count : Math.max(0, Math.min(count - 1, m.index || 0));
+      return { sx: (index % cols) * m.w, sy: Math.floor(index / cols) * m.h, w: m.w, h: m.h, index, count, whole: false };
+    }
+    return { sx: 0, sy: 0, w: iw, h: ih, index: 0, count: 1, whole: true };
+  }
+  // A first guess at the cell: the sprite's size if the sheet divides into it, a "sheetN" name, or square cells in a strip.
+  function guessCell(r) {
+    const iw = r.img.width, ih = r.img.height, n = Number((r.name.match(/sheet[_-]?(\d+)/i) || [])[1]);
+    if (iw % W === 0 && ih % H === 0 && (iw > W || ih > H)) return { w: W, h: H };
+    if (n > 1 && iw % n === 0) return { w: iw / n, h: ih };
+    if (iw > ih && iw % ih === 0) return { w: ih, h: ih };
+    return null;
+  }
+  const refRuler = name => refMeta(name).ruler !== false;
+  function focusRef(name) {
+    refView.focus = name; saveView();
+    const r = refs().find(x => x.name === name);
+    if (r && r.img && !refCells[name]) { const g = guessCell(r); if (g) { setMeta(name, { ...g, index: 0 }); } }
+    renderRefList(); drawRef(); draw();
+  }
   function renderRefList() {
     if (!doc) return;
-    if (refView.trace && !refs().some(r => r.name === refView.trace)) refView.trace = null;
+    // forget a detached reference, but only once the library has loaded (before that every name looks detached)
+    if (libLoaded) for (const k of ['trace', 'onion', 'focus']) if (refView[k] && !refs().some(r => r.name === refView[k])) refView[k] = null;
+    if (!refView.focus && refView.trace) refView.focus = refView.trace;
     const ul = $('refList'); ul.innerHTML = '';
     for (const r of refs()) {
-      const li = document.createElement('li');
+      const mo = measureOnly(r);
+      const li = document.createElement('li'); if (refView.focus === r.name) li.className = 'focus';
       const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 36; im.height = 36;
-      const name = document.createElement('span'); name.className = 'name'; name.textContent = r.name; name.title = r.name + (r.img ? ` (${r.img.width}×${r.img.height})` : '');
+      const head = document.createElement('span'); head.style.cssText = 'display:flex;align-items:center;min-width:0';
+      const name = document.createElement('button'); name.className = 'name'; name.textContent = r.name;
+      name.title = `${r.name}${r.img ? ` (${r.img.width}×${r.img.height})` : ''}: cell, grid and onion settings`;
+      name.setAttribute('aria-pressed', refView.focus === r.name); name.setAttribute('aria-label', `Settings for ${r.name}`);
+      name.onclick = () => focusRef(refView.focus === r.name ? null : r.name);
+      head.appendChild(name);
+      if (mo) { const t = document.createElement('span'); t.className = 'mtag'; t.textContent = 'measure only'; t.title = MEASURE_WHY; head.appendChild(t); }
       const acts = document.createElement('span'); acts.className = 'acts';
       const btn = (label, pressed, fn, aria) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; if (pressed !== null) b.setAttribute('aria-pressed', pressed); b.setAttribute('aria-label', `${aria} ${r.name}`); b.onclick = fn; acts.appendChild(b); return b; };
-      btn('Show', refView.shown.includes(r.name), () => { toggle(refView.shown, r.name); saveView(); renderRefList(); drawRef(); }, 'Show beside the canvas:');
-      btn('Trace', refView.trace === r.name, () => { refView.trace = refView.trace === r.name ? null : r.name; if (!refView.trace) setMove(false); saveView(); renderRefList(); draw(); }, 'Trace over the canvas:');
+      btn('Show', refView.shown.includes(r.name), () => { toggle(refView.shown, r.name); if (refView.shown.includes(r.name)) refView.focus = r.name; saveView(); focusRef(refView.focus); }, 'Show beside the canvas:');
+      const tb = btn('Trace', refView.trace === r.name && !mo, () => {
+        if (mo) { note(MEASURE_WHY, true); return; }
+        refView.trace = refView.trace === r.name ? null : r.name; if (!refView.trace) setMove(false); else refView.focus = r.name;
+        saveView(); focusRef(refView.focus);
+      }, 'Trace over the canvas:');
+      if (mo) { tb.setAttribute('aria-disabled', 'true'); tb.title = MEASURE_WHY; tb.setAttribute('aria-describedby', 'rtMeasure'); }
       armed(btn('Detach', null, () => {}, 'Detach from this sprite:'), 'Sure?', () => api('refs', { remove: r.name }));
-      li.append(im, name, acts); ul.appendChild(li);
+      li.append(im, head, acts); ul.appendChild(li);
     }
     if (!refs().length) { const li = document.createElement('li'); li.className = 'hint empty'; li.textContent = 'No references on this sprite. Add images, drop them on the mat, or use one from the library.'; ul.appendChild(li); }
     // the rest of the library, ready to attach here
@@ -1799,10 +1886,51 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       acts.append(use, del); li.append(im, name, acts); ll.appendChild(li);
     }
     $('refCount').textContent = refs().length || '';
-    renderCmpRefs();
-    $('traceTools').hidden = !refView.trace;
-    if (refView.trace) $('refSize').value = (refView.size || {})[refView.trace] ?? '1';
+    renderCmpRefs(); renderRefTools();
   }
+  // The panel under the list: settings for the reference whose name was picked (or the traced one).
+  function renderRefTools() {
+    const r = refs().find(x => x.name === refView.focus);
+    $('traceTools').hidden = !r || !r.img; if (!r || !r.img) return;
+    const m = refMeta(r.name), c = refCell(r), mo = measureOnly(r);
+    $('rtName').textContent = `${r.name}, ${r.img.width}×${r.img.height}`;
+    $('rtMeasure').hidden = !mo;
+    if (document.activeElement !== $('rtCw')) $('rtCw').value = c.w;
+    if (document.activeElement !== $('rtCh')) $('rtCh').value = c.h;
+    $('rtWhole').setAttribute('aria-pressed', c.whole);
+    $('rtIdxRow').hidden = c.whole;
+    $('rtIdx').textContent = `${c.index + 1} of ${c.count}`;
+    $('rtFollow').checked = !!m.follow; $('rtPrev').disabled = $('rtNext').disabled = !!m.follow;
+    $('rtRuler').checked = refRuler(r.name);
+    $('rtOnion').checked = refView.onion === r.name && !mo; $('rtOnion').disabled = mo;
+    $('rtOnionOp').value = refView.onionOp ?? 35; $('rtOnionOp').disabled = mo || refView.onion !== r.name;
+    $('rtTrace').hidden = refView.trace !== r.name || mo;
+    $('refSize').value = (refView.size || {})[r.name] ?? '1';
+  }
+  const focused = () => refs().find(x => x.name === refView.focus);
+  function setCellSize() {
+    const r = focused(); if (!r || !r.img) return;
+    const w = Math.round(Number($('rtCw').value)), h = Math.round(Number($('rtCh').value));
+    if (!(w >= 1 && h >= 1 && w <= r.img.width && h <= r.img.height)) { note(`A cell is 1 to ${r.img.width} wide and 1 to ${r.img.height} high: the image is ${r.img.width}×${r.img.height}.`, true); renderRefTools(); return; }
+    setMeta(r.name, { w, h, index: 0 });
+    const c = refCell(r); note(c.whole ? `${r.name}: whole image.` : `${r.name}: ${c.count} cells of ${w}×${h}.`);
+  }
+  $('rtCw').onchange = $('rtCh').onchange = setCellSize;
+  $('rtWhole').onclick = () => { const r = focused(); if (!r || !r.img) return;
+    if (refCell(r).whole) { const g = guessCell(r); if (g) setMeta(r.name, { ...g, index: 0 }); else { $('rtCw').focus(); note('Type a cell size to split this image into frames.'); } }
+    else setMeta(r.name, { w: 0, h: 0, index: 0 }); };
+  function stepCell(d) {
+    const r = focused(); if (!r || !r.img) return false; const c = refCell(r); if (c.whole) return false;
+    if (refMeta(r.name).follow) { note('The cell follows the frame. Turn off “Follow frame” to pick one.'); return true; }
+    setMeta(r.name, { index: (c.index + d + c.count) % c.count }); return true;
+  }
+  $('rtPrev').onclick = () => stepCell(-1);
+  $('rtNext').onclick = () => stepCell(1);
+  $('rtFollow').onchange = e => { const r = focused(); if (r) setMeta(r.name, { follow: e.target.checked }); };
+  $('rtRuler').onchange = e => { const r = focused(); if (r) setMeta(r.name, { ruler: e.target.checked }); };
+  $('rtOnion').onchange = e => { const r = focused(); if (!r) return; if (measureOnly(r)) { e.target.checked = false; note(MEASURE_WHY, true); return; }
+    refView.onion = e.target.checked ? r.name : null; if (!movingRef()) setMove(false); saveView(); renderRefTools(); draw(); };
+  $('rtOnionOp').oninput = e => { refView.onionOp = Number(e.target.value); saveView(); draw(); };
   const toggle = (arr, v) => { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); };
   async function addRefs(files) {
     for (const f of files) {
@@ -1814,28 +1942,74 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
     saveView(); loadRefs();
   }
+  // Numbered pixel grid over a reference: a line per pixel at useful zoom, heavier every 4 or 8, numbers on the edges.
+  // inside: numbers inside the top and left edges (over the canvas); otherwise in a 16px margin above and left.
+  const TRACE = '#e8618c';
+  function pixelRuler(c, w, h, s, o = {}) {
+    const step = s >= 16 ? 4 : 8, bx = i => Math.round((o.flip ? w - i : i) * s) + .5, by = j => Math.round(j * s) + .5;
+    if (step * s < 6) return;
+    c.save(); c.lineWidth = 1;
+    if (s >= 4) {
+      c.strokeStyle = 'rgba(232,97,140,.3)'; c.beginPath();
+      for (let i = 1; i < w; i++) if (i % step) { c.moveTo(bx(i), 0); c.lineTo(bx(i), h * s); }
+      for (let j = 1; j < h; j++) if (j % step) { c.moveTo(0, by(j)); c.lineTo(w * s, by(j)); }
+      c.stroke();
+    }
+    c.strokeStyle = 'rgba(232,97,140,.9)'; c.beginPath();
+    for (let i = step; i < w; i += step) { c.moveTo(bx(i), 0); c.lineTo(bx(i), h * s); }
+    for (let j = step; j < h; j += step) { c.moveTo(0, by(j)); c.lineTo(w * s, by(j)); }
+    c.stroke();
+    c.font = '700 10px "Bricolage Grotesque", system-ui, sans-serif'; c.textBaseline = 'top';
+    const every = step * Math.max(1, Math.ceil(20 / (step * s)));  // labels never run into each other
+    const label = (t, x, y, align) => {
+      c.save(); c.translate(x, y); if (o.mirrorText) c.scale(-1, 1);
+      c.textAlign = o.mirrorText ? (align === 'right' ? 'left' : 'right') : align;
+      if (o.inside) { c.lineWidth = 3; c.strokeStyle = 'rgba(22,34,30,.85)'; c.strokeText(t, 0, 0); c.fillStyle = '#ffd6e3'; }
+      else c.fillStyle = '#ffd6e3';
+      c.fillText(t, 0, 0); c.restore();
+    };
+    for (let i = 0; i < w; i += every) { const x = (o.flip ? w - 1 - i : i) * s; o.inside ? label(String(i), x + (o.mirrorText ? 2 : 2), 2, 'left') : label(String(i), x + 1, -13, 'left'); }
+    for (let j = o.inside ? every : 0; j < h; j += every) o.inside ? label(String(j), 2, j * s + 2, 'left') : label(String(j), -3, j * s + 1, 'right');
+    c.restore();
+  }
   function drawRef() {
     const shelf = $('refShelf'); shelf.innerHTML = '';
-    const dpr = window.devicePixelRatio || 1, s = cell;
+    if (!doc) return;
+    const dpr = window.devicePixelRatio || 1;
     for (const r of refs()) {
       if (!r.img || !refView.shown.includes(r.name)) continue;
-      const fig = document.createElement('figure'); fig.className = 'refcard';
-      const rc = document.createElement('canvas'), w = r.img.width, h = r.img.height;
-      rc.width = w * s * dpr; rc.height = h * s * dpr; rc.style.width = w * s + 'px'; rc.style.height = h * s + 'px';
-      rc.setAttribute('role', 'img'); rc.setAttribute('aria-label', `Reference ${r.name}`);
-      const c = rc.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingEnabled = false;
-      c.drawImage(r.img, 0, 0, w * s, h * s);
-      if (showGrid && s >= 6) gridLines(c, w, h, s);
-      const cap = document.createElement('figcaption'); cap.textContent = `${r.name}, ${w}×${h}`;
+      const cl = refCell(r), ruler = refRuler(r.name);
+      let s = cell; while (s > 1 && Math.max(cl.w, cl.h) * s * dpr > 8192) s--;  // a huge image at a big zoom would not fit in a canvas
+      const M = ruler ? 16 : 0, w = cl.w * s, h = cl.h * s;
+      const fig = document.createElement('figure'); fig.className = 'refcard'; if (M) fig.style.marginTop = `-${M}px`;
+      const rc = document.createElement('canvas');
+      rc.width = (w + M) * dpr; rc.height = (h + M) * dpr; rc.style.width = w + M + 'px'; rc.style.height = h + M + 'px';
+      if (M) rc.style.marginLeft = `-${M}px`;
+      rc.setAttribute('role', 'img');
+      rc.setAttribute('aria-label', `Reference ${r.name}${cl.whole ? '' : `, cell ${cl.index + 1} of ${cl.count}`}${view.flip ? ', flipped' : ''}`);
+      const c = rc.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingEnabled = false; c.translate(M, M);
+      if (BGS[view.bg]) { c.fillStyle = BGS[view.bg]; c.fillRect(0, 0, w, h); }
+      else { const k = Math.max(4, s / 2); for (let y = 0; y < h; y += k) for (let x = 0; x < w; x += k) { c.fillStyle = ((x / k + y / k) & 1) ? '#e4e8e3' : '#f7f9f6'; c.fillRect(x, y, k, k); } }
+      c.save(); if (view.flip) { c.translate(w, 0); c.scale(-1, 1); }
+      c.drawImage(r.img, cl.sx, cl.sy, cl.w, cl.h, 0, 0, w, h); c.restore();
+      if (ruler) pixelRuler(c, cl.w, cl.h, s, { flip: view.flip });
+      else if (showGrid && s >= 6 && !view.squint) gridLines(c, cl.w, cl.h, s);
+      c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1; c.strokeRect(-.5, -.5, w + 1, h + 1);
+      const cap = document.createElement('figcaption'); if (M) cap.style.left = '0';
+      cap.textContent = `${r.name}, ${cl.whole ? `${cl.w}×${cl.h}` : `cell ${cl.index + 1}/${cl.count}, ${cl.w}×${cl.h}`}${s !== cell ? `, ${s}×` : ''}${measureOnly(r) ? ', measure only' : ''}`;
       fig.append(rc, cap); shelf.appendChild(fig);
+      fig.onclick = () => { if (refView.focus !== r.name) focusRef(r.name); };
     }
   }
-  const traceImg = () => refs().find(r => r.name === refView.trace)?.img;
-  const tracePos = () => refView.pos[refView.trace] || [0, 0];
+  const traceRef = () => { const r = refs().find(x => x.name === refView.trace); return r && r.img && !measureOnly(r) ? r : null; };
+  const onionRef = () => { const r = refs().find(x => x.name === refView.onion); return r && r.img && !measureOnly(r) ? r : null; };
+  const movingRef = () => traceRef() || onionRef();  // what Move and Option-drag move: the trace, else the onion
+  const traceImg = () => movingRef()?.img;
+  const tracePos = () => (movingRef() && refView.pos[movingRef().name]) || [0, 0];
   function moveTrace(x, y) {
-    if (!refView.trace) return;
-    refView.pos[refView.trace] = [x, y]; saveView();
-    note(`Trace at ${x}, ${y}`); draw();
+    const r = movingRef(); if (!r) return;
+    refView.pos[r.name] = [x, y]; saveView();
+    note(`${r === traceRef() ? 'Trace' : 'Onion'} at ${x}, ${y}`); draw();
   }
   function setMove(on) { moveMode = on && !!traceImg(); $('moveTrace').setAttribute('aria-pressed', moveMode); cv.classList.toggle('moving', moveMode); }
   $('moveTrace').onclick = () => { setMove(!moveMode); cv.focus(); };
@@ -1985,17 +2159,25 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const c = colourOf(drag && drag.erase ? EMPTY : slot);
       for (const [x, y] of preview) { ctx.fillStyle = c || '#f7f9f6'; ctx.fillRect(x * s, y * s, s, s); }
     }
-    if (showGrid && s >= 6) gridLines(ctx, W, H, s);
-    else if (tile()) { const keep = showGrid; ctx.save(); gridLinesTileOnly(s); ctx.restore(); }
+    // Onion: the reference's cell over the frame, at sprite scale, faint enough to paint against.
+    const on = onionRef();
+    if (on) {
+      const c = refCell(on), [ox, oy] = refView.pos[on.name] || [0, 0];
+      ctx.save(); ctx.globalAlpha = (refView.onionOp ?? 35) / 100; ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(on.img, c.sx, c.sy, c.w, c.h, ox * s, oy * s, c.w * s, c.h * s); ctx.restore();
+    }
+    if (showGrid && s >= 6 && !view.squint) gridLines(ctx, W, H, s);
+    else if (tile() && !view.squint) { ctx.save(); gridLinesTileOnly(s); ctx.restore(); }
     drawSelection(s);
     // The trace sits on top of the pixels, so it stays visible over finished areas.
-    const ti = traceImg();
-    if (ti) {
-      const [tx, ty] = tracePos(), k = refScale(ti);
+    const tr = traceRef();
+    if (tr) {
+      const [tx, ty] = tracePos(), k = refScale(tr), c = refCell(tr);
       ctx.save(); ctx.globalAlpha = $('refOpacity').value / 100; ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(ti, tx * s, ty * s, ti.width * k * s, ti.height * k * s); ctx.restore();
-      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--trace'); ctx.lineWidth = moveMode ? 2.5 : 1.5;
-      ctx.strokeRect(tx * s + .5, ty * s + .5, ti.width * k * s - 1, ti.height * k * s - 1); ctx.restore();
+      ctx.drawImage(tr.img, c.sx, c.sy, c.w, c.h, tx * s, ty * s, c.w * k * s, c.h * k * s); ctx.restore();
+      if (refRuler(tr.name)) { ctx.save(); ctx.translate(tx * s, ty * s); pixelRuler(ctx, c.w, c.h, k * s, { inside: true, mirrorText: view.flip }); ctx.restore(); }
+      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = TRACE; ctx.lineWidth = moveMode ? 2.5 : 1.5;
+      ctx.strokeRect(tx * s + .5, ty * s + .5, c.w * k * s - 1, c.h * k * s - 1); ctx.restore();
     }
     const now = performance.now();
     flashes = flashes.filter(f => now - f.t < 1400);
@@ -2200,6 +2382,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (k === 'v' && !e.shiftKey) $('greyBtn').click();
     if (k === 'q') $('squintBtn').click();
     if (k === 'k') cycleBg();
+    if ((e.key === '[' || e.key === ']') && stepCell(e.key === '[' ? -1 : 1)) e.preventDefault();
     if (e.key === '+' || e.key === '=') $('zoomIn').click();
     if (e.key === '-') $('zoomOut').click();
     if (e.key === '0') $('zoomFit').click();
