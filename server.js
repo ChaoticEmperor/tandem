@@ -12,6 +12,8 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const check = require('./lib/check');
+const measure = require('./lib/measure');
+const crypto = require('crypto');
 
 const args = parseArgs(process.argv.slice(2));
 const PORT = Number(args.port ?? process.env.TANDEM_PORT ?? 7480);
@@ -827,11 +829,64 @@ function refName(raw) {
   return base;
 }
 function listRefs() {
+  const meta = refMeta();
   try {
     return fs.readdirSync(REFS).filter(f => REF_TYPES[path.extname(f).toLowerCase()]).sort()
-      .map(f => { const st = fs.statSync(path.join(REFS, f)); return { name: f, url: `/refs/${encodeURIComponent(f)}?v=${Math.round(st.mtimeMs)}`, bytes: st.size }; });
+      .map(f => { const st = fs.statSync(path.join(REFS, f)); return { name: f, url: `/refs/${encodeURIComponent(f)}?v=${Math.round(st.mtimeMs)}`, bytes: st.size, measureOnly: !!meta[f]?.measureOnly }; });
   } catch { return []; }
 }
+// Tags on references, kept beside the library (data/refs.json): {name: {measureOnly: true}}.
+// A measure-only reference (licence group B/C: look and measure, never copy) can be viewed, compared
+// and diffed, but import refuses its pixels, and the page disables Trace for it.
+const REFS_META = path.join(DATA, 'refs.json');
+function refMeta() { try { return JSON.parse(fs.readFileSync(REFS_META, 'utf8')); } catch { return {}; } }
+function setRefMeta(name, patch) {
+  const meta = refMeta();
+  const next = { ...(meta[name] || {}), ...patch };
+  for (const k of Object.keys(next)) if (next[k] === false || next[k] === null) delete next[k];
+  if (Object.keys(next).length) meta[name] = next; else delete meta[name];
+  fs.mkdirSync(DATA, { recursive: true });
+  const tmp = REFS_META + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(meta, null, 1)); fs.renameSync(tmp, REFS_META);
+}
+const sha256 = (...parts) => { const h = crypto.createHash('sha256'); for (const p of parts) h.update(p); return h.digest('hex'); };
+const pixelHash = img => sha256(`${img.width}x${img.height}:`, img.rgba);
+// fingerprints of a library file: its bytes, and for a PNG its decoded pixels, so re-saving the
+// same image with other compression does not slip past. Cached until the file changes.
+const fingerprintCache = new Map();
+function refFingerprints(name) {
+  const file = path.join(REFS, name), st = fs.statSync(file), stamp = `${st.mtimeMs}:${st.size}`;
+  const hit = fingerprintCache.get(name);
+  if (hit && hit.stamp === stamp) return hit;
+  const buf = fs.readFileSync(file);
+  let pixels = null; try { pixels = pixelHash(check.decodePng(buf)); } catch {}
+  const fp = { stamp, bytes: sha256(buf), pixels };
+  fingerprintCache.set(name, fp);
+  return fp;
+}
+function measureOnlyMatch(buf, img) {
+  const meta = refMeta(), bytes = sha256(buf), pixels = img ? pixelHash(img) : null;
+  for (const [name, m] of Object.entries(meta)) {
+    if (!m.measureOnly) continue;
+    let fp; try { fp = refFingerprints(name); } catch { continue; }
+    if (fp.bytes === bytes || (pixels && fp.pixels === pixels)) return name;
+  }
+  return null;
+}
+// A library reference decoded and prepared for measuring: ?cell=WxH&index= picks one cell of a
+// sheet; an enlarged image is brought to 1x and an opaque backdrop cleared (measure.prepareRef).
+function loadRef(name, url) {
+  let img;
+  try { img = check.decodePng(fs.readFileSync(path.join(REFS, name))); }
+  catch (e) { throw httpError(e.code === 'ENOENT' ? 404 : 400, e.code === 'ENOENT' ? `No reference called "${name}".` : `Could not read ${name}: ${e.message}`); }
+  try { return measure.prepareRef(img, { cell: url.searchParams.get('cell'), index: url.searchParams.get('index') ?? undefined }); }
+  catch (e) { throw httpError(e.status || 400, e.message); }
+}
+const darkArg = url => {
+  if (!url.searchParams.has('dark')) return undefined;
+  const d = Number(url.searchParams.get('dark'));
+  if (!Number.isFinite(d) || d <= 0 || d > 1) throw httpError(400, 'dark is an OKLab lightness cutoff between 0 and 1 (0.33 is about #333333).');
+  return d;
+};
 
 // ---------- http ----------
 function send(res, status, body, type = 'application/json', extra = {}) {
@@ -867,13 +922,21 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'activity') return send(res, 200, doc.activity);
     if (route === 'lint') { const { frame, slots, label } = viewSlots(doc, url); return send(res, 200, { frame: frameIndex(doc, frame), view: label, ...check.lint(slots, doc.width, doc.height, doc.palette, { flat: url.searchParams.has('flat') ? Number(url.searchParams.get('flat')) : undefined, dark: url.searchParams.has('dark') ? Number(url.searchParams.get('dark')) : undefined, hole: url.searchParams.has('hole') ? Number(url.searchParams.get('hole')) : undefined }) }); }
     if (route === 'compare') {
-      const name = refName(url.searchParams.get('ref') || '');
-      let ref;
-      try { ref = check.decodePng(fs.readFileSync(path.join(REFS, name))); } catch (e) { throw httpError(e.code === 'ENOENT' ? 404 : 400, e.code === 'ENOENT' ? `No reference called "${name}".` : `Could not read ${name}: ${e.message}`); }
+      const name = refName(url.searchParams.get('ref') || ''), ref = loadRef(name, url), dark = darkArg(url);
       const { frame } = viewSlots(doc, url);
-      const mine = check.stats(rgbaFrame(doc, frame, { drafts: url.searchParams.get('drafts') !== '0' }), doc.width, doc.height);
-      const theirs = check.stats(ref.rgba, ref.width, ref.height);
-      return send(res, 200, { sprite: mine, reference: { name, ...theirs }, notes: check.compare(mine, theirs) });
+      const mine = check.stats(rgbaFrame(doc, frame, { drafts: url.searchParams.get('drafts') !== '0' }), doc.width, doc.height, { dark });
+      const theirs = check.stats(ref.rgba, ref.width, ref.height, { dark });
+      return send(res, 200, { sprite: mine, reference: { name, ...ref.info, measureOnly: !!refMeta()[name]?.measureOnly, ...theirs }, notes: [...ref.notes, ...check.compare(mine, theirs)] });
+    }
+    if (route === 'diff' || route === 'diff.png') { // pixel diff of a frame against a reference (or one cell of it)
+      const name = refName(url.searchParams.get('ref') || ''), ref = loadRef(name, url);
+      const { frame } = viewSlots(doc, url);
+      const mine = { width: doc.width, height: doc.height, rgba: rgbaFrame(doc, frame, { drafts: url.searchParams.get('drafts') !== '0' }) };
+      if (route === 'diff.png') {
+        const im = measure.diffImage(mine, ref, clampScale(url.searchParams.get('scale') || 8));
+        return send(res, 200, encodePng(im.width, im.height, im.pixel), 'image/png', download(url, `${doc.id}-diff.png`));
+      }
+      return send(res, 200, { frame: frameIndex(doc, frame), ref: { name, ...ref.info, notes: ref.notes }, ...measure.diff(mine, ref) });
     }
     if (route === 'events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -950,7 +1013,7 @@ async function docRoute(req, res, url, doc, route) {
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['batch', 'lint', 'compare', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['batch', 'lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {
@@ -1009,6 +1072,8 @@ const server = http.createServer(async (req, res) => {
       const buf = await readBody(req, 20e6);
       let img;
       try { img = check.decodePng(buf); } catch (e) { throw httpError(400, `That file could not be read as a PNG (${e.message}). Export it as an 8-bit PNG and try again.`); }
+      const barred = measureOnlyMatch(buf, img);
+      if (barred) throw httpError(403, `"${barred}" is a measure-only reference: its licence lets you look at it and measure against it, not copy its pixels into a sprite. Compare or diff against it instead, and paint your own.`);
       const author = url.searchParams.get('author') || 'anonymous';
       let doc, fw, fh;
       if (p === '/api/import') {
@@ -1061,6 +1126,20 @@ const server = http.createServer(async (req, res) => {
 
     // references
     if (req.method === 'GET' && p === '/api/refs') return send(res, 200, listRefs());
+    const rp = /^\/api\/refs\/(.+)\/palette$/.exec(p);
+    if (req.method === 'GET' && rp) { // the distinct colours of a reference (or one cell), commonest first
+      const name = refName(decodeURIComponent(rp[1])), ref = loadRef(name, url);
+      return send(res, 200, { name, ...ref.info, width: ref.width, height: ref.height, notes: ref.notes, ...measure.paletteOf(ref) });
+    }
+    if (req.method === 'POST' && p === '/api/refs' && !url.searchParams.has('name')) { // {tag: {name, measureOnly}}
+      const b = await readJson(req);
+      if (!b.tag || typeof b.tag !== 'object') throw httpError(400, 'Upload a reference with ?name=<file> and the image as the body, or tag one with {"tag": {"name", "measureOnly": true}}.');
+      const name = refName(b.tag.name);
+      if (!fs.existsSync(path.join(REFS, name))) throw httpError(404, `No reference called "${name}" in the library.`);
+      if (b.tag.measureOnly !== undefined) setRefMeta(name, { measureOnly: !!b.tag.measureOnly });
+      broadcastAll('refs', { author: authorOf(b, req, url), tagged: name });
+      return send(res, 200, { ok: true, name, measureOnly: !!refMeta()[name]?.measureOnly });
+    }
     if (req.method === 'GET' && p.startsWith('/refs/')) {
       const name = refName(decodeURIComponent(p.slice(6)));
       return send(res, 200, fs.readFileSync(path.join(REFS, name)), REF_TYPES[path.extname(name).toLowerCase()]);
@@ -1070,14 +1149,16 @@ const server = http.createServer(async (req, res) => {
       const buf = await readBody(req, 10e6);
       fs.mkdirSync(REFS, { recursive: true });
       fs.writeFileSync(path.join(REFS, name), buf);
+      if (url.searchParams.has('measureOnly')) setRefMeta(name, { measureOnly: !['0', 'false'].includes(url.searchParams.get('measureOnly')) });
       const into = url.searchParams.get('doc') && docs.get(url.searchParams.get('doc'));
       if (into && !into.refs.includes(name)) { into.refs.push(name); structureChanged(into, url.searchParams.get('author') || 'anonymous', 'refs'); }
       broadcastAll('refs', { author: url.searchParams.get('author') || 'anonymous', added: name });
-      return send(res, 200, { ok: true, name });
+      return send(res, 200, { ok: true, name, measureOnly: !!refMeta()[name]?.measureOnly });
     }
     if (req.method === 'POST' && p === '/api/refs/delete') {
       const b = await readJson(req);
       fs.rmSync(path.join(REFS, refName(b.name)), { force: true });
+      setRefMeta(refName(b.name), { measureOnly: null });
       for (const d of docs.values()) if (d.refs.includes(b.name)) { d.refs = d.refs.filter(r => r !== b.name); structureChanged(d, authorOf(b, req, url), 'refs'); }
       broadcastAll('refs', { author: authorOf(b, req, url), removed: b.name });
       return send(res, 200, { ok: true });
