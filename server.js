@@ -15,6 +15,8 @@ const check = require('./lib/check');
 const measure = require('./lib/measure');
 const crypto = require('crypto');
 const engineer = require('./lib/engineer');
+const colour = require('./lib/colour');
+const exporter = require('./lib/export');
 
 const args = parseArgs(process.argv.slice(2));
 const PORT = Number(args.port ?? process.env.TANDEM_PORT ?? 7480);
@@ -75,7 +77,7 @@ function slug(name) {
   return id;
 }
 function makeDoc(src) {
-  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid } = src;
+  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid, loop } = src;
   checkSize(width, height);
   let { layers, frames } = src;
   if (!layers || !frames) { // a single-layer sprite from before layers existed
@@ -86,7 +88,7 @@ function makeDoc(src) {
     id, name: String(name || id).slice(0, 60), width, height,
     palette: (palette || DEFAULT_PALETTE).slice(0, MAX_COLOURS), locked: !!locked,
     layers, frames, version: version || 0, updatedAt: updatedAt || Date.now(),
-    grid: Number.isInteger(grid) ? grid : 0, refs: Array.isArray(refs) ? refs : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
+    grid: Number.isInteger(grid) ? grid : 0, loop: exporter.LOOPS.includes(loop) ? loop : null, refs: Array.isArray(refs) ? refs : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
     history: [], redo: new Map(), clients: new Set(), presence: new Map(), saveTimer: null,
   };
   docs.set(id, doc);
@@ -104,8 +106,8 @@ function writeNow(doc) {
   fs.writeFileSync(hfile + '.tmp', JSON.stringify({ history: doc.history.filter(h => h.kind !== 'palette' || h.after === doc.version), redo: Object.fromEntries(doc.redo) }));
   fs.renameSync(hfile + '.tmp', hfile);
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
-  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid } = doc;
-  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid }));
+  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop } = doc;
+  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop }));
   fs.renameSync(tmp, file);
 }
 function loadAll() {
@@ -322,32 +324,43 @@ const ops = {
   },
   // Flood fill reads the target layer only, like most editors' default.
   // mode: "touching" (default, 4-way), "diagonal" (8-way) or "all" (every pixel of that colour).
+  // With dither: {a, b, level, matrix} the region gets an ordered Bayer mix of a and b
+  // (level 0 = all a .. matrix² = all b) instead of one colour.
   fill(doc, b, target) {
-    const { x, y } = b, s = slotOf(doc, b.color ?? b.colour), w = new Map();
+    const { x, y } = b, w = new Map();
     if (!inBounds(doc, x, y)) throw httpError(400, 'The fill point is outside the canvas.');
+    const dz = b.dither ? ditherSpec(doc, b.dither) : null, s = dz ? null : slotOf(doc, b.color ?? b.colour);
     const src = celOf(doc, target.frame, target.layer, false) || new Array(doc.width * doc.height).fill(EMPTY);
-    const W = doc.width, want = src[y * W + x];
-    if (want === s) return w;
-    if (b.mode === 'all') { src.forEach((v, i) => { if (v === want) w.set(i, s); }); return w; }
-    const diag = b.mode === 'diagonal';
-    const seen = new Uint8Array(src.length), stack = [y * W + x];
-    while (stack.length) {
-      const i = stack.pop();
-      if (seen[i] || src[i] !== want) continue;
-      seen[i] = 1; w.set(i, s);
-      const px = i % W;
-      if (px > 0) stack.push(i - 1);
-      if (px < W - 1) stack.push(i + 1);
-      if (i >= W) stack.push(i - W);
-      if (i + W < src.length) stack.push(i + W);
-      if (diag) {
-        if (px > 0 && i >= W) stack.push(i - W - 1);
-        if (px < W - 1 && i >= W) stack.push(i - W + 1);
-        if (px > 0 && i + W < src.length) stack.push(i + W - 1);
-        if (px < W - 1 && i + W < src.length) stack.push(i + W + 1);
-      }
-    }
+    const W = doc.width;
+    if (!dz && src[y * W + x] === s) return w;
+    for (const i of fillRegion(src, W, x, y, b.mode))
+      w.set(i, dz ? (colour.ditherOn(dz.m, i % W, Math.floor(i / W), dz.level) ? dz.b : dz.a) : s);
     return w;
+  },
+  // A dithered gradient across a box: {x, y, w, h, a, b (or colors: [...]), direction, matrix, only}.
+  // direction: "down" (a at the top, default), "up", "right" or "left". With colors, each neighbouring
+  // pair is dithered in turn. only: "painted" leaves the layer's empty pixels empty (shading a shape).
+  gradient(doc, b, target) {
+    const { x, y, w: gw, h: gh } = b, out = new Map();
+    if (![x, y, gw, gh].every(Number.isInteger) || gw < 1 || gh < 1) throw httpError(400, 'gradient needs whole numbers x, y, w, h (w and h at least 1).');
+    const list = Array.isArray(b.colors) ? b.colors : [b.a, b.b];
+    if (list.length < 2 || list.some(v => v === undefined)) throw httpError(400, 'gradient needs a and b, or colors: a list of two or more.');
+    const slots = list.map(v => slotOf(doc, v)), m = colour.matrix(b.matrix === undefined ? 4 : Number(b.matrix)), n2 = m.length ** 2;
+    const dir = b.direction || 'down';
+    if (!['down', 'up', 'right', 'left'].includes(dir)) throw httpError(400, 'direction is down, up, right or left.');
+    const cel = b.only === 'painted' ? celOf(doc, target.frame, target.layer, false) : null;
+    if (b.only === 'painted' && !cel) return out;
+    const len = dir === 'down' || dir === 'up' ? gh : gw, segs = slots.length - 1;
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      const px = x + i, py = y + j;
+      if (!inBounds(doc, px, py) || (cel && cel[py * doc.width + px] === EMPTY)) continue;
+      const pos = dir === 'down' ? j : dir === 'up' ? gh - 1 - j : dir === 'right' ? i : gw - 1 - i;
+      const t = len === 1 ? 0 : pos / (len - 1), sv = t * segs, seg = Math.min(segs - 1, Math.floor(sv));
+      // level from the position inside the segment; the ends land exactly on their colours
+      const level = Math.round((sv - seg) * n2);
+      out.set(py * doc.width + px, colour.ditherOn(m, px, py, level) ? slots[seg + 1] : slots[seg]);
+    }
+    return out;
   },
   // Paint text rows at (x, y). With a legend, each character maps through it (to a colour, null,
   // or a palette slot number). Without one, the characters are the sprite's own palette glyphs,
@@ -370,6 +383,38 @@ const ops = {
     return w;
   },
 };
+
+// The pixels a fill at (x, y) reaches on one cel: same slot, touching (4-way), diagonal (8-way) or all.
+function fillRegion(src, W, x, y, mode) {
+  const want = src[y * W + x], out = [];
+  if (mode === 'all') { src.forEach((v, i) => { if (v === want) out.push(i); }); return out; }
+  const diag = mode === 'diagonal';
+  const seen = new Uint8Array(src.length), stack = [y * W + x];
+  while (stack.length) {
+    const i = stack.pop();
+    if (seen[i] || src[i] !== want) continue;
+    seen[i] = 1; out.push(i);
+    const px = i % W;
+    if (px > 0) stack.push(i - 1);
+    if (px < W - 1) stack.push(i + 1);
+    if (i >= W) stack.push(i - W);
+    if (i + W < src.length) stack.push(i + W);
+    if (diag) {
+      if (px > 0 && i >= W) stack.push(i - W - 1);
+      if (px < W - 1 && i >= W) stack.push(i - W + 1);
+      if (px > 0 && i + W < src.length) stack.push(i + W - 1);
+      if (px < W - 1 && i + W < src.length) stack.push(i + W + 1);
+    }
+  }
+  return out;
+}
+// {a, b, level, matrix} -> slots and a Bayer matrix; level runs 0..matrix² (16 for the 4x4).
+function ditherSpec(doc, d) {
+  if (typeof d !== 'object' || d.a === undefined || d.b === undefined) throw httpError(400, 'dither needs {a, b, level, matrix}: two colours, how much of b (0 to matrix²), and 2, 4 or 8.');
+  const m = colour.matrix(d.matrix === undefined ? 4 : Number(d.matrix)), max = m.length ** 2, level = Number(d.level ?? max / 2);
+  if (!Number.isInteger(level) || level < 0 || level > max) throw httpError(400, `dither level is a whole number from 0 (all a) to ${max} (all b) for a ${m.length}x${m.length} matrix.`);
+  return { a: slotOf(doc, d.a), b: slotOf(doc, d.b), level, m };
+}
 
 function ellipseCells(x0, y0, w, h, filled) {
   w = Math.max(1, Math.floor(w)); h = Math.max(1, Math.floor(h));
@@ -434,7 +479,7 @@ function redo(doc, author) {
 
 // ---------- layer and frame structure ----------
 const WHY_WORDS = { resize: 'resized the sprite', clear: 'cleared the sprite', frames: 'changed the frames', layers: 'changed the layers',
-  accept: 'accepted a draft', reject: 'rejected a draft', draft: 'started a draft', refs: 'changed the references', grid: 'changed the tile grid' };
+  accept: 'accepted a draft', reject: 'rejected a draft', draft: 'started a draft', refs: 'changed the references', grid: 'changed the tile grid', loop: 'changed how the animation plays' };
 function structureChanged(doc, author, why) { if (author && WHY_WORDS[why]) record(doc, author, WHY_WORDS[why]); doc.version++; doc.updatedAt = Date.now(); save(doc); resetAll(doc, author, why); broadcastAll('docs', docList()); }
 function layerOp(doc, b, author) {
   const out = {};
@@ -501,13 +546,19 @@ function frameOp(doc, b, author) {
     const from = typeof a.copy === 'number' ? doc.frames[a.copy] : a.copy ? src : null;
     if (typeof a.copy === 'number' && !from) throw httpError(404, `No frame ${a.copy} to copy.`);
     const f = { id: newId('f'), duration: (from || src) ? (from || src).duration : 150, cels: {} };
+    if ((from || src) && Number.isInteger((from || src).ticks)) f.ticks = (from || src).ticks;
     if (from) for (const [k, c] of Object.entries(from.cels)) f.cels[k] = c.slice();
     doc.frames.splice(after + 1, 0, f);
     out.frame = after + 1;
   }
   if (b.set) {
     const f = findFrame(doc, b.set.index);
-    if (b.set.duration !== undefined) f.duration = Math.max(10, Math.min(10000, Math.round(Number(b.set.duration) || 100)));
+    if (b.set.duration !== undefined) { f.duration = Math.max(10, Math.min(10000, Math.round(Number(b.set.duration) || 100))); delete f.ticks; }
+    if (b.set.ticks !== undefined) { // whole 60 Hz display ticks: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps; hold a pose with more
+      const t = Number(b.set.ticks);
+      if (!Number.isInteger(t) || t < 1 || t > 600) throw httpError(400, 'ticks is a whole number of 60 Hz ticks, from 1 to 600 (4 = 15 fps, 5 = 12 fps, 6 = 10 fps).');
+      f.ticks = t; f.duration = exporter.msOfTicks(t);
+    }
   }
   if (b.move) {
     const f = findFrame(doc, b.move.from), to = Math.max(0, Math.min(doc.frames.length - 1, Number(b.move.to)));
@@ -520,7 +571,7 @@ function frameOp(doc, b, author) {
     doc.history = doc.history.filter(h => h.frame !== f.id);
   }
   structureChanged(doc, author, 'frames');
-  return { ...out, frames: doc.frames.map(f => ({ id: f.id, duration: f.duration })) };
+  return { ...out, frames: doc.frames.map(f => ({ id: f.id, duration: f.duration, ticks: exporter.ticksOf(f) })) };
 }
 
 // ---------- Lospec ----------
@@ -552,7 +603,7 @@ function remapAll(doc, fn) {
 }
 const cloneCels = doc => doc.frames.map(f => Object.fromEntries(Object.entries(f.cels).map(([k, c]) => [k, c.slice()])));
 async function paletteOp(doc, b) {
-  const changes = !b.nested && (b.set || b.add !== undefined || b.remove !== undefined || b.insert || b.lospec || b.colors);
+  const changes = !b.nested && (b.set || b.add !== undefined || b.remove !== undefined || b.insert || b.lospec || b.colors || (b.ramp && b.ramp.insert) || (b.swap && !b.swap.copy));
   const before = changes ? { palette: doc.palette.slice(), cels: cloneCels(doc) } : null;
   if (b.locked !== undefined) doc.locked = !!b.locked;
   if (b.set) { // {index, color}: recolours every pixel in that slot
@@ -561,16 +612,28 @@ async function paletteOp(doc, b) {
     if (hex === null) throw httpError(400, 'A palette slot needs a colour. To clear its pixels, remove the slot.');
     doc.palette[index] = hex;
   }
-  if (b.insert) { // {at, colors}: a ramp lands next to its base colour instead of at the end
-    const hexes = (b.insert.colors || []).map(color).filter(Boolean).filter(h => !doc.palette.includes(h));
-    const at = Math.max(0, Math.min(doc.palette.length, Number(b.insert.at)));
-    if (doc.palette.length + hexes.length > MAX_COLOURS) throw httpError(400, `That would pass ${MAX_COLOURS} colours.`);
-    if (hexes.length) {
-      doc.palette.splice(at, 0, ...hexes);
-      remapAll(doc, s => (s >= at ? s + hexes.length : s));
-      doc.history = []; doc.redo.clear();
-      resetAll(doc);
+  if (b.insert) insertColours(doc, b.insert.at, b.insert.colors); // {at, colors}: a ramp lands next to its base colour instead of at the end
+  let rampOut = null;
+  if (b.ramp) { // {base, steps, lightness?, step?, hueShift?, chroma?, insert?}: an OKLCH ramp with even lightness steps
+    const r = b.ramp, baseSlot = typeof r.base === 'number' ? r.base : doc.palette.indexOf(color(r.base));
+    if (typeof r.base === 'number' && !doc.palette[r.base]) throw httpError(400, `Palette slot ${r.base} does not exist.`);
+    const base = typeof r.base === 'number' ? doc.palette[r.base] : color(r.base);
+    if (!base) throw httpError(400, 'ramp needs a base: a #hex colour or a palette slot.');
+    rampOut = colour.ramp(base.slice(0, 7), { steps: r.steps === undefined ? 5 : Number(r.steps), lightness: r.lightness, step: r.step, hueShift: r.hueShift, chroma: r.chroma });
+    if (r.insert) { // darks before the base and lights after it, so Shade steps through them in order
+      const cs = rampOut.colors, k = rampOut.baseIndex;
+      if (baseSlot < 0) insertColours(doc, doc.palette.length, cs);
+      else if (rampOut.exactBase) { insertColours(doc, baseSlot + 1, cs.slice(k + 1)); insertColours(doc, baseSlot, cs.slice(0, k)); }
+      else insertColours(doc, baseSlot + 1, cs);
+      rampOut.slots = cs.map(h => doc.palette.indexOf(h));
     }
+  }
+  if (rampOut && !b.ramp.insert && !changes && b.locked === undefined) return { palette: doc.palette, locked: doc.locked, version: doc.version, ramp: rampOut }; // a preview: nothing changed
+  let swapOut = null;
+  if (b.swap && !b.swap.copy) { // {from: [slots], to: [hex]}: recolour those slots in place (a faction or variant)
+    const map = swapMap(doc, b.swap);
+    for (const [slot, hex] of map) doc.palette[slot] = hex;
+    swapOut = { swapped: map.size };
   }
   if (b.add !== undefined) {
     if (doc.palette.length >= MAX_COLOURS) throw httpError(400, `The palette is full (${MAX_COLOURS} colours).`);
@@ -616,7 +679,46 @@ async function paletteOp(doc, b) {
   }
   record(doc, b.author || 'anonymous', b.lospec ? `loaded the palette ${b.lospec}` : 'changed the palette');
   paletteChanged(doc);
-  return { palette: doc.palette, locked: doc.locked, version: doc.version };
+  return { palette: doc.palette, locked: doc.locked, version: doc.version, ...(rampOut ? { ramp: rampOut } : {}), ...(swapOut || {}) };
+}
+function insertColours(doc, at, colors) {
+  const hexes = [...new Set((colors || []).map(color).filter(Boolean))].filter(h => !doc.palette.includes(h));
+  at = Math.max(0, Math.min(doc.palette.length, Number(at)));
+  if (doc.palette.length + hexes.length > MAX_COLOURS) throw httpError(400, `That would pass ${MAX_COLOURS} colours.`);
+  if (!hexes.length) return;
+  doc.palette.splice(at, 0, ...hexes);
+  remapAll(doc, s => (s >= at ? s + hexes.length : s));
+  doc.history = []; doc.redo.clear();
+  resetAll(doc);
+}
+// A recolouring as Map(slot -> hex), from {from: [slots], to: [hex]} or a map {slot or "#hex": "#hex"}.
+function swapMap(doc, spec) {
+  const out = new Map(), slotFor = k => {
+    const n = typeof k === 'number' || /^\d+$/.test(k) ? Number(k) : doc.palette.indexOf(color(k));
+    if (!Number.isInteger(n) || n < 0 || n >= doc.palette.length) throw httpError(400, `${JSON.stringify(k)} is not a colour in this palette (slot number or one of its #hex colours).`);
+    return n;
+  };
+  const toHex = v => { const h = color(v); if (!h) throw httpError(400, 'A swap needs a colour to change to, not a clear.'); return h; };
+  if (spec.map) for (const [k, v] of Object.entries(spec.map)) out.set(slotFor(k), toHex(v));
+  else {
+    if (!Array.isArray(spec.from) || !Array.isArray(spec.to) || spec.from.length !== spec.to.length || !spec.from.length)
+      throw httpError(400, 'swap needs from: [slots] and to: [colours] of the same length.');
+    spec.from.forEach((k, i) => out.set(slotFor(k), toHex(spec.to[i])));
+  }
+  return out;
+}
+// A recoloured copy of a sprite: same pixels and frames (drafts left out), new palette colours.
+function variantOf(doc, name, map, author) {
+  const nm = String(name || `${doc.name} variant`).trim().slice(0, 60) || `${doc.name} variant`;
+  const layers = doc.layers.filter(l => !l.draft).map(l => ({ ...l }));
+  const keep = new Set(layers.map(l => l.id));
+  const frames = doc.frames.map(f => ({ ...f, cels: Object.fromEntries(Object.entries(f.cels).filter(([k]) => keep.has(k)).map(([k, c]) => [k, c.slice()])) }));
+  const palette = doc.palette.slice();
+  for (const [slot, hex] of map) palette[slot] = hex;
+  const copy = makeDoc({ id: slug(nm), name: nm, width: doc.width, height: doc.height, palette, locked: doc.locked, layers, frames, grid: doc.grid, refs: doc.refs.slice(), loop: doc.loop });
+  record(copy, author, `made this as a recoloured copy of "${doc.name}"`);
+  save(copy); broadcastAll('docs', docList());
+  return { id: copy.id, name: copy.name, swapped: map.size, palette: copy.palette };
 }
 
 // ---------- activity (per sprite, kept with the sprite) ----------
@@ -626,7 +728,7 @@ function record(doc, author, text) {
   if (doc.activity.length > 60) doc.activity.splice(0, doc.activity.length - 60);
   broadcast(doc, 'activity', item);
 }
-const OP_WORDS = { stroke: 'painted', shade: 'shaded', move: 'moved a selection', pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', ellipse: 'drew an ellipse', undo: 'undid an edit', redo: 'redid an edit' };
+const OP_WORDS = { gradient: 'drew a gradient', stroke: 'painted', shade: 'shaded', move: 'moved a selection', pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', ellipse: 'drew an ellipse', undo: 'undid an edit', redo: 'redid an edit' };
 
 // ---------- presence + events ----------
 function touch(doc, author, i, kind, extra = {}) {
@@ -661,7 +763,8 @@ function rowsOf(doc, slots) {
 function state(doc) {
   const flat = composite(doc, doc.frames[0]);
   return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt,
-    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, frames: doc.frames, refs: doc.refs,
+    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, ...exporter.loopOf(doc),
+    frames: doc.frames.map(f => ({ ...f, ticks: exporter.ticksOf(f) })),
     pixels: flat, rows: rowsOf(doc, flat) }; // pixels/rows: frame 0, all visible layers
 }
 function viewSlots(doc, url) {
@@ -746,36 +849,34 @@ function png(doc, url) {
     if (px[i + 3]) { raw[o] = px[i]; raw[o + 1] = px[i + 1]; raw[o + 2] = px[i + 2]; raw[o + 3] = px[i + 3]; }
   });
 }
-// Sprite sheet: every frame in a grid (one row unless ?columns=), plus Aseprite-style JSON.
-function sheetLayout(doc, url) {
-  const scale = clampScale(url.searchParams.get('scale') || 1);
-  const columns = Math.max(1, Math.min(doc.frames.length, Number(url.searchParams.get('columns')) || doc.frames.length));
-  const rows = Math.ceil(doc.frames.length / columns), fw = doc.width * scale, fh = doc.height * scale;
-  return { scale, columns, rows, fw, fh, W: fw * columns, H: fh * rows };
-}
+// Sprite sheet: every frame in a grid (one row unless ?columns=), plus Aseprite-style JSON. pad=
+// spaces the cells, extrude= repeats each cell's border pixels outward, scale= is whole numbers only.
+// The layout lives in lib/export.js.
+function sheetLayout(doc, url) { return exporter.sheetLayout(doc.width, doc.height, doc.frames.length, exporter.sheetOptions(url, doc.frames.length)); }
 function sheetPng(doc, url) {
   const L = sheetLayout(doc, url);
-  const frames = doc.frames.map(f => rgbaFrame(doc, f, { drafts: false }));
-  return encodePng(L.W, L.H, (x, y, raw, o) => {
-    const fi = Math.floor(y / L.fh) * L.columns + Math.floor(x / L.fw);
-    if (fi >= frames.length) return;
-    const lx = Math.floor((x % L.fw) / L.scale), ly = Math.floor((y % L.fh) / L.scale), i = (ly * doc.width + lx) * 4, px = frames[fi];
-    if (px[i + 3]) { raw[o] = px[i]; raw[o + 1] = px[i + 1]; raw[o + 2] = px[i + 2]; raw[o + 3] = px[i + 3]; }
-  });
+  return encodePng(L.W, L.H, exporter.sheetPixel(L, doc.frames.map(f => rgbaFrame(doc, f, { drafts: false }))));
 }
-function sheetJson(doc, url) {
-  const L = sheetLayout(doc, url);
-  return {
-    frames: doc.frames.map((f, i) => ({ filename: `${doc.id} ${i}`, frame: { x: (i % L.columns) * L.fw, y: Math.floor(i / L.columns) * L.fh, w: L.fw, h: L.fh },
-      sourceSize: { w: doc.width, h: doc.height }, duration: f.duration })),
-    meta: { app: 'tandem', image: `${doc.id}-sheet.png`, size: { w: L.W, h: L.H }, scale: String(L.scale), format: 'RGBA8888',
-      layers: doc.layers.filter(l => !l.draft).map(l => ({ name: l.name, opacity: Math.round((l.opacity ?? 1) * 255), visible: l.visible })),
-      palette: doc.palette },
-  };
+function sheetJson(doc, url) { return exporter.sheetData(doc, sheetLayout(doc, url), url.searchParams.get('image') || undefined); }
+// Godot 4 SpriteFrames for the same sheet (same pad/extrude/scale). texture= sets the res:// path.
+function godotTres(doc, url) {
+  const tex = url.searchParams.get('texture') || `res://${doc.id}-sheet.png`;
+  if (!/^res:\/\/[\w./ -]+\.png$/.test(tex)) throw httpError(400, 'texture is a res:// path to a .png, e.g. res://sprites/hero-sheet.png.');
+  return exporter.godotTres(doc, sheetLayout(doc, url), tex);
 }
+// A frame scaled up by the smallest whole number that makes both sides at least min= px (512):
+// big enough that a chat or social site re-encodes it without blurring the pixels.
+function previewPng(doc, url) {
+  const min = exporter.intParam(url, 'min', { min: 16, max: 4096, def: 512 });
+  const scale = exporter.previewScale(doc.width, doc.height, min);
+  const u = new URL(url); u.searchParams.set('scale', String(scale)); u.searchParams.delete('grid');
+  return png(doc, u);
+}
+
 // Animated GIF from the palette itself (drafts left out). The slot after the palette is transparent.
 function gif(doc, url) {
-  const scale = clampScale(url.searchParams.get('scale') || 1), W = doc.width * scale, H = doc.height * scale;
+  const scale = exporter.intParam(url, 'scale', { min: 1, max: 64, def: 1 }), W = doc.width * scale, H = doc.height * scale;
+  const { loop } = exporter.loopOf(doc);
   const pal = doc.palette.length ? doc.palette : ['#000000'];
   const trans = pal.length < 256 ? pal.length : -1;
   let bits = 1; while ((1 << bits) < pal.length + (trans >= 0 ? 1 : 0)) bits++;
@@ -783,9 +884,9 @@ function gif(doc, url) {
   const u16 = v => out.push(v & 255, (v >> 8) & 255);
   out.push(...Buffer.from('GIF89a')); u16(W); u16(H); out.push(0xf0 | (bits - 1), 0, 0);
   for (let i = 0; i < (1 << bits); i++) { const h = pal[i]; out.push(...(h ? rgb(h) : [0, 0, 0])); }
-  out.push(0x21, 0xff, 0x0b, ...Buffer.from('NETSCAPE2.0'), 0x03, 0x01, 0, 0, 0); // loop forever
+  if (loop !== 'once') out.push(0x21, 0xff, 0x0b, ...Buffer.from('NETSCAPE2.0'), 0x03, 0x01, 0, 0, 0); // loop forever (once: plays through and stops on the last frame)
   const minCode = Math.max(2, bits);
-  for (const f of doc.frames) {
+  for (const f of exporter.playOrder(doc.frames.length, loop).map(i => doc.frames[i])) { // pingpong: there and back
     const slots = composite(doc, f, { drafts: false });
     const idx = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -918,8 +1019,15 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'canvas.png') return send(res, 200, png(doc, url), 'image/png', download(url, `${doc.id}.png`));
     if (route === 'sheet.png') return send(res, 200, sheetPng(doc, url), 'image/png', download(url, `${doc.id}-sheet.png`));
     if (route === 'sheet.json') return send(res, 200, sheetJson(doc, url), 'application/json', download(url, `${doc.id}-sheet.json`));
+    if (route === 'godot.tres') return send(res, 200, godotTres(doc, url), 'text/plain; charset=utf-8', download(url, `${doc.id}.tres`));
+    if (route === 'preview.png') return send(res, 200, previewPng(doc, url), 'image/png', download(url, `${doc.id}-preview.png`));
     if (route === 'anim.gif') return send(res, 200, gif(doc, url), 'image/gif', download(url, `${doc.id}.gif`));
     if (route === 'presence') return send(res, 200, [...doc.presence.values()]);
+    if (route === 'palette') { // the palette audit: each colour in OKLCH, and whether each ramp's lightness steps are even
+      const given = url.searchParams.get('ramps');
+      const ramps = given ? given.split(/[;|]/).map(r => r.split(',').flatMap(part => { const m = /^(\d+)-(\d+)$/.exec(part.trim()); if (!m) return [Number(part)]; const [a, z] = [+m[1], +m[2]]; return Array.from({ length: Math.abs(z - a) + 1 }, (_, i) => (a <= z ? a + i : a - i)); })) : null;
+      return send(res, 200, { locked: doc.locked, ...colour.audit(doc.palette, ramps) });
+    }
     if (route === 'activity') return send(res, 200, doc.activity);
     if (route === 'lint' || route === 'anim-lint') {
       const q = url.searchParams, num = k => (q.has(k) ? Number(q.get(k)) : undefined), eo = engineer.optionsFrom(q);
@@ -971,15 +1079,28 @@ async function docRoute(req, res, url, doc, route) {
       structureChanged(doc, author, b.keep ? 'resize' : 'clear');
       return send(res, 200, { ok: true, width: w, height: h, version: doc.version });
     }
-    if (route === 'palette') return send(res, 200, { ok: true, ...(await paletteOp(doc, { ...b, author })) });
+    if (route === 'palette') {
+      if (b.swap && b.swap.copy) return send(res, 200, { ok: true, ...variantOf(doc, typeof b.swap.copy === 'string' ? b.swap.copy : undefined, swapMap(doc, b.swap), author) });
+      return send(res, 200, { ok: true, ...(await paletteOp(doc, { ...b, author })) });
+    }
+    if (route === 'variant') { // {name, map: {slot or "#hex": "#hex"}}: a recoloured copy (factions, biomes, equipment)
+      if (!b.map || typeof b.map !== 'object' || !Object.keys(b.map).length) throw httpError(400, 'variant needs map: {slot or "#hex": "#newhex", ...}.');
+      return send(res, 200, { ok: true, ...variantOf(doc, b.name, swapMap(doc, { map: b.map }), author) });
+    }
     if (route === 'settings') { // {grid: 0 | 2..256}: the sprite's tile size, shown on the canvas and in canvas.txt
       if (b.grid !== undefined) {
         const g = Number(b.grid);
         if (!Number.isInteger(g) || (g !== 0 && (g < 2 || g > MAX_SIDE))) throw httpError(400, `The tile grid is 0 (off) or a whole number from 2 to ${MAX_SIDE}.`);
         doc.grid = g;
       }
-      structureChanged(doc, author, 'grid');
-      return send(res, 200, { ok: true, grid: doc.grid });
+      let warning = null;
+      if (b.loop !== undefined) { // how the animation plays: loop, pingpong or once (holds the last frame); null = guess from the name
+        if (b.loop !== null && !exporter.LOOPS.includes(b.loop)) throw httpError(400, 'loop is "loop", "pingpong" or "once" (null goes back to guessing from the name).');
+        doc.loop = b.loop;
+        warning = exporter.loopWarning(doc.name, exporter.loopOf(doc).loop);
+      }
+      structureChanged(doc, author, b.loop !== undefined && b.grid === undefined ? 'loop' : 'grid');
+      return send(res, 200, { ok: true, grid: doc.grid, ...exporter.loopOf(doc), ...(warning ? { warning } : {}) });
     }
     if (route === 'refs') { // {add: name} attaches a library image to this sprite; {remove: name} detaches it
       if (b.add) { const n = refName(b.add); if (!fs.existsSync(path.join(REFS, n))) throw httpError(404, `No reference called "${n}" in the library.`); if (!doc.refs.includes(n)) doc.refs.push(n); }
@@ -1004,7 +1125,7 @@ async function docRoute(req, res, url, doc, route) {
       const results = [];
       for (const [n, o] of b.ops.entries()) {
         const fn = ops[o.op];
-        if (!fn) throw httpError(400, `batch op ${n}: "${o.op}" is not a paint op (pixels, rows, rect, line, ellipse, fill). Ops before it were applied.`);
+        if (!fn) throw httpError(400, `batch op ${n}: "${o.op}" is not a paint op (pixels, rows, rect, line, ellipse, fill, gradient). Ops before it were applied.`);
         const t = resolveTarget(doc, o, author);
         results.push(commit(doc, author, t, fn(doc, o, t), o.op));
       }
@@ -1019,7 +1140,7 @@ async function docRoute(req, res, url, doc, route) {
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['batch', 'lint', 'anim-lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['batch', 'godot.tres', 'preview.png', 'variant', 'gradient', 'lint', 'anim-lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {
@@ -1121,6 +1242,8 @@ const server = http.createServer(async (req, res) => {
       structureChanged(doc, author, 'frames');
       return send(res, 200, { ok: true, id: doc.id, name: doc.name, width: fw, height: fh, frames: doc.frames.length, added: added.length, colours: doc.palette.length, softPixels: soft });
     }
+
+    if (req.method === 'GET' && p === '/api/godot-readme') return send(res, 200, exporter.GODOT_README, 'text/plain; charset=utf-8');
 
     // Lospec palettes (fetched once, then cached in data/lospec/)
     if (req.method === 'GET' && p === '/api/lospec') {

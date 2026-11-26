@@ -63,23 +63,38 @@ const TOOLS = [
   { name: 'tandem_set_pixels', description: 'Set individual pixels: a list of [x, y, colour].',
     inputSchema: { type: 'object', required: ['sprite', 'pixels'], properties: { ...sprite, pixels: { type: 'array', items: { type: 'array' } }, ...where } },
     run: async a => text(await http('POST', D(a.sprite, 'pixels'), { pixels: a.pixels, ...target(a), ...who(a) })) },
-  { name: 'tandem_shape', description: 'Draw a shape. rect: x, y, w, h, outline. line: x0, y0, x1, y1. ellipse: x, y, w, h, filled. fill: x, y, mode (touching | diagonal | all).',
-    inputSchema: { type: 'object', required: ['sprite', 'shape', 'color'], properties: { ...sprite, shape: { enum: ['rect', 'line', 'ellipse', 'fill'] }, color: colour,
-      x: N, y: N, w: N, h: N, x0: N, y0: N, x1: N, y1: N, outline: B, filled: B, mode: { enum: ['touching', 'diagonal', 'all'] }, ...where } },
-    run: async a => { const { sprite: s, shape, ...rest } = a; return text(await http('POST', D(s, shape), { ...rest, ...target(a), ...who(a) })); } },
+  { name: 'tandem_shape', description: 'Draw a shape. rect: x, y, w, h, outline. line: x0, y0, x1, y1. ellipse: x, y, w, h, filled. fill: x, y, mode (touching | diagonal | all); give a and b (and level, matrix) instead of color for an ordered Bayer dither fill (level 0 = all a .. matrix² = all b; 8 of 16 is a checkerboard). gradient: x, y, w, h, a and b (or colors: a list), direction (down | up | right | left), matrix, only ("painted" keeps empty pixels empty): a dithered gradient, the pixel-art way to fade or shade without new colours.',
+    inputSchema: { type: 'object', required: ['sprite', 'shape'], properties: { ...sprite, shape: { enum: ['rect', 'line', 'ellipse', 'fill', 'gradient'] }, color: colour,
+      x: N, y: N, w: N, h: N, x0: N, y0: N, x1: N, y1: N, outline: B, filled: B, mode: { enum: ['touching', 'diagonal', 'all'] },
+      a: colour, b: colour, colors: { type: 'array', items: colour }, level: { type: 'integer', description: 'Dither fill: how much of b, 0 to matrix² (16 for 4x4)' },
+      matrix: { enum: [2, 4, 8], description: 'Bayer matrix size, default 4' }, direction: { enum: ['down', 'up', 'right', 'left'] }, only: { enum: ['painted'] }, ...where } },
+    run: async a => {
+      const { sprite: s, shape, a: ca, b: cb, level, matrix, ...rest } = a;
+      const body = shape === 'fill' && ca !== undefined ? { ...rest, dither: { a: ca, b: cb, level, matrix } } : shape === 'gradient' ? { ...rest, a: ca, b: cb, matrix } : rest;
+      return text(await http('POST', D(s, shape), { ...body, ...target(a), ...who(a) }));
+    } },
   { name: 'tandem_undo', description: 'Undo your own last edit on a sprite (or redo with redo: true).', inputSchema: { type: 'object', required: ['sprite'], properties: { ...sprite, redo: B, author: S } },
     run: async a => text(await http('POST', D(a.sprite, a.redo ? 'redo' : 'undo'), who(a))) },
-  { name: 'tandem_palette', description: "Read or change a sprite's palette. Pixels store palette slots, so set recolours every pixel in a slot. Actions: get; add {colors}; set {index, color}; remove {index}; insert {at, colors} (a ramp next to its base); replace {colors}; lospec {name, append}; lock; unlock (locked: new colours snap to the nearest slot).",
-    inputSchema: { type: 'object', required: ['sprite', 'action'], properties: { ...sprite, action: { enum: ['get', 'add', 'set', 'remove', 'insert', 'replace', 'lospec', 'lock', 'unlock'] },
-      colors: { type: 'array', items: S }, index: N, color: S, at: N, name: S, append: B, author: S } },
+  { name: 'tandem_palette', description: "Read or change a sprite's palette. Pixels store palette slots, so set recolours every pixel in a slot. Actions: get; add {colors}; set {index, color}; remove {index}; insert {at, colors} (a ramp next to its base); replace {colors}; lospec {name, append}; lock; unlock (locked: new colours snap to the nearest slot); ramp {base (hex or slot), steps, lightness [lo, hi]?, step?, hueShift (deg: shadows cooler, highlights warmer), chroma (taper | flat), insert} builds an OKLCH ramp with even lightness steps, dark to light (without insert it only returns the colours); audit {ramps?} gives each colour's OKLCH and whether each ramp's lightness steps are even, with fixes; swap {from: [slots], to: [colors], copy?} recolours slots in place, or into a new sprite when copy is true or a name.",
+    inputSchema: { type: 'object', required: ['sprite', 'action'], properties: { ...sprite, action: { enum: ['get', 'add', 'set', 'remove', 'insert', 'replace', 'lospec', 'lock', 'unlock', 'ramp', 'audit', 'swap'] },
+      colors: { type: 'array', items: S }, index: N, color: S, at: N, name: S, append: B, author: S,
+      base: { type: ['string', 'integer'], description: 'ramp: base colour (#hex) or palette slot' }, steps: N, lightness: { type: 'array', items: { type: 'number' } }, step: { type: 'number' },
+      hueShift: { type: 'number' }, chroma: { enum: ['taper', 'flat'] }, insert: B,
+      ramps: { type: 'array', items: { type: 'array', items: N }, description: 'audit: name the ramps as lists of slots (default: found in palette order)' },
+      from: { type: 'array', items: { type: ['integer', 'string'] } }, to: { type: 'array', items: S }, copy: { type: ['boolean', 'string'] } } },
     run: async a => {
       if (a.action === 'get') { const s = await http('GET', D(a.sprite, 'canvas')); return text({ palette: s.palette, locked: s.locked }); }
-      const body = { add: undefined };
+      if (a.action === 'audit') return text(await http('GET', D(a.sprite, 'palette') + q({ ramps: a.ramps && a.ramps.length ? a.ramps.map(r => r.join(',')).join(';') : undefined })));
       if (a.action === 'add') { let r; for (const c of a.colors || []) r = await http('POST', D(a.sprite, 'palette'), { add: c, ...who(a) }); return text(r || {}); }
       const map = { set: { set: { index: a.index, color: a.color } }, remove: { remove: a.index }, insert: { insert: { at: a.at, colors: a.colors } },
-        replace: { colors: a.colors }, lospec: { lospec: a.name, mode: a.append ? 'append' : 'replace' }, lock: { locked: true }, unlock: { locked: false } };
+        replace: { colors: a.colors }, lospec: { lospec: a.name, mode: a.append ? 'append' : 'replace' }, lock: { locked: true }, unlock: { locked: false },
+        ramp: { ramp: { base: a.base, steps: a.steps, lightness: a.lightness, step: a.step, hueShift: a.hueShift, chroma: a.chroma, insert: !!a.insert } },
+        swap: { swap: { from: a.from, to: a.to, ...(a.copy ? { copy: a.copy } : {}) } } };
       return text(await http('POST', D(a.sprite, 'palette'), { ...map[a.action], ...who(a) }));
     } },
+  { name: 'tandem_variant', description: 'Make a recoloured copy of a sprite (faction, biome, time of day, equipment): same pixels, frames and layers, with palette colours swapped. map keys are palette slots or the sprite\'s own #hex colours. Returns the new sprite id.',
+    inputSchema: { type: 'object', required: ['sprite', 'map'], properties: { ...sprite, name: S, map: { type: 'object', additionalProperties: S }, author: S } },
+    run: async a => text(await http('POST', D(a.sprite, 'variant'), { name: a.name, map: a.map, ...who(a) })) },
   { name: 'tandem_layers', description: 'List or change layers (index 0 is the bottom). Actions: list; add {name}; duplicate {id}; set {id, name?, visible?, locked?, opacity?}; move {id, to}; merge {id} (into the layer below); remove {id}; accept {id} / reject {id} (a draft).',
     inputSchema: { type: 'object', required: ['sprite', 'action'], properties: { ...sprite, action: { enum: ['list', 'add', 'duplicate', 'set', 'move', 'merge', 'remove', 'accept', 'reject'] },
       id: { type: ['integer', 'string'] }, name: S, visible: B, locked: B, opacity: { type: 'number' }, to: N, author: S } },
@@ -89,11 +104,13 @@ const TOOLS = [
         move: { move: { id: a.id, to: a.to } }, merge: { merge: a.id }, remove: { remove: a.id }, accept: { accept: a.id }, reject: { reject: a.id } }[a.action];
       return text(await http('POST', D(a.sprite, 'layers'), { ...body, ...who(a) }));
     } },
-  { name: 'tandem_frames', description: 'List or change animation frames. Actions: list; add {after?, copy?}; time {index, ms}; move {from, to}; remove {index}.',
-    inputSchema: { type: 'object', required: ['sprite', 'action'], properties: { ...sprite, action: { enum: ['list', 'add', 'time', 'move', 'remove'] }, after: N, copy: B, index: N, ms: N, from: N, to: N, author: S } },
+  { name: 'tandem_frames', description: 'List or change animation frames. Actions: list (with ticks and how it plays); add {after?, copy?}; time {index, ms}; ticks {index, ticks} (60 Hz display ticks: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps; hold a key pose with more ticks, not duplicate frames); move {from, to}; remove {index}; loop {loop: loop | pingpong | once | auto} (idle loops or ping-pongs, walks loop, attack/hurt/death play once and hold the last frame; auto guesses from the name).',
+    inputSchema: { type: 'object', required: ['sprite', 'action'], properties: { ...sprite, action: { enum: ['list', 'add', 'time', 'ticks', 'move', 'remove', 'loop'] }, after: N, copy: B, index: N, ms: N, ticks: N, from: N, to: N,
+      loop: { enum: ['loop', 'pingpong', 'once', 'auto'] }, author: S } },
     run: async a => {
-      if (a.action === 'list') return text((await http('GET', D(a.sprite, 'canvas'))).frames.map((f, i) => ({ index: i, id: f.id, duration: f.duration })));
-      const body = { add: { add: { after: a.after, copy: !!a.copy } }, time: { set: { index: a.index, duration: a.ms } }, move: { move: { from: a.from, to: a.to } }, remove: { remove: a.index } }[a.action];
+      if (a.action === 'list') { const c = await http('GET', D(a.sprite, 'canvas')); return text({ loop: c.loop, loopSource: c.loopSource, frames: c.frames.map((f, i) => ({ index: i, id: f.id, duration: f.duration, ticks: f.ticks })) }); }
+      if (a.action === 'loop') return text(await http('POST', D(a.sprite, 'settings'), { loop: a.loop === 'auto' ? null : a.loop, ...who(a) }));
+      const body = { add: { add: { after: a.after, copy: !!a.copy } }, time: { set: { index: a.index, duration: a.ms } }, ticks: { set: { index: a.index, ticks: a.ticks } }, move: { move: { from: a.from, to: a.to } }, remove: { remove: a.index } }[a.action];
       return text(await http('POST', D(a.sprite, 'frames'), { ...body, ...who(a) }));
     } },
   { name: 'tandem_lint', description: 'Check a frame for pixel-art faults: stray pixels, doubled corners, lone specks, near-duplicate or unused colours, plus the craft checks (jaggy staircases, banding, super-pixels, pillow shading, outer-edge AA, OKLab ramps, pure black, readability on grey and brown). Each comes with coordinates and a fix, and `light` estimates the light direction. Run it after painting. `animation: true` checks every frame and the animation instead: ground-line swim, one-frame pixel flashes, durations off whole 60 Hz ticks, duplicate frames, a frame or layer lit from the wrong side.',
@@ -139,12 +156,22 @@ const TOOLS = [
       for (const f of files.slice(1)) j = await up(D(id, 'import-frame') + q({ author }), f);
       return text({ ...j, id });
     } },
-  { name: 'tandem_export', description: 'Write an export to a file: png (one frame), gif (the animation), sheet (sprite sheet PNG) or json (its Aseprite-style data).',
-    inputSchema: { type: 'object', required: ['sprite', 'kind', 'path'], properties: { ...sprite, kind: { enum: ['png', 'gif', 'sheet', 'json'] }, path: S, scale: N, frame: N, columns: N } },
+  { name: 'tandem_export', description: 'Write an export to a file: png (one frame), gif (the animation; pingpong and once honoured), sheet (sprite sheet PNG) or json (its Aseprite-style data with ticks, loop and the cell rects inside any extrusion), preview (one frame upscaled by a whole number to at least 512 px a side, for sharing), or godot (path is a folder: the sheet PNG, a SpriteFrames .tres with regions, tick durations and loop, and README-godot.txt; extruded 1 px unless extrude is given). scale is whole numbers only. pad spaces cells; extrude repeats each cell\'s border pixels outward (1-2 px) so filtering never samples a neighbour.',
+    inputSchema: { type: 'object', required: ['sprite', 'kind', 'path'], properties: { ...sprite, kind: { enum: ['png', 'gif', 'sheet', 'json', 'preview', 'godot'] }, path: S, scale: N, frame: N, columns: N, pad: N, extrude: N } },
     run: async a => {
-      const route = { png: 'canvas.png', gif: 'anim.gif', sheet: 'sheet.png', json: 'sheet.json' }[a.kind];
-      const buf = await http('GET', D(a.sprite, route) + q({ scale: a.scale || 1, frame: a.frame, columns: a.columns }), null, true);
       const out = path.resolve(a.path.replace(/^~(?=\/)/, process.env.HOME || '~'));
+      const opts = { scale: a.kind === 'preview' ? undefined : a.scale || 1, frame: a.frame, columns: a.columns, pad: a.pad, extrude: a.extrude };
+      if (a.kind === 'godot') {
+        const id = String(a.sprite).replace(/[^a-z0-9-]/g, ''), o = { ...opts, extrude: a.extrude ?? 1 };
+        fs.mkdirSync(out, { recursive: true });
+        const png = path.join(out, `${id}-sheet.png`), tres = path.join(out, `${id}.tres`), readme = path.join(out, 'README-godot.txt');
+        fs.writeFileSync(png, await http('GET', D(a.sprite, 'sheet.png') + q(o), null, true));
+        fs.writeFileSync(tres, await http('GET', D(a.sprite, 'godot.tres') + q({ ...o, texture: `res://${id}-sheet.png` }), null, true));
+        fs.writeFileSync(readme, await http('GET', '/api/godot-readme', null, true));
+        return text(`Wrote ${png}, ${tres} and ${readme}. In Godot: filter Nearest, mipmaps off; the regions already have Filter Clip on.`);
+      }
+      const route = { png: 'canvas.png', gif: 'anim.gif', sheet: 'sheet.png', json: 'sheet.json', preview: 'preview.png' }[a.kind];
+      const buf = await http('GET', D(a.sprite, route) + q(opts), null, true);
       fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, buf);
       return text(`Wrote ${out} (${buf.length} bytes).`);
     } },
