@@ -308,6 +308,32 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .bar .conn.off::before { background: #ff8f84; }
 .bar .conn.off { color: #ffd2cc; font-weight: 700; }
 
+/* ---- sprite picker ---- */
+.sprite-btn { justify-content: flex-start; max-width: 300px; gap: 8px; padding-left: 6px; }
+.sprite-btn img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; border-radius: 3px;
+  background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 6px 6px; flex: none; }
+.sprite-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sprite-btn kbd { margin-left: auto; padding-left: 6px; }
+dialog.picker { width: min(620px, calc(100vw - 32px)); padding: 0; overflow: hidden; }
+.pick-top { display: flex; gap: 8px; padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+.pick-top input { flex: 1; min-width: 0; height: 38px; font-size: var(--t-m); }
+.pick-groups { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px 0; }
+.pick-groups:empty { display: none; }
+.pick-list { list-style: none; margin: 0; padding: 8px; max-height: min(60vh, 520px); overflow: auto; overscroll-behavior: contain; }
+.pick-item { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 8px; border-radius: var(--r-m); cursor: pointer; }
+.pick-item[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+.pick-item:hover:not([aria-selected="true"]) { background: var(--paper-2); }
+.pick-item img { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; border-radius: var(--r-s);
+  background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; }
+.pick-item .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-item .nm mark { background: var(--tape); color: var(--ink); border-radius: 2px; }
+.pick-item .meta { font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pick-item[aria-selected="true"] .meta { color: var(--mat-dim); }
+.pick-item .cur { font-size: var(--t-xs); font-weight: 700; color: var(--muted); }
+.pick-item[aria-selected="true"] .cur { color: var(--tape); }
+.pick-empty { padding: 24px; text-align: center; color: var(--muted); font-size: var(--t-s); }
+.pick-foot { display: flex; justify-content: space-between; margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); font-size: var(--t-xs); color: var(--muted); }
+
 /* ---- dialog ---- */
 dialog { border: 0; border-radius: var(--r-l); padding: var(--s5); background: var(--paper); color: var(--ink); width: min(380px, calc(100vw - 32px)); box-shadow: 0 24px 60px rgba(0,0,0,.4); overscroll-behavior: contain; }
 dialog::backdrop { background: rgba(22, 34, 30, .6); }
@@ -350,8 +376,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 <header class="top">
   <h1 class="brand"><svg width="18" height="18" viewBox="0 0 2 2" aria-hidden="true" shape-rendering="crispEdges"><rect width="1" height="1" fill="#16221e"/><rect x="1" width="1" height="1" fill="#f2c14e"/><rect y="1" width="1" height="1" fill="#f2c14e"/><rect x="1" y="1" width="1" height="1" fill="#e8618c"/></svg>Tandem</h1>
   <div class="sprites">
-    <label class="vh" for="docSelect">Sprite</label>
-    <select id="docSelect"></select>
+    <button class="btn sprite-btn" id="docButton" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" title="Switch sprite (⌘K)">
+      <img id="docThumb" alt="" width="20" height="20"><span id="docLabel">Sprite</span><kbd>⌘K</kbd>
+    </button>
     <button class="btn" id="newDoc">New sprite</button>
   </div>
   <div class="who">
@@ -621,6 +648,19 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   <span class="conn" id="conn" role="status" aria-live="polite">Connecting…</span>
 </footer>
 
+<dialog id="pickDialog" class="picker" aria-labelledby="pickHead">
+  <div class="pick-top">
+    <h2 id="pickHead" class="vh">Switch sprite</h2>
+    <label class="vh" for="pickSearch">Find a sprite</label>
+    <input type="text" id="pickSearch" placeholder="Find a sprite…" autocomplete="off" spellcheck="false" aria-controls="pickList">
+    <label class="vh" for="pickSort">Sort</label>
+    <select id="pickSort"><option value="recent">Recently changed</option><option value="name">Name</option><option value="size">Size</option></select>
+  </div>
+  <div class="pick-groups" id="pickGroups" role="group" aria-label="Show a group"></div>
+  <ul class="pick-list" id="pickList" role="listbox" aria-label="Sprites"></ul>
+  <p class="pick-foot"><span id="pickCount"></span><span>↑↓ move · Enter open · Esc close</span></p>
+</dialog>
+
 <dialog id="docDialog" aria-labelledby="docDialogHead">
   <form id="docForm" method="dialog">
     <h2 id="docDialogHead">New sprite</h2>
@@ -889,15 +929,80 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
 
   // ---- sprites ----
-  function renderDocs() {
-    const sel = $('docSelect'); sel.innerHTML = '';
-    for (const d of docs) {
-      const o = document.createElement('option');
-      o.value = d.id; o.textContent = `${d.name} (${d.width}×${d.height})`; o.selected = doc && d.id === doc.id;
-      sel.appendChild(o);
-    }
+  // A dialog with search, sort and groups: the header button shows the current sprite.
+  const thumb = d => `/api/d/${encodeURIComponent(d.id)}/canvas.png?v=${d.version}`;
+  const groupOf = d => (d.name.trim().split(/[\s_-]+/)[0] || '').toLowerCase();
+  const ago = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  function since(t) {
+    const s = (t - Date.now()) / 1000, a = Math.abs(s);
+    return a < 60 ? ago.format(Math.round(s), 'second') : a < 3600 ? ago.format(Math.round(s / 60), 'minute') : a < 86400 ? ago.format(Math.round(s / 3600), 'hour') : ago.format(Math.round(s / 86400), 'day');
   }
-  $('docSelect').onchange = e => connect(e.target.value);
+  let pickGroup = store.get('tandem.pickGroup') || '', pickIndex = 0, pickShown = [];
+  $('pickSort').value = store.get('tandem.pickSort') || 'recent';
+  function renderDocs() {
+    const cur = doc && docs.find(d => d.id === doc.id);
+    if (cur) { $('docLabel').textContent = `${cur.name} (${cur.width}×${cur.height})`; $('docThumb').src = thumb(cur); }
+    if ($('pickDialog').open) renderPicker();
+  }
+  function renderPicker() {
+    const q = $('pickSearch').value.trim().toLowerCase(), terms = q.split(/\s+/).filter(Boolean);
+    const counts = docs.reduce((m, d) => (m[groupOf(d)] = (m[groupOf(d)] || 0) + 1, m), {});
+    const groups = Object.entries(counts).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
+    if (pickGroup && !counts[pickGroup]) pickGroup = '';
+    const gbox = $('pickGroups'); gbox.innerHTML = '';
+    if (groups.length > 1) for (const [g, n] of [['', docs.length], ...groups]) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+      b.textContent = g ? `${g} ${n}` : `All ${n}`; b.setAttribute('aria-pressed', pickGroup === g);
+      b.onclick = () => { pickGroup = g; store.set('tandem.pickGroup', g); pickIndex = 0; renderPicker(); $('pickSearch').focus(); };
+      gbox.appendChild(b);
+    }
+    const sort = $('pickSort').value;
+    pickShown = docs.filter(d => (!pickGroup || groupOf(d) === pickGroup) && terms.every(t => d.name.toLowerCase().includes(t) || d.id.includes(t)))
+      .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : sort === 'size' ? (a, b) => b.width * b.height - a.width * a.height || a.name.localeCompare(b.name) : (a, b) => b.updatedAt - a.updatedAt);
+    pickIndex = Math.max(0, Math.min(pickIndex, pickShown.length - 1));
+    const ul = $('pickList'); ul.innerHTML = '';
+    if (!pickShown.length) { const li = document.createElement('li'); li.className = 'pick-empty'; li.textContent = q ? `No sprite matches “${q}”. Clear the search or make a new sprite.` : 'No sprites in this group.'; ul.appendChild(li); }
+    pickShown.forEach((d, i) => {
+      const li = document.createElement('li'); li.className = 'pick-item'; li.id = `pick-${d.id}`; li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', i === pickIndex);
+      const im = document.createElement('img'); im.src = thumb(d); im.alt = ''; im.loading = 'lazy'; im.width = 44; im.height = 44;
+      const text = document.createElement('div');
+      const nm = document.createElement('div'); nm.className = 'nm';
+      // highlight the first search term in the name
+      const t = terms[0], at = t ? d.name.toLowerCase().indexOf(t) : -1;
+      if (at >= 0) { nm.append(d.name.slice(0, at)); const m = document.createElement('mark'); m.textContent = d.name.slice(at, at + t.length); nm.append(m, d.name.slice(at + t.length)); } else nm.textContent = d.name;
+      const meta = document.createElement('div'); meta.className = 'meta';
+      meta.textContent = `${d.width}×${d.height} · ${d.frames} frame${d.frames === 1 ? '' : 's'} · ${d.layers} layer${d.layers === 1 ? '' : 's'} · changed ${since(d.updatedAt)}`;
+      text.append(nm, meta);
+      const cur = document.createElement('span'); cur.className = 'cur'; cur.textContent = doc && d.id === doc.id ? 'Open' : '';
+      li.append(im, text, cur);
+      li.onclick = () => openPicked(d);
+      li.onmousemove = () => { if (pickIndex !== i) { pickIndex = i; markPick(); } };
+      ul.appendChild(li);
+    });
+    $('pickSearch').setAttribute('aria-activedescendant', pickShown[pickIndex] ? `pick-${pickShown[pickIndex].id}` : '');
+    $('pickCount').textContent = `${pickShown.length} of ${docs.length} sprites`;
+  }
+  function markPick() {
+    [...$('pickList').children].forEach((li, i) => li.setAttribute && li.setAttribute('aria-selected', i === pickIndex));
+    const li = $('pickList').children[pickIndex]; if (li && li.scrollIntoView) li.scrollIntoView({ block: 'nearest' });
+    $('pickSearch').setAttribute('aria-activedescendant', pickShown[pickIndex] ? `pick-${pickShown[pickIndex].id}` : '');
+  }
+  function openPicker() {
+    $('pickSearch').value = ''; pickIndex = 0;
+    $('pickDialog').showModal(); renderPicker();
+    const i = pickShown.findIndex(d => doc && d.id === doc.id); if (i >= 0) { pickIndex = i; markPick(); }
+    $('pickSearch').focus();
+  }
+  function openPicked(d) { $('pickDialog').close(); if (!doc || d.id !== doc.id) connect(d.id); }
+  $('docButton').onclick = openPicker;
+  $('pickSearch').oninput = () => { pickIndex = 0; renderPicker(); };
+  $('pickSort').onchange = e => { store.set('tandem.pickSort', e.target.value); renderPicker(); };
+  $('pickDialog').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pickIndex = Math.max(0, Math.min(pickShown.length - 1, pickIndex + (e.key === 'ArrowDown' ? 1 : -1))); markPick(); }
+    else if (e.key === 'Enter' && e.target !== $('pickSort') && pickShown[pickIndex]) { e.preventDefault(); openPicked(pickShown[pickIndex]); }
+  });
+  $('pickDialog').addEventListener('click', e => { if (e.target === $('pickDialog')) $('pickDialog').close(); });  // a click on the backdrop closes it
   const dlg = $('docDialog');
   let dlgMode = 'new';
   $('newDoc').onclick = () => {
@@ -1880,7 +1985,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   });
 
   addEventListener('keydown', e => {
-    if (e.target.matches('input, select, textarea') || dlg.open) return;
+    if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p') && !$('pickDialog').open) { e.preventDefault(); openPicker(); return; }
+    if (e.target.matches('input, select, textarea') || dlg.open || $('pickDialog').open) return;
     if (e.key === 'Escape' && following && !float && !sel) { following = null; note('Stopped following.'); renderPeople(); return; }
     const k = e.key.toLowerCase();
     if (tool === 'select' || float || sel) {
