@@ -76,7 +76,7 @@ Every paint returns `{"ok": true, "changed": <pixels>, "version": <n>}`; an erro
 
 `mcp/server.js` gives any MCP client Tandem as typed tools (`tandem_read`, `tandem_view` returns
 an image, `tandem_paint_rows`, `tandem_shape`, `tandem_palette`, `tandem_layers`, `tandem_frames`,
-`tandem_lint`, `tandem_compare`, `tandem_view_reference`, `tandem_export` …). It is registered for
+`tandem_lint`, `tandem_compare`, `tandem_view_reference`, `tandem_import`, `tandem_export` …). It is registered for
 Claude at user level as `tandem`; elsewhere:
 
 ```sh
@@ -98,6 +98,7 @@ bin/tandem palette lospec endesga-32          # or: palette add '#123' '#456' ..
 bin/tandem layers add Shading; bin/tandem frames add --copy
 bin/tandem set 3 4 2 --layer Shading --frame 1 --draft
 bin/tandem export gif walk.gif --scale 4
+bin/tandem import hero-sheet.png --size 32x32   # PNG or sheet -> new sprite; prints its id
 bin/tandem paint 4 4 - <<'EOF'   # palette letters, no legend needed
 ..aaaa..
 .abbbba.

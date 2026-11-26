@@ -65,6 +65,9 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   layers accept|reject <l>       accept a draft into its layer, or drop it
   frames                         list frames;  frames add [after] [--copy] | remove <i> | time <i> <ms>
   export <png|gif|sheet|json> <file> [--scale 4] [--frame i]
+  import <file.png> [more.png ...] [--name N] [--size 32x32]
+                                 a PNG (a sheet splits into --size frames) or several PNGs as frames,
+                                 in name order; prints the new sprite's id (--json for the details)
   Paint commands take --layer <i|id|name>, --frame <i> and --draft (paint into your own draft layer)
   watch                          print live edits
 
@@ -159,6 +162,25 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
       else if (sub === 'remove') await post(D('frames'), { remove: n(a) });
       else if (sub === 'time') await post(D('frames'), { set: { index: n(a), duration: n(b) } });
       else die('frames [add [after] [--copy] | remove <i> | time <i> <ms>]');
+      break;
+    }
+    case 'import': {
+      if (!pos.length) die('import <file.png> [more.png ...] [--name N] [--size 32x32]');
+      const files = pos.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      const size = flags.size ? /^(\d+)x(\d+)$/.exec(flags.size) : null;
+      if (flags.size && !size) die('--size takes WxH, e.g. 32x32');
+      const name = flags.name || require('path').basename(files[0]).replace(/\.png$/i, '').replace(/[_-]+/g, ' ').trim();
+      for (const f of files) if (!fs.existsSync(f)) die(`no file at ${f}`);
+      const up = async (route, file) => {
+        const r = await fetch(BASE + route, { method: 'POST', headers: TOKEN_H, body: fs.readFileSync(file) });
+        const j = await r.json(); if (!r.ok) die(`${file}: ${j.error}`); return j;
+      };
+      const qs = new URLSearchParams({ name, author: AUTHOR, ...(size ? { fw: size[1], fh: size[2] } : {}) });
+      let j = await up('/api/import?' + qs, files[0]);
+      const id = j.id;
+      for (const f of files.slice(1)) j = await up(`/api/d/${encodeURIComponent(id)}/import-frame?author=${encodeURIComponent(AUTHOR)}`, f);
+      if (flags.json) console.log(JSON.stringify({ ...j, id }));
+      else { console.log(id); console.error(`${j.frames} frame${j.frames === 1 ? '' : 's'}, ${j.colours} colours${j.softPixels ? `, ${j.softPixels} semi-transparent pixels rounded` : ''}`); }
       break;
     }
     case 'export': {

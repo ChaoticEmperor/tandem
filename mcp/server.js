@@ -106,6 +106,22 @@ const TOOLS = [
   { name: 'tandem_settings', description: "Set a sprite's tile grid size (0 turns it off). Keep tiles and parts on its lines.",
     inputSchema: { type: 'object', required: ['sprite', 'grid'], properties: { ...sprite, grid: N, author: S } },
     run: async a => text(await http('POST', D(a.sprite, 'settings'), { grid: a.grid, ...who(a) })) },
+  { name: 'tandem_import', description: "Make a new sprite from PNG files on disk. One PNG becomes a sprite (a sprite sheet is split into frameWidth x frameHeight frames; empty cells are skipped); several PNGs become one sprite with each file a frame, in name order. Exact colours become the palette (256 at most; index painted art first). Semi-transparent pixels round to solid or clear. Returns the new sprite's id. Only import art you may use: references stay references.",
+    inputSchema: { type: 'object', required: ['paths'], properties: { paths: { type: 'array', items: S }, name: S, frameWidth: N, frameHeight: N, author: S } },
+    run: async a => {
+      const files = [].concat(a.paths).map(f => path.resolve(String(f).replace(/^~(?=\/)/, process.env.HOME || '~'))).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+      if (!files.length) throw new Error('Give at least one PNG path.');
+      const up = async (route, file) => {
+        let r; try { r = await fetch(BASE + route, { method: 'POST', headers: TOKEN_H, body: fs.readFileSync(file) }); }
+        catch (e) { throw new Error(e.code === 'ENOENT' ? `No file at ${file}.` : `Tandem is not running at ${BASE}.`); }
+        const j = await r.json(); if (!r.ok) throw new Error(`${path.basename(file)}: ${j.error}`); return j;
+      };
+      const author = who(a).author, name = a.name || path.basename(files[0]).replace(/\.png$/i, '').replace(/[_-]+/g, ' ').trim();
+      let j = await up('/api/import' + q({ name, fw: a.frameWidth, fh: a.frameHeight, author }), files[0]);
+      const id = j.id;
+      for (const f of files.slice(1)) j = await up(D(id, 'import-frame') + q({ author }), f);
+      return text({ ...j, id });
+    } },
   { name: 'tandem_export', description: 'Write an export to a file: png (one frame), gif (the animation), sheet (sprite sheet PNG) or json (its Aseprite-style data).',
     inputSchema: { type: 'object', required: ['sprite', 'kind', 'path'], properties: { ...sprite, kind: { enum: ['png', 'gif', 'sheet', 'json'] }, path: S, scale: N, frame: N, columns: N } },
     run: async a => {
