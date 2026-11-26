@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+// tandem: command-line client for a running Tandem server.
+// TANDEM_URL (default http://localhost:7480) and TANDEM_AUTHOR (default "agent").
+const fs = require('fs');
+
+const BASE = (process.env.TANDEM_URL || 'http://localhost:7480').replace(/\/$/, '');
+const AUTHOR = process.env.TANDEM_AUTHOR || 'agent';
+const [cmd, ...rest] = process.argv.slice(2);
+const flags = {}, pos = [];
+for (let i = 0; i < rest.length; i++) {
+  if (rest[i].startsWith('--')) { const [k, v] = rest[i].slice(2).split('='); flags[k] = v ?? (rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true); }
+  else pos.push(rest[i]);
+}
+const n = s => { const v = Number(s); if (!Number.isInteger(v)) die(`not a whole number: ${s}`); return v; };
+const c = s => (s === 'none' || s === 'clear' || s === 'null' ? null : s);
+
+function die(msg) { console.error('tandem: ' + msg); process.exit(1); }
+async function post(route, body) {
+  const r = await fetch(BASE + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: AUTHOR, ...body }) });
+  const j = await r.json();
+  if (!r.ok) die(j.error || r.status);
+  console.log(JSON.stringify(j));
+}
+async function get(route) {
+  const r = await fetch(BASE + route);
+  if (!r.ok) die(`${r.status} ${await r.text()}`);
+  return r;
+}
+
+const HELP = `tandem <command>   (server ${BASE}, author "${AUTHOR}")
+
+  status                         size, version, who is here
+  ascii                          the canvas as text rows with a colour legend
+  png <out.png> [--scale 8] [--grid]
+  new <W>x<H> [--fill #hex] [--keep]   new canvas (clears it for everyone unless --keep)
+  set <x> <y> <colour> [<x> <y> <colour> ...]
+  rect <x> <y> <w> <h> <colour> [--outline]
+  line <x0> <y0> <x1> <y1> <colour>
+  fill <x> <y> <colour>          flood fill
+  paint <x> <y> <file|->         paint text rows; legend lines "a=#hex" first, then a blank line,
+                                 then the rows ('.' and ' ' are skipped)
+  undo                           undo your own last edit
+  watch                          print live edits
+
+  colour: #rgb, #rrggbb, #rrggbbaa, or none to clear`;
+
+(async () => {
+  switch (cmd) {
+    case 'status': {
+      const s = await (await get('/api/canvas')).json();
+      const p = await (await get('/api/presence')).json();
+      console.log(`${s.width}x${s.height}  v${s.version}  painted ${s.rows.flat().filter(Boolean).length}/${s.width * s.height}`);
+      for (const x of p) console.log(`  ${x.author}: ${x.kind} at ${x.x},${x.y} (${Math.round((Date.now() - x.at) / 1000)}s ago)`);
+      break;
+    }
+    case 'ascii': process.stdout.write(await (await get('/api/canvas.txt')).text()); break;
+    case 'png': {
+      if (!pos[0]) die('png <out.png>');
+      const q = `?scale=${flags.scale || 8}${flags.grid ? '&grid' : ''}`;
+      fs.writeFileSync(pos[0], Buffer.from(await (await get('/api/canvas.png' + q)).arrayBuffer()));
+      console.log(pos[0]);
+      break;
+    }
+    case 'new': {
+      const m = /^(\d+)x(\d+)$/.exec(pos[0] || ''); if (!m) die('new <W>x<H>');
+      await post('/api/canvas', { width: +m[1], height: +m[2], fill: flags.fill, keep: !!flags.keep });
+      break;
+    }
+    case 'set': {
+      if (!pos.length || pos.length % 3) die('set <x> <y> <colour> ...');
+      const pixels = [];
+      for (let i = 0; i < pos.length; i += 3) pixels.push([n(pos[i]), n(pos[i + 1]), c(pos[i + 2])]);
+      await post('/api/pixels', { pixels });
+      break;
+    }
+    case 'rect': await post('/api/rect', { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), color: c(pos[4]), outline: !!flags.outline }); break;
+    case 'line': await post('/api/line', { x0: n(pos[0]), y0: n(pos[1]), x1: n(pos[2]), y1: n(pos[3]), color: c(pos[4]) }); break;
+    case 'fill': await post('/api/fill', { x: n(pos[0]), y: n(pos[1]), color: c(pos[2]) }); break;
+    case 'paint': {
+      const text = fs.readFileSync(pos[2] === '-' || !pos[2] ? 0 : pos[2], 'utf8').replace(/\r/g, '');
+      const cut = text.indexOf('\n\n');
+      const head = cut >= 0 ? text.slice(0, cut) : '', body = cut >= 0 ? text.slice(cut + 2) : text;
+      const legend = {};
+      for (const line of head.split('\n')) { const m = /^(.)=(\S+)$/.exec(line.trim()); if (m) legend[m[1]] = c(m[2]); }
+      const rows = body.replace(/\n+$/, '').split('\n');
+      await post('/api/rows', { x: n(pos[0] ?? 0), y: n(pos[1] ?? 0), rows, legend });
+      break;
+    }
+    case 'undo': await post('/api/undo', {}); break;
+    case 'watch': {
+      const r = await get('/api/events');
+      const dec = new TextDecoder(); let buf = '';
+      for await (const chunk of r.body) {
+        buf += dec.decode(chunk);
+        let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) {
+          const msg = buf.slice(0, k); buf = buf.slice(k + 2);
+          const ev = /event: (.*)/.exec(msg)?.[1], data = /data: (.*)/.exec(msg)?.[1];
+          if (!ev || !data) continue;
+          const d = JSON.parse(data);
+          if (ev === 'op') console.log(`v${d.version} ${d.author} ${d.label}: ${d.pixels.length} px`);
+          else if (ev === 'reset') console.log(`reset ${d.width}x${d.height} v${d.version}${d.author ? ' by ' + d.author : ''}`);
+        }
+      }
+      break;
+    }
+    default: console.log(HELP);
+  }
+})().catch(e => die(e.cause?.code === 'ECONNREFUSED' ? `no server at ${BASE} (start it: node server.js)` : e.message));
