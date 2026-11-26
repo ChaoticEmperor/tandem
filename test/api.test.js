@@ -373,3 +373,137 @@ test('import: a PNG sheet becomes a sprite split into frames, with its colours a
   const bad = await fetch(base + '/api/d/imported-sheet/import-frame', { method: 'POST', body: sheet });
   assert.equal(bad.status, 400);
 });
+
+// ---------- measuring against references ----------
+const bytes = async route => Buffer.from(await (await fetch(base + route)).arrayBuffer());
+const upRef = async (name, buf) => (await fetch(base + '/api/refs?name=' + encodeURIComponent(name), { method: 'POST', body: buf })).json();
+// a 6x6 figure: dark ink ring (#32222e, a tinted near-black) round an orange body and a white eye
+const FIG = ['.aaaa.', 'abbcba', 'abbbba', 'abbbba', '.abba.', '..aa..'];
+async function figure(name, rows = FIG) {
+  const r = await post('/api/docs', { name, width: 6, height: 6 });
+  await post(`/api/d/${r.body.id}/palette`, { colors: ['#32222e', '#ff8800', '#ffffff'] });
+  await post(`/api/d/${r.body.id}/rows`, { rows });
+  return r.body.id;
+}
+
+test('diff: a frame against its own export is exact; a changed pixel is listed', async () => {
+  const id = await figure('Diff A');
+  await upRef('diff-a.png', await bytes(`/api/d/${id}/canvas.png`));
+  const same = await get(`/api/d/${id}/diff?ref=diff-a.png`);
+  assert.deepEqual([same.exact, same.silhouette, same.placement, same.mismatchCount], [1, 1, 1, 0]);
+  assert.deepEqual(same.bestShift, { dx: 0, dy: 0, exact: 1 });
+  assert.equal(same.size.same, true);
+  await post(`/api/d/${id}/pixels`, { pixels: [[3, 1, '#ff8800'], [0, 0, '#ff8800']] });
+  const d = await get(`/api/d/${id}/diff?ref=diff-a.png`);
+  assert.equal(d.mismatchCount, 2);
+  assert.deepEqual(d.mismatches.find(m => m[0] === 3 && m[1] === 1), [3, 1, '#ff8800', '#ffffff']);
+  assert.deepEqual(d.mismatches.find(m => m[0] === 0 && m[1] === 0), [0, 0, '#ff8800', null]);
+  assert.ok(d.exact < 1 && d.silhouette < 1);
+});
+
+test('diff: placement forgives recolouring, bestShift finds a misregistered frame', async () => {
+  const id = await figure('Diff B');
+  await upRef('diff-b.png', await bytes(`/api/d/${id}/canvas.png`));
+  await post(`/api/d/${id}/palette`, { set: { index: 1, color: '#00aaff' } });   // body recoloured
+  const r = await get(`/api/d/${id}/diff?ref=diff-b.png`);
+  assert.ok(r.exact < 0.6, 'colours differ');
+  assert.equal(r.placement, 1, 'every colour maps to one reference colour');
+  assert.equal(r.colourMap['#00aaff'], '#ff8800');
+  // the same figure drawn one pixel left: moving it right by 1 matches
+  const sh = await figure('Diff C', FIG.map(row => row.slice(1) + '.'));
+  const s = await get(`/api/d/${sh}/diff?ref=diff-a.png`);
+  assert.ok(s.exact < 1);
+  assert.deepEqual([s.bestShift.dx, s.bestShift.dy], [1, 0]);
+});
+
+test('diff and compare measure one cell of a sheet with cell=WxH&index=', async () => {
+  const id = await figure('Diff Sheet');
+  await post(`/api/d/${id}/frames`, { add: { copy: true } });
+  await post(`/api/d/${id}/pixels`, { pixels: [[2, 2, '#ffffff']], frame: 1 });
+  await upRef('diff-sheet.png', await bytes(`/api/d/${id}/sheet.png?columns=1`));   // 6x12, two cells down
+  assert.equal((await get(`/api/d/${id}/diff?ref=diff-sheet.png&frame=1&cell=6x6&index=1`)).exact, 1);
+  assert.ok((await get(`/api/d/${id}/diff?ref=diff-sheet.png&frame=1&cell=6x6&index=0`)).exact < 1);
+  const whole = await get(`/api/d/${id}/diff?ref=diff-sheet.png`);
+  assert.match(whole.size.note, /Sizes differ/);
+  const c = await get(`/api/d/${id}/compare?ref=diff-sheet.png&cell=6x6&index=1&frame=1`);
+  assert.deepEqual(c.reference.cell, { w: 6, h: 6, index: 1, x: 0, y: 6, columns: 1, rows: 2 });
+  assert.match(c.notes[0], /cell 1 of a 1×2 sheet/);
+  const bad = await fetch(base + `/api/d/${id}/diff?ref=diff-sheet.png&cell=6x6&index=2`);
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /index runs from 0 to 1/);
+});
+
+test('diff.png renders the frame with mismatches marked in red', async () => {
+  const id = await figure('Diff Png');
+  await upRef('diff-png.png', await bytes(`/api/d/${id}/canvas.png`));
+  await post(`/api/d/${id}/pixels`, { pixels: [[0, 0, '#ff8800']] });
+  const r = await fetch(base + `/api/d/${id}/diff.png?ref=diff-png.png&scale=8`);
+  assert.equal(r.headers.get('content-type'), 'image/png');
+  const png = Buffer.from(await r.arrayBuffer());
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [48, 48]);
+});
+
+test('compare brings an enlarged reference to 1x and ignores an opaque backdrop, keeping inner white', async () => {
+  const id = await figure('Cmp Prep');
+  const mine = await get(`/api/d/${id}/compare?ref=diff-a.png`);
+  await upRef('cmp-big.png', await bytes(`/api/d/${id}/canvas.png?scale=4&bg=ffffff`));   // 24x24 on white
+  const r = await get(`/api/d/${id}/compare?ref=cmp-big.png`);
+  assert.equal(r.reference.scale, 4);
+  assert.equal(r.reference.backdrop, '#ffffff');
+  assert.match(r.notes.join(' '), /enlarged 4×/);
+  assert.match(r.notes.join(' '), /#ffffff backdrop/);
+  assert.deepEqual(r.reference.box, r.sprite.box);
+  assert.equal(r.reference.pixels, r.sprite.pixels, 'the white eye inside the figure is kept');
+  assert.equal(r.reference.pixels, mine.sprite.pixels);
+  assert.equal((await get(`/api/d/${id}/diff?ref=cmp-big.png`)).exact, 1);
+});
+
+test('compare: tinted ink counts as dark, dark= overrides, unlike subjects get no size advice', async () => {
+  const id = await figure('Cmp Dark');
+  const r = await get(`/api/d/${id}/compare?ref=diff-a.png`);
+  assert.ok(r.sprite.darkShare > 0.4, `#32222e outline counts as dark (got ${r.sprite.darkShare})`);
+  assert.equal(r.sprite.dark.outline, '#32222e');
+  const low = await get(`/api/d/${id}/compare?ref=diff-a.png&dark=0.1`);
+  assert.equal(low.sprite.darkShare, 0);
+  assert.equal((await fetch(base + `/api/d/${id}/compare?ref=diff-a.png&dark=7`)).status, 400);
+  // a thin vertical stroke against the round figure
+  const thin = await figure('Cmp Thin', ['..a...', '..a...', '..a...', '..a...', '..a...', '..a...']);
+  const u = await get(`/api/d/${thin}/compare?ref=diff-a.png`);
+  assert.match(u.notes.join(' '), /may not be the same kind/);
+  assert.doesNotMatch(u.notes.join(' '), /Height:|Width:|Shape:/);
+});
+
+test('ref palette lists a reference\'s colours by count, for a cell too', async () => {
+  const r = await get('/api/refs/diff-a.png/palette');
+  assert.deepEqual(r.colours.map(c => c.hex), ['#32222e', '#ff8800', '#ffffff']);
+  assert.deepEqual(r.colours.map(c => c.count), [14, 13, 1]);
+  assert.equal(r.total, 28);
+  const c = await get('/api/refs/diff-sheet.png/palette?cell=6x6&index=1');
+  assert.equal(c.colours.find(x => x.hex === '#ffffff').count, 2);
+  assert.equal((await fetch(base + '/api/refs/nope.png/palette')).status, 404);
+});
+
+test('a measure-only reference is listed as such and import refuses its pixels', async () => {
+  const id = await figure('Licence');
+  const png = await bytes(`/api/d/${id}/canvas.png`);
+  await upRef('licence.png', png);
+  const t = await post('/api/refs', { tag: { name: 'licence.png', measureOnly: true } });
+  assert.deepEqual([t.status, t.body.measureOnly], [200, true]);
+  assert.equal((await get('/api/refs')).find(r => r.name === 'licence.png').measureOnly, true);
+  const imp = await fetch(base + '/api/import?name=Stolen', { method: 'POST', body: png });
+  assert.equal(imp.status, 403);
+  assert.match((await imp.json()).error, /measure-only.*licence/);
+  // the same pixels in a file with other bytes (an extra text chunk before IEND) are caught too
+  const chunk = Buffer.from('00000001744558747800000000', 'hex');   // a 1-byte tEXt chunk (the decoder skips its CRC)
+  const again = Buffer.concat([png.subarray(0, png.length - 12), chunk, png.subarray(png.length - 12)]);
+  assert.notDeepEqual(again, png);
+  assert.equal((await fetch(base + '/api/import?name=Stolen', { method: 'POST', body: again })).status, 403);
+  // measuring it is still allowed
+  assert.equal((await get(`/api/d/${id}/diff?ref=licence.png`)).exact, 1);
+  await post('/api/refs', { tag: { name: 'licence.png', measureOnly: false } });
+  assert.equal((await fetch(base + '/api/import?name=Allowed', { method: 'POST', body: png })).status, 200);
+  assert.equal((await post('/api/refs', { tag: { name: 'missing.png', measureOnly: true } })).status, 404);
+  const tagged = await fetch(base + '/api/refs?name=tagged.png&measureOnly=1', { method: 'POST', body: png });
+  assert.equal((await tagged.json()).measureOnly, true);
+});

@@ -7,7 +7,7 @@ const BASE = (process.env.TANDEM_URL || 'http://localhost:7480').replace(/\/$/, 
 const AUTHOR = process.env.TANDEM_AUTHOR || 'agent';
 const TOKEN_H = process.env.TANDEM_TOKEN ? { 'x-tandem-token': process.env.TANDEM_TOKEN } : {};
 const flags = {}, pos = [];
-const BOOL = new Set(['json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft']); // flags that take no value
+const BOOL = new Set(['json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft', 'off']); // flags that take no value
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   if (argv[i].startsWith('--')) { const [k, v] = argv[i].slice(2).split('='); flags[k] = v ?? (!BOOL.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true); }
@@ -70,6 +70,15 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
                                  in name order; prints the new sprite's id (--json for the details)
   Paint commands take --layer <i|id|name>, --frame <i> and --draft (paint into your own draft layer)
   watch                          print live edits
+
+  Measuring against a reference from the library (--cell WxH --index i pick one cell of a sheet):
+  compare <ref> [--frame i] [--dark L]    shape, darkness, colours and fill, with notes
+  diff <ref> [--frame i] [--png out.png --scale 8]
+                                 pixel diff: exact, silhouette, placement, best shift and mismatches;
+                                 --png writes the frame with mismatches framed in red
+  ref-palette <ref>              the reference's colours with counts, commonest first
+  refs                           the reference library (measure-only ones are marked)
+  ref-tag <ref> [--off]          mark a reference measure-only (import refuses it), or clear the mark
 
   colour: #rgb, #rrggbb, #rrggbbaa, a palette slot number, or none to clear`;
 
@@ -190,6 +199,38 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
       const q = `?scale=${flags.scale || 1}${flags.frame !== undefined ? `&frame=${flags.frame}` : ''}`;
       fs.writeFileSync(out, Buffer.from(await (await get(D(routes[kind]) + q)).arrayBuffer()));
       console.log(out);
+      break;
+    }
+    case 'compare': case 'diff': case 'ref-palette': {
+      const ref = pos[0]; if (!ref) die(`${cmd} <ref> [--cell WxH --index i] (see: tandem refs)`);
+      const qs = new URLSearchParams({ ref });
+      for (const k of ['cell', 'index', 'frame', 'dark']) if (flags[k] !== undefined && flags[k] !== true) qs.set(k, flags[k]);
+      if (cmd === 'ref-palette') { qs.delete('ref'); qs.delete('frame'); qs.delete('dark'); }
+      const route = cmd === 'ref-palette' ? `/api/refs/${encodeURIComponent(ref)}/palette` : D(cmd);
+      const j = await (await get(`${route}?${qs}`)).json();
+      if (flags.json) { console.log(JSON.stringify(j, null, 1)); break; }
+      for (const nt of j.notes || (j.ref && j.ref.notes) || []) console.log('note: ' + nt);
+      if (cmd === 'compare') console.log(`yours: ${j.sprite.pixels} px, dark ${Math.round(j.sprite.darkShare * 100)}%   reference: ${j.reference.pixels} px, dark ${Math.round(j.reference.darkShare * 100)}%`);
+      if (cmd === 'diff') {
+        const pc = v => (v * 100).toFixed(1) + '%', b = j.bestShift;
+        console.log(`exact ${pc(j.exact)}  silhouette ${pc(j.silhouette)}  placement ${pc(j.placement)}  ${j.mismatchCount} mismatched px` + (b.dx || b.dy ? `  (move yours ${b.dx >= 0 ? '+' : ''}${b.dx},${b.dy >= 0 ? '+' : ''}${b.dy} -> exact ${pc(b.exact)})` : ''));
+        if (j.size.note) console.log('note: ' + j.size.note);
+        if (flags.png && flags.png !== true) {
+          qs.set('scale', flags.scale || 8);
+          fs.writeFileSync(flags.png, Buffer.from(await (await get(`${D('diff.png')}?${qs}`)).arrayBuffer()));
+          console.log(flags.png);
+        }
+      }
+      if (cmd === 'ref-palette') for (const c of j.colours) console.log(`${c.hex}  ${String(c.count).padStart(5)}  ${(c.share * 100).toFixed(1)}%`);
+      break;
+    }
+    case 'refs': {
+      for (const r of await (await get('/api/refs')).json()) console.log(`${r.name}${r.measureOnly ? '  (measure-only)' : ''}`);
+      break;
+    }
+    case 'ref-tag': {
+      if (!pos[0]) die('ref-tag <ref> [--off]');
+      await post('/api/refs', { tag: { name: pos[0], measureOnly: !flags.off } });
       break;
     }
     case 'watch': {
