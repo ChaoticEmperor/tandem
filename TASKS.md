@@ -56,12 +56,15 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [ ] Touch support pass; large maps in chunks and tilemaps (moved to phase 7)
 
 ## From the 2026-11-26 study agents (reference and compare)
-- [ ] `compare?cell=WxH&index=` so a frame is measured against its cell of a reference sheet, not the whole sheet
-- [ ] Pixel diff mode: exact-colour and silhouette scores plus a best-shift hint (tandem-study/bin/score.py, built in), and a mismatch overlay in the browser
-- [ ] Treat an opaque white or key-green backdrop on a reference as transparent, or warn; detect an enlarged reference (every pixel a k×k block) and measure it at 1×
+- [x] `compare?cell=WxH&index=` so a frame is measured against its cell of a reference sheet, not the whole sheet
+- [x] Pixel diff mode: exact-colour, silhouette and placement scores plus a best-shift hint (tandem-study/bin/score.py, built in): `diff`, `diff.png`, `tandem diff`, `tandem_diff`
+- [ ] Mismatch overlay in the browser, on the `diff` contract
+- [x] Treat an opaque white or key-green backdrop on a reference as transparent, or warn; detect an enlarged reference (every pixel a k×k block) and measure it at 1×
 - [ ] Numbered pixel-grid rulers in the reference trace overlay (the biggest single help in the fox copy: 23% to 100%)
-- [ ] darkShare threshold: luminance 0.12 misses near-black ink such as #32222e (0.157), so a sprite drawn in it reports 0% dark. Re-measure the skill's darkShare targets in the same change
-- [ ] Dark threshold from the art itself (the colours on the silhouette's edge) or `dark=` on compare as on lint: tinted outlines (#2c1d35 at 0.133) go uncounted, so compare called a 50–62% dark reference "12% dark"
-- [ ] Compare notes should not assume like for like (a hands-and-bat overlay against a whole body gave "keep within 5% of its height")
-- [ ] Tag a reference measure-only (licence group B/C), so import, paste and trace refuse it; the rule in the skill's sources.md, enforced by the tool
+- [x] darkShare threshold: luminance 0.12 misses near-black ink such as #32222e (0.157), so a sprite drawn in it reports 0% dark
+- [ ] Re-measure the skill's darkShare targets with the new rule (black-outlined characters in ordinary colours are unchanged; dark-clothed ones rise 7–33 points; tinted-ink art goes from 0% to 20–33%)
+- [x] Dark threshold from the art itself (the colours on the silhouette's edge) or `dark=` on compare as on lint: tinted outlines (#2c1d35 at 0.133) go uncounted, so compare called a 50–62% dark reference "12% dark"
+- [x] Compare notes should not assume like for like (a hands-and-bat overlay against a whole body gave "keep within 5% of its height")
+- [x] Tag a reference measure-only (licence group B/C), so import refuses it (bytes or decoded pixels); `measureOnly` in `/api/refs`
+- [ ] Page: disable Trace and paste-from-reference for a measure-only reference, and a toggle to set the tag
 - [ ] Enlarged per-frame reference view, and the reference side by side or onion-skinned in the editor

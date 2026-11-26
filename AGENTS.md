@@ -19,7 +19,9 @@ its own size and **palette**, plus **layers** (index 0 is the bottom) and **fram
 | `POST /api/docs` | `{"name", "width", "height", "palette"?}` makes one; returns its `id` |
 | `POST /api/docs/rename` | `{"id", "name"}` |
 | `POST /api/docs/delete` | `{"id"}`: moves it to the trash folder. Ask the person first |
-| `POST /api/import?name=&fw=&fh=` | Body: a PNG. Makes a sprite from it; a sheet is split into `fw`×`fh` frames (empty cells skipped). Its exact colours become the palette (256 at most, else index it first); semi-transparent pixels round to solid or clear and are counted in `softPixels` |
+| `POST /api/import?name=&fw=&fh=` | Body: a PNG. Makes a sprite from it; a sheet is split into `fw`×`fh` frames (empty cells skipped). Its exact colours become the palette (256 at most, else index it first); semi-transparent pixels round to solid or clear and are counted in `softPixels`. A measure-only reference's pixels (same bytes, or the same decoded pixels) are refused with 403 |
+| `POST /api/refs?name=<file>&measureOnly=1` | Body: an image. Adds it to the reference library (`measureOnly` optional) |
+| `POST /api/refs` | `{"tag": {"name", "measureOnly": true}}`: marks a reference **measure-only** (licence group B/C: look and measure, never copy). Import refuses it and the page disables Trace; compare and diff still work. `false` clears it |
 | `POST /api/d/<id>/import-frame` | Body: a PNG the sprite's size. Adds it as a new frame |
 
 Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<route>` (or
@@ -47,10 +49,28 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `canvas` | JSON: `width`, `height`, `version`, `palette`, `locked`, `layers`, `frames` (with each layer's cel), and `pixels` / `rows` for frame 0 flattened |
 | `presence` | Who is active and where |
 | `events` | Server-Sent Events: `reset`, `op`, `palette`, `presence`, `docs`, `refs` |
-| `/api/refs` | The project's reference library: `[{name, url}]`. A sprite's own references are `refs` in `canvas`; attach with `POST refs {"add": name}` |
+| `/api/refs` | The project's reference library: `[{name, url, bytes, measureOnly}]`. A sprite's own references are `refs` in `canvas`; attach with `POST refs {"add": name}` |
+| `/api/refs/<name>/palette?cell=&index=` | The reference's distinct colours (or one cell's), commonest first: `{colours: [{hex, count, share}], total, notes}` |
 | `activity` | This sprite's recent edits: who did what, and when |
 | `lint?frame=&layer=&flat=&dark=` | **Run after painting.** Stray pixels, doubled corners (on the outline of outlined art, else on thin lines), lone specks, leftover key green, holes, outline gaps, large flat fills, near-duplicate and unused colours, each with coordinates and a fix. Also `strayShare` (strays as a share of the figure) and `outlined`. `flat` and `dark` tune the thresholds to approved art |
-| `compare?ref=<png>&frame=` | Your frame against a reference PNG: size, shape, colour count, dark-pixel share, fill, plus plain notes on what differs |
+| `compare?ref=<png>&frame=&cell=&index=&dark=` | Your frame against a reference PNG: size, shape, colour count, dark-pixel share, fill, plus plain notes on what differs. When the two are plainly different kinds of subject it says so instead of giving size advice |
+| `diff?ref=<png>&frame=&cell=&index=` | Pixel diff against a reference: `exact` (share of pixels opaque in either whose colour matches), `silhouette` (IoU of the shapes), `placement` (as exact once each of your colours is mapped to the reference colour it most often lands on), `bestShift` `{dx, dy, exact}` (moving your frame by dx, dy within 2 px; + is right/down), `mismatches` `[[x, y, yours, theirs], ...]` (hex or `null`, at most 2000), `size` |
+| `diff.png?ref=&scale=8&…` | Your frame with each mismatched pixel framed in red, the reference faint where you left a pixel empty |
+
+**Measuring against a reference** (`compare`, `diff`, `refs/<name>/palette`):
+
+- `cell=24x24&index=3` measures one cell of a sheet: `cell` is the frame size, `index` counts from 0,
+  left to right, then down.
+- An enlarged reference (every pixel a k×k block) is measured at 1×; `cell` is then in 1× pixels.
+- An opaque backdrop (all four corners one colour, or key green) is treated as transparent. A plain
+  colour is cleared only where it joins the border, so white eyes on a white backdrop stay.
+- The response's `notes` (and `reference.scale`, `backdrop`, `cell`) say what was done.
+- **Dark** (`darkShare`) is decided from the art: OKLab lightness under 0.33 (just above `#333333`),
+  plus, on outlined art, the outline family: the commonest edge colour (≥ 35% of the edge, no
+  lighter than the figure's median, L < 0.5) and anything at or below its lightness or within 0.06
+  of it. `sprite.dark` / `reference.dark` show the rule used. `dark=0.25` replaces it with a plain
+  OKLab L cutoff. (Until 2026-11-26 it was luma < 0.12, which counted tinted inks such as `#32222e`
+  as 0% dark.)
 
 ## Paint (POST, JSON body)
 
@@ -76,7 +96,7 @@ Every paint returns `{"ok": true, "changed": <pixels>, "version": <n>}`; an erro
 
 `mcp/server.js` gives any MCP client Tandem as typed tools (`tandem_read`, `tandem_view` returns
 an image, `tandem_paint_rows`, `tandem_shape`, `tandem_palette`, `tandem_layers`, `tandem_frames`,
-`tandem_lint`, `tandem_compare`, `tandem_view_reference`, `tandem_import`, `tandem_export` …). It is registered for
+`tandem_lint`, `tandem_compare`, `tandem_diff`, `tandem_ref_palette`, `tandem_view_reference`, `tandem_import`, `tandem_export` …). It is registered for
 Claude at user level as `tandem`; elsewhere:
 
 ```sh
@@ -99,6 +119,9 @@ bin/tandem layers add Shading; bin/tandem frames add --copy
 bin/tandem set 3 4 2 --layer Shading --frame 1 --draft
 bin/tandem export gif walk.gif --scale 4
 bin/tandem import hero-sheet.png --size 32x32   # PNG or sheet -> new sprite; prints its id
+bin/tandem diff fox-run.png --cell 24x24 --index 3 --frame 3 --png diff.png   # pixel diff, red marks
+bin/tandem ref-palette fox-run.png --cell 24x24 --index 0                     # its colours by count
+bin/tandem ref-tag some-commercial-sheet.png                                  # measure-only
 bin/tandem paint 4 4 - <<'EOF'   # palette letters, no legend needed
 ..aaaa..
 .abbbba.
