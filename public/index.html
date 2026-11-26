@@ -1614,13 +1614,17 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('zoomOne').onclick = () => setZoom(1);
   // ⌘ or Ctrl + scroll, and trackpad pinch (which browsers send as Ctrl + wheel)
   let wheelAcc = 0;
-  $('mat').addEventListener('wheel', e => {
+  // Caught on the whole page: a pinch over a side panel would otherwise zoom the browser's view, which
+  // magnifies the page without laying it out again and crops the right and bottom edges.
+  document.addEventListener('wheel', e => {
     if (!(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
+    if (!$('mat').contains(e.target)) return;
     wheelAcc += e.deltaY;
     if (Math.abs(wheelAcc) < 12) return;
     zoomStep(wheelAcc < 0 ? 1 : -1, e.clientX, e.clientY); wheelAcc = 0;
   }, { passive: false });
+  for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });  // Safari's pinch
   new ResizeObserver(() => document.documentElement.style.setProperty('--tl-h', $('frameList').closest('.timeline').offsetHeight + 'px')).observe(document.querySelector('.timeline'));
   $('zoomFit').onclick = () => { try { localStorage.removeItem('tandem.zoom'); } catch {} cell = fitCell(); layout(); };
   $('undo').onclick = () => api('undo', {});
