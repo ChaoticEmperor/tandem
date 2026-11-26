@@ -11,320 +11,415 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
 <style>
-/* Tandem: a crafter's cutting mat. The mat (green, gridded) is where work happens;
-   the paper strips (header, side panels) hold the tools. One accent: masking-tape yellow for focus. */
+/* Tandem: a crafter's cutting mat.
+   The mat (green, gridded, with ruler edges) is where the work happens; paper strips hold the tools.
+   Masking-tape yellow marks focus and "where you are"; pink belongs to references only. */
 :root {
   color-scheme: light;
-  --mat: #2e5b4f;
-  --mat-line: #3d6e61;
-  --mat-ink: #cfe3d6;
-  --sheet: #eef1ec;
-  --sheet-2: #dfe5de;
-  --line: #c8d0c7;
-  --field: #b9c3ba;
-  --ink: #14201c;
-  --muted: #56665f;
-  --tape: #f2c14e;
-  --danger: #b83a31;
-  --trace: #e8618c;
-  --r-s: 5px; --r-m: 8px;
+  --mat: #2e5b4f; --mat-line: #3a6a5d; --mat-deep: #264d43; --mat-ink: #d3e6da; --mat-dim: #9dbcae;
+  --paper: #f1f3ee; --paper-2: #e3e8e1; --line: #cfd6cd; --field: #b8c2b9;
+  --ink: #16221e; --ink-2: #2a3a35; --muted: #59695f;
+  --tape: #f2c14e; --trace: #e8618c; --danger: #b83a31;
+  --r-s: 4px; --r-m: 7px; --r-l: 12px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
+  --t-xs: 12px; --t-s: 13px; --t-m: 15px; --t-l: 20px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-/* The app fills the window exactly; the side panels and the mat scroll inside it, never the page. */
 body {
-  font-family: "Bricolage Grotesque", system-ui, sans-serif;
-  font-size: 15px; color: var(--ink); background: var(--mat);
-  display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden;
-  -webkit-tap-highlight-color: transparent;
+  font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: var(--t-m); line-height: 1.4;
+  color: var(--ink); background: var(--mat);
+  display: grid; grid-template-rows: 48px minmax(0, 1fr) 30px; height: 100vh; height: 100dvh; overflow: hidden;
+  -webkit-tap-highlight-color: transparent; font-optical-sizing: auto;
 }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
-:focus-visible { outline: 3px solid var(--tape); outline-offset: 2px; }
-.skip { position: absolute; left: 12px; top: -48px; z-index: 10; background: var(--ink); color: var(--sheet); padding: 8px 12px; border-radius: var(--r-m); }
-.skip:focus { top: 8px; }
-.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 2px solid var(--tape); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(22, 34, 30, .9); }
+.skip { position: absolute; left: var(--s3); top: -48px; z-index: 20; background: var(--ink); color: var(--paper); padding: var(--s2) var(--s3); border-radius: var(--r-m); }
+.skip:focus { top: var(--s2); }
+.vh { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* one button family: solid, ghost, and the small chip used inside lists */
+/* ---- controls: one family ---- */
 .btn {
-  min-height: 36px; padding: 6px 12px; border-radius: var(--r-m);
-  border: 1px solid var(--ink); background: var(--ink); color: var(--sheet);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 32px; padding: 4px 12px; border-radius: var(--r-m); font-size: var(--t-s); font-weight: 600;
+  border: 1px solid var(--field); background: #fff; color: var(--ink);
   transition: background-color .12s, border-color .12s, transform .08s;
 }
-.btn:hover { background: #2a3a35; border-color: #2a3a35; }
+.btn:hover { border-color: var(--ink); }
 .btn:active { transform: translateY(1px); }
-.btn.ghost { background: #fff; color: var(--ink); border-color: var(--field); }
-.btn.ghost:hover { border-color: var(--ink); background: #fff; }
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn.primary:hover { background: var(--ink-2); }
 .btn.danger, .btn.danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
-.btn[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
-.chip { min-height: 32px; min-width: 32px; padding: 3px 8px; font-size: 13px; border-radius: var(--r-s); border: 1px solid var(--field); background: #fff;
+.btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn.quiet { border-color: transparent; background: transparent; }
+.btn.quiet:hover { background: var(--paper-2); border-color: transparent; }
+.chip { min-height: 28px; min-width: 28px; padding: 2px 8px; font-size: var(--t-xs); font-weight: 600; border-radius: var(--r-s); border: 1px solid var(--field); background: #fff;
   transition: border-color .12s, transform .08s; }
 .chip:hover { border-color: var(--ink); }
 .chip:active { transform: translateY(1px); }
-.chip[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 input[type=text], input[type=number], select {
-  min-height: 36px; padding: 5px 8px; border: 1px solid var(--field); border-radius: 6px; background: #fff;
+  min-height: 32px; padding: 4px 8px; border: 1px solid var(--field); border-radius: var(--r-m); background: #fff; font-size: var(--t-s);
 }
+input[type=text]:hover, input[type=number]:hover, select:hover { border-color: var(--muted); }
 input[type=number] { font-variant-numeric: tabular-nums; }
 input[type=range] { width: 100%; accent-color: var(--ink); }
+input[type=checkbox] { accent-color: var(--ink); width: 15px; height: 15px; }
 label { cursor: pointer; }
+kbd { font: inherit; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* header: a strip of paper taped across the mat */
-header {
-  position: relative; background: var(--sheet); display: flex; align-items: center; gap: 14px 18px; flex-wrap: wrap;
-  padding: 8px 18px; border-bottom: 1px solid var(--line);
+/* ---- top bar ---- */
+.top {
+  position: relative; display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s3) 0 var(--s4);
+  background: var(--paper); border-bottom: 1px solid var(--line); min-width: 0;
 }
-h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; margin: 0; display: flex; align-items: center; gap: 10px; }
-h1 .mark { display: grid; grid-template-columns: repeat(2, 8px); gap: 2px; }
-h1 .mark i { width: 8px; height: 8px; display: block; }
-.sprites { display: flex; align-items: center; gap: 6px; }
-.sprites select { max-width: 220px; font-weight: 600; }
-.conn { font-size: 13px; color: var(--muted); }
-.conn.off { color: var(--danger); font-weight: 600; }
-.who { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.who label { color: var(--muted); font-size: 13px; }
-.who input { width: 120px; }
-.people { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; min-width: 0; }
-.person { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 6px; border-radius: 999px; background: var(--sheet-2); font-size: 13px; max-width: 160px; }
+.brand { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.03em; }
+.brand svg { display: block; }
+.sprites { display: flex; align-items: center; gap: var(--s2); padding-left: var(--s4); border-left: 1px solid var(--line); height: 28px; }
+.sprites select { max-width: 240px; font-weight: 600; }
+.who { margin-left: auto; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.who label { color: var(--muted); font-size: var(--t-s); white-space: nowrap; }
+.who input { width: 116px; }
+.people { display: flex; gap: var(--s1); list-style: none; margin: 0; padding: 0; min-width: 0; overflow: hidden; }
+.person { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 6px; border-radius: 999px; background: var(--paper-2); font-size: var(--t-xs); font-weight: 600; max-width: 150px; }
 .person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 
-main { display: grid; grid-template-columns: 236px minmax(0, 1fr) 240px; min-height: 0; overflow: hidden; }
+/* ---- workspace ---- */
+main { display: grid; grid-template-columns: 52px 252px minmax(0, 1fr) 240px; min-height: 0; overflow: hidden; }
 main > * { min-height: 0; }
-aside { position: relative; background: var(--sheet); padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 20px; overflow: auto; }
-aside.left { border-right: 1px solid var(--line); }
-aside.right { border-left: 1px solid var(--line); }
-h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; color: var(--muted); text-wrap: balance; }
-section > * + * { margin-top: 8px; }
-.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.hint { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.45; }
-.toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 32px; }
-kbd { font: inherit; font-size: 12px; color: var(--muted); }
 
-.tools { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.tool { min-height: 40px; padding: 8px 10px; border: 1px solid var(--field); background: #fff; border-radius: var(--r-m); text-align: left; display: flex; justify-content: space-between; align-items: center;
-  transition: border-color .12s, transform .08s; }
-.tool:hover { border-color: var(--ink); }
-.tool:active { transform: translateY(1px); }
-.tool[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+/* tool rail */
+.rail { background: var(--paper); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s2) 0; }
+.rail .sep { width: 24px; height: 1px; background: var(--line); margin: var(--s1) 0; }
+.tool, .rail-btn {
+  position: relative; width: 38px; height: 38px; display: grid; place-items: center; border-radius: var(--r-m);
+  border: 1px solid transparent; background: transparent; color: var(--ink); padding: 0;
+  transition: background-color .12s, border-color .12s, transform .08s;
+}
+.tool:hover, .rail-btn:hover { background: var(--paper-2); }
+.tool:active, .rail-btn:active { transform: translateY(1px); }
+.tool[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.tool[aria-pressed="true"] svg { --icon-hi: var(--tape); }
+.tool kbd { position: absolute; right: 3px; bottom: 1px; font-size: 9px; line-height: 1; }
 .tool[aria-pressed="true"] kbd { color: var(--tape); }
+.tool svg, .rail-btn svg { width: 20px; height: 20px; shape-rendering: crispEdges; }
+.tip { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); z-index: 5; pointer-events: none; opacity: 0;
+  background: var(--ink); color: var(--paper); font-size: var(--t-xs); font-weight: 600; padding: 4px 8px; border-radius: var(--r-s); white-space: nowrap; transition: opacity .1s; }
+.tool:hover .tip, .tool:focus-visible .tip, .rail-btn:hover .tip, .rail-btn:focus-visible .tip { opacity: 1; transition-delay: .25s; }
 
-.swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.sw { aspect-ratio: 1; min-height: 28px; border: 1px solid rgba(0,0,0,.25); border-radius: var(--r-s); padding: 0; position: relative; transition: transform .08s; }
-.sw:hover { transform: scale(1.06); }
-.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--ink); }
-.sw.clear { background: repeating-conic-gradient(#d9ded8 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
-.slot { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
-.slot input[type=color] { width: 40px; height: 36px; border: 1px solid var(--field); border-radius: 6px; padding: 2px; background: #fff; }
-.slot .meta { font-size: 13px; line-height: 1.3; min-width: 0; }
-.slot .meta b { display: block; font-weight: 600; }
-/* palette picker: each row is a strip of the palette's own colours */
-.pals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; overscroll-behavior: contain; }
-.pal { width: 100%; text-align: left; border: 1px solid var(--field); background: #fff; border-radius: var(--r-m); padding: 6px 8px; display: grid; gap: 4px;
-  transition: border-color .12s, transform .08s; }
+/* panels */
+.panel { position: relative; background: var(--paper); overflow: auto; overscroll-behavior: contain; }
+.panel.left { border-right: 1px solid var(--line); }
+.panel.right { border-left: 1px solid var(--line); }
+.group { border-bottom: 1px solid var(--line); }
+.group > summary, .group > h2 {
+  list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
+  margin: 0; padding: var(--s3) var(--s4); font-size: var(--t-s); font-weight: 700; color: var(--ink); cursor: pointer; user-select: none;
+}
+.group > h2 { cursor: default; }
+.group > summary::-webkit-details-marker { display: none; }
+.group > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.group[open] > summary::after { transform: rotate(45deg) translate(-2px, -1px); }
+.group > summary:hover { background: var(--paper-2); }
+.group .count { margin-left: auto; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.body { padding: 0 var(--s4) var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hint { font-size: var(--t-xs); color: var(--muted); margin: 0; line-height: 1.45; max-width: 60ch; }
+.toggle { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-s); min-height: 28px; }
+.err { color: var(--danger); font-size: var(--t-xs); font-weight: 600; margin: 0; }
+.err:empty { display: none; }
+
+/* palette */
+.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.sw { aspect-ratio: 1; min-height: 24px; border: 0; border-radius: 3px; padding: 0; position: relative; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); transition: transform .08s; }
+.sw:hover { transform: scale(1.08); z-index: 1; }
+.sw[aria-pressed="true"] { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); z-index: 2; }
+.sw.clear { background: repeating-conic-gradient(#d4dad3 0 25%, #fff 0 50%) 0 0 / 8px 8px; }
+.slot { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--s3); align-items: center; padding: var(--s2); border-radius: var(--r-m); background: var(--paper-2); }
+.slot input[type=color] { width: 44px; height: 44px; border: 0; border-radius: var(--r-s); padding: 0; background: none; cursor: pointer; }
+.slot input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.slot input[type=color]::-webkit-color-swatch { border: 1px solid rgba(0,0,0,.2); border-radius: var(--r-s); }
+.slot .meta { font-size: var(--t-s); line-height: 1.3; min-width: 0; font-variant-numeric: tabular-nums; }
+.slot .meta b { display: block; font-weight: 700; }
+.slot .meta span { color: var(--muted); }
+.sub { border-top: 1px dashed var(--line); padding-top: var(--s3); }
+.sub > summary { cursor: pointer; font-size: var(--t-s); font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; }
+.sub > summary::-webkit-details-marker { display: none; }
+.sub > summary::before { content: "+"; width: 14px; color: var(--muted); font-weight: 700; }
+.sub[open] > summary::before { content: "–"; }
+.sub[open] > summary { margin-bottom: var(--s2); }
+.sub > *:not(summary) + * { margin-top: var(--s2); }
+.pals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow: auto; overscroll-behavior: contain; }
+.pal { width: 100%; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: var(--r-m); padding: 6px 8px; display: grid; gap: 5px; transition: border-color .12s, transform .08s; }
 .pal:hover { border-color: var(--ink); }
 .pal:active { transform: translateY(1px); }
 .pal[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
-.pal .top { display: flex; justify-content: space-between; font-size: 13px; gap: 6px; }
+.pal .top { display: flex; justify-content: space-between; font-size: var(--t-xs); font-weight: 600; gap: 6px; background: none; border: 0; padding: 0; }
 .pal .top span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
-.pal .strip { display: flex; height: 14px; border-radius: 3px; overflow: hidden; }
+.pal .strip { display: flex; height: 12px; border-radius: 2px; overflow: hidden; }
 .pal .strip i { flex: 1; }
-details summary { cursor: pointer; font-size: 14px; min-height: 32px; display: flex; align-items: center; }
-details[open] summary { margin-bottom: 6px; }
 
-/* the mat */
+/* references */
+.refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.refs li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px var(--s2); align-items: center; font-size: var(--t-s); }
+.refs img { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; background: #fff; border: 1px solid var(--line); border-radius: var(--r-s); grid-row: span 2; }
+.refs .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.refs .acts { display: flex; gap: 4px; }
+.refs .empty { display: block; }
+.trace-tools { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-radius: var(--r-m); background: #fbe9ef; box-shadow: inset 3px 0 0 var(--trace); }
+.trace-tools[hidden] { display: none; }
+
+/* activity */
+.feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: var(--t-s); }
+.feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: var(--s2); align-items: baseline; line-height: 1.35; overflow-wrap: anywhere; }
+.feed li i { width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
+.feed time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--t-xs); margin-left: 4px; }
+.feed .empty { display: block; color: var(--muted); font-size: var(--t-xs); }
+code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); padding: 1px 4px; border-radius: 3px; }
+
+/* ---- the mat ---- */
 .mat {
   position: relative; overflow: auto; min-height: 0;
   background-color: var(--mat);
-  background-image: linear-gradient(var(--mat-line) 1px, transparent 1px), linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
-  background-size: 24px 24px;
-  display: flex; flex-wrap: nowrap; align-items: safe center; justify-content: safe center; gap: 32px; padding: 40px 40px 56px;
+  background-image: linear-gradient(var(--mat-line) 1px, transparent 1px), linear-gradient(90deg, var(--mat-line) 1px, transparent 1px),
+    linear-gradient(rgba(0,0,0,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,.07) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+  display: flex; flex-wrap: nowrap; align-items: safe center; justify-content: safe center; gap: 40px; padding: 56px 48px 48px;
 }
 .board, .refcard { flex: none; }
-.board { position: relative; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 8px 0 -2px rgba(0,0,0,.18); }
-.board canvas { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
-.board canvas.moving { cursor: move; }
-.board canvas:focus-visible { outline-offset: 4px; }
-.tag { position: absolute; left: 0; top: 0; pointer-events: none; font-size: 12px; font-weight: 600; padding: 1px 6px;
+.board { position: relative; }
+.board canvas#cv { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 10px 0 -3px rgba(0,0,0,.16), 0 18px 30px -12px rgba(0,0,0,.35); }
+.board canvas#cv.moving { cursor: move; }
+.board canvas#cv:focus-visible { outline-offset: 5px; }
+/* rulers hug the canvas edges, like the inch marks on a mat */
+.ruler { position: absolute; pointer-events: none; }
+.ruler.x { left: 0; bottom: calc(100% + 4px); }
+.ruler.y { top: 0; right: calc(100% + 4px); }
+.tag { position: absolute; left: 0; top: 0; pointer-events: none; font-size: var(--t-xs); font-weight: 700; padding: 1px 6px;
   border-radius: 4px 4px 4px 0; color: #fff; white-space: nowrap; transition: transform .12s linear; }
 .refshelf { display: contents; }
 .refcard { margin: 0; position: relative; }
 .refcard canvas { display: block; image-rendering: pixelated; background: #f7f9f6; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
-.refcard figcaption { position: absolute; top: 100%; left: 0; margin-top: 6px; color: var(--mat-ink); font-size: 12px; white-space: nowrap; }
-/* the caption sits outside the card's box, so the reference lines up with the canvas */
-.status { position: absolute; left: 16px; bottom: 12px; color: var(--mat-ink); font-size: 13px; font-variant-numeric: tabular-nums; max-width: calc(100% - 32px); }
-.status.bad { color: #ffd2cc; font-weight: 600; }
+.refcard figcaption { position: absolute; top: 100%; left: 0; margin-top: 6px; color: var(--mat-ink); font-size: var(--t-xs); white-space: nowrap; }
+.refcard::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; background: var(--trace); border-radius: 2px; opacity: .8; }
 
-.refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.refs li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 4px 8px; align-items: center; font-size: 13px; }
-.refs img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; background: #fff; border: 1px solid var(--field); border-radius: 4px; }
-.refs .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.refs .acts { grid-column: 2; display: flex; gap: 4px; }
-
-.feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-.feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 8px; align-items: baseline; line-height: 1.35; overflow-wrap: anywhere; }
-.feed li i { width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
-.feed time { color: var(--muted); font-variant-numeric: tabular-nums; }
-code { overflow-wrap: anywhere; font-size: 12.5px; background: var(--sheet-2); padding: 1px 4px; border-radius: 4px; }
-
-dialog { border: 0; border-radius: 12px; padding: 20px; background: var(--sheet); color: var(--ink); width: min(360px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(0,0,0,.35); overscroll-behavior: contain; }
-dialog::backdrop { background: rgba(20, 32, 28, .55); }
-dialog h2 { font-size: 18px; color: var(--ink); }
-dialog form { display: flex; flex-direction: column; gap: 12px; }
-dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-.err { color: var(--danger); font-size: 13px; margin: 0; min-height: 1em; }
-
-@media (max-width: 960px) {
-  body { height: auto; overflow: visible; grid-template-rows: auto auto; }
-  main { grid-template-columns: 1fr; overflow: visible; }
-  aside.left, aside.right { border: 0; }
-  aside.left { order: 2; } .mat { order: 1; min-height: 62vh; padding: 24px 16px 48px; flex-wrap: wrap; align-content: safe center; } aside.right { order: 3; }
-  .who { margin-left: 0; }
+/* ---- status bar ---- */
+.bar {
+  display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s3); min-width: 0;
+  background: var(--mat-deep); color: var(--mat-ink); font-size: var(--t-xs); font-variant-numeric: tabular-nums; border-top: 1px solid rgba(0,0,0,.25);
 }
-@media (pointer: coarse) { .btn, .tool, select, input[type=text], input[type=number] { min-height: 44px; } .chip { min-height: 44px; min-width: 44px; } }
+.bar > * { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.bar .cur i { width: 12px; height: 12px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
+.bar .cur i.clear { background: repeating-conic-gradient(#9fb3a9 0 25%, #d3e6da 0 50%) 0 0 / 6px 6px; }
+.bar .coords { min-width: 64px; color: #fff; font-weight: 700; }
+.bar .zoom button { width: 22px; height: 22px; border-radius: var(--r-s); border: 0; background: transparent; color: var(--mat-ink); font-weight: 700; }
+.bar .zoom button:hover { background: rgba(255,255,255,.1); }
+.bar .zoom .fit { width: auto; padding: 0 6px; }
+.bar .zoom output { min-width: 30px; text-align: center; color: #fff; font-weight: 700; }
+.bar .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mat-dim); }
+.bar .msg.bad { color: #ffd2cc; font-weight: 700; }
+.bar .conn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #7fd39a; }
+.bar .conn.off::before { background: #ff8f84; }
+.bar .conn.off { color: #ffd2cc; font-weight: 700; }
+
+/* ---- dialog ---- */
+dialog { border: 0; border-radius: var(--r-l); padding: var(--s5); background: var(--paper); color: var(--ink); width: min(380px, calc(100vw - 32px)); box-shadow: 0 24px 60px rgba(0,0,0,.4); overscroll-behavior: contain; }
+dialog::backdrop { background: rgba(22, 34, 30, .6); }
+dialog h2 { font-size: var(--t-l); margin: 0; letter-spacing: -0.01em; }
+dialog form { display: flex; flex-direction: column; gap: var(--s4); }
+dialog .field { display: flex; flex-direction: column; gap: 5px; font-size: var(--t-s); font-weight: 600; }
+dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
+
+/* ---- small screens: everything stacks, the page scrolls ---- */
+@media (max-width: 960px) {
+  body { height: auto; overflow: visible; grid-template-rows: auto auto auto; }
+  .top { flex-wrap: wrap; padding: var(--s2) var(--s3); gap: var(--s2) var(--s3); }
+  .sprites { border: 0; padding: 0; }
+  .who { margin-left: 0; width: 100%; flex-wrap: wrap; }
+  .who input { flex: 1; min-width: 0; }
+  main { grid-template-columns: 1fr; overflow: visible; }
+  .rail { flex-direction: row; justify-content: safe center; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); order: 0; padding: var(--s2); }
+  .tool, .rail-btn { flex: none; }
+  .rail .sep { width: 1px; height: 24px; margin: 0 var(--s1); }
+  .tip { display: none; }
+  .mat { order: 1; min-height: 62vh; padding: 40px 16px 32px 36px; flex-wrap: wrap; align-content: safe center; }
+  .panel.left { order: 2; border: 0; } .panel.right { order: 3; border: 0; }
+  .bar { position: sticky; bottom: 0; order: 4; height: 30px; gap: var(--s3); overflow: hidden; }
+  .bar .coords { min-width: 0; }
+  .bar #curHex, .bar .zoom .fit { display: none; }
+}
+@media (pointer: coarse) {
+  .btn, select, input[type=text], input[type=number] { min-height: 44px; }
+  .chip { min-height: 44px; min-width: 44px; }
+  .tool, .rail-btn { width: 44px; height: 44px; }
+  .sw { min-height: 32px; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 </style>
 </head>
 <body>
 <a class="skip" href="#cv">Skip to the canvas</a>
-<header>
-  <h1><span class="mark" aria-hidden="true"><i style="background:#14201c"></i><i style="background:#f2c14e"></i><i style="background:#f2c14e"></i><i style="background:#e8618c"></i></span>Tandem</h1>
+<header class="top">
+  <h1 class="brand"><svg width="18" height="18" viewBox="0 0 2 2" aria-hidden="true" shape-rendering="crispEdges"><rect width="1" height="1" fill="#16221e"/><rect x="1" width="1" height="1" fill="#f2c14e"/><rect y="1" width="1" height="1" fill="#f2c14e"/><rect x="1" y="1" width="1" height="1" fill="#e8618c"/></svg>Tandem</h1>
   <div class="sprites">
     <label class="vh" for="docSelect">Sprite</label>
     <select id="docSelect"></select>
-    <button class="btn ghost" id="newDoc">New sprite</button>
+    <button class="btn" id="newDoc">New sprite</button>
   </div>
-  <span class="conn" id="conn" role="status" aria-live="polite">Connecting…</span>
   <div class="who">
+    <ul class="people" id="people" aria-label="People here"></ul>
     <label for="name">You are</label>
     <input type="text" id="name" name="nickname" maxlength="40" autocomplete="nickname" spellcheck="false">
-    <ul class="people" id="people" aria-label="People here"></ul>
   </div>
 </header>
 
 <main>
-  <aside class="left" aria-label="Tools and settings">
-    <section>
-      <h2 id="toolsHead">Tools</h2>
-      <div class="tools" role="toolbar" aria-labelledby="toolsHead" id="tools">
-        <button class="tool" data-tool="pencil" aria-pressed="true">Pencil <kbd>B</kbd></button>
-        <button class="tool" data-tool="eraser" aria-pressed="false">Eraser <kbd>E</kbd></button>
-        <button class="tool" data-tool="fill" aria-pressed="false">Fill <kbd>G</kbd></button>
-        <button class="tool" data-tool="picker" aria-pressed="false">Pick <kbd>I</kbd></button>
-        <button class="tool" data-tool="line" aria-pressed="false">Line <kbd>L</kbd></button>
-        <button class="tool" data-tool="rect" aria-pressed="false">Box <kbd>R</kbd></button>
-      </div>
-    </section>
+  <nav class="rail" aria-label="Tools">
+    <div role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" id="tools" style="display:contents">
+      <button class="tool" data-tool="pencil" data-icon="pencil" aria-pressed="true" aria-label="Pencil" aria-keyshortcuts="B"><span class="tip">Pencil</span><kbd>B</kbd></button>
+      <button class="tool" data-tool="eraser" data-icon="eraser" aria-pressed="false" aria-label="Eraser" aria-keyshortcuts="E"><span class="tip">Eraser</span><kbd>E</kbd></button>
+      <button class="tool" data-tool="fill" data-icon="fill" aria-pressed="false" aria-label="Fill" aria-keyshortcuts="G"><span class="tip">Fill an area</span><kbd>G</kbd></button>
+      <button class="tool" data-tool="picker" data-icon="picker" aria-pressed="false" aria-label="Pick a colour" aria-keyshortcuts="I"><span class="tip">Pick a colour</span><kbd>I</kbd></button>
+      <button class="tool" data-tool="line" data-icon="line" aria-pressed="false" aria-label="Line" aria-keyshortcuts="L"><span class="tip">Line</span><kbd>L</kbd></button>
+      <button class="tool" data-tool="rect" data-icon="rect" aria-pressed="false" aria-label="Box" aria-keyshortcuts="R"><span class="tip">Box</span><kbd>R</kbd></button>
+    </div>
+    <span class="sep" aria-hidden="true"></span>
+    <button class="rail-btn" id="undo" data-icon="undo" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
+    <button class="rail-btn" id="gridBtn" data-icon="grid" aria-label="Grid lines" aria-pressed="true" aria-keyshortcuts="#"><span class="tip">Grid lines (#)</span></button>
+  </nav>
 
-    <section>
-      <h2 id="palHead">Palette</h2>
-      <div class="swatches" id="swatches" role="group" aria-labelledby="palHead"></div>
-      <div class="slot">
-        <input type="color" id="slotColor" aria-label="Change the selected colour everywhere it is used">
-        <div class="meta"><b id="slotName">Colour 1</b><span id="slotHex" translate="no"></span></div>
-      </div>
-      <p class="hint">Changing a palette colour recolours every pixel that uses it.</p>
-      <div class="row">
-        <button class="btn ghost" id="addColour">Add colour</button>
-        <button class="btn ghost" id="removeColour">Remove</button>
-      </div>
-      <label class="toggle"><input type="checkbox" id="lock"> Only palette colours</label>
-      <details id="lospecBox">
-        <summary>Load a palette</summary>
-        <ul class="pals" id="palList" aria-label="Lospec palettes"><li class="hint">Loading palettes…</li></ul>
-        <div class="row" id="palActs" hidden>
-          <button class="btn" id="palReplace">Use this palette</button>
-          <button class="btn ghost" id="palAppend">Add its colours</button>
+  <aside class="panel left" aria-label="Sprite settings">
+    <details class="group" open>
+      <summary>Palette <span class="count" id="palCount"></span></summary>
+      <div class="body">
+        <div class="swatches" id="swatches" role="group" aria-label="Palette colours"></div>
+        <div class="slot">
+          <input type="color" id="slotColor" aria-label="Change the selected colour everywhere it is used">
+          <div class="meta"><b id="slotName">Colour 1</b><span id="slotHex" translate="no"></span></div>
         </div>
-        <p class="hint" id="palHint">Pick one to see what it does. Using it replaces this sprite's palette, and every pixel moves to the closest new colour.</p>
-        <form id="lospecForm" class="row">
-          <label class="vh" for="lospecName">Another Lospec palette by name</label>
-          <input type="text" id="lospecName" name="lospec" placeholder="Other: endesga-16…" autocomplete="off" spellcheck="false" style="width:150px">
-          <button class="btn ghost" type="submit">Find</button>
-        </form>
-      </details>
-    </section>
-
-    <section>
-      <h2>View</h2>
-      <label class="toggle" for="zoom">Zoom</label>
-      <input type="range" id="zoom" min="2" max="48" value="16">
-      <label class="toggle"><input type="checkbox" id="grid" checked> Grid lines <kbd>#</kbd></label>
-      <button class="btn ghost" id="undo">Undo my last edit</button>
-    </section>
-
-    <section>
-      <h2>References</h2>
-      <label class="btn ghost" style="display:inline-flex;align-items:center" for="refFile">Add images…</label>
-      <input type="file" id="refFile" class="vh" multiple accept="image/png,image/gif,image/jpeg,image/webp">
-      <ul class="refs" id="refList"></ul>
-      <div id="traceTools" hidden>
-        <label class="toggle" for="refOpacity">Trace opacity</label>
-        <input type="range" id="refOpacity" min="10" max="100" value="45">
-        <button class="btn ghost" id="moveTrace" aria-pressed="false">Move trace</button>
-        <p class="hint">The trace sits on top of your pixels. Drag it in Move mode, or nudge it with Option and the arrow keys.</p>
+        <p class="hint">Changing a palette colour recolours every pixel that uses it.</p>
+        <div class="row">
+          <button class="btn" id="addColour">Add colour</button>
+          <button class="btn" id="removeColour">Remove</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="lock"> Only palette colours</label>
+        <details class="sub" id="lospecBox">
+          <summary>Load a palette</summary>
+          <ul class="pals" id="palList" aria-label="Lospec palettes"><li class="hint">Loading palettes…</li></ul>
+          <div class="row" id="palActs" hidden>
+            <button class="btn primary" id="palReplace">Use this palette</button>
+            <button class="btn" id="palAppend">Add its colours</button>
+          </div>
+          <p class="hint" id="palHint">Pick one to see what it does. Using it replaces this sprite's palette, and every pixel moves to the closest new colour.</p>
+          <form id="lospecForm" class="row">
+            <label class="vh" for="lospecName">Another Lospec palette by name</label>
+            <input type="text" id="lospecName" name="lospec" placeholder="Other: endesga-16…" autocomplete="off" spellcheck="false" style="flex:1;min-width:0">
+            <button class="btn" type="submit">Find</button>
+          </form>
+        </details>
       </div>
-    </section>
+    </details>
 
-    <section>
-      <h2>Canvas size</h2>
-      <div class="row">
-        <label class="vh" for="w">Width in pixels</label>
-        <input type="number" id="w" name="width" min="1" max="256" inputmode="numeric" style="width:72px"> ×
-        <label class="vh" for="h">Height in pixels</label>
-        <input type="number" id="h" name="height" min="1" max="256" inputmode="numeric" style="width:72px">
+    <details class="group" open>
+      <summary>References <span class="count" id="refCount"></span></summary>
+      <div class="body">
+        <ul class="refs" id="refList"></ul>
+        <div class="row">
+          <label class="btn" for="refFile">Add images…</label>
+          <input type="file" id="refFile" class="vh" multiple accept="image/png,image/gif,image/jpeg,image/webp">
+        </div>
+        <div class="trace-tools" id="traceTools" hidden>
+          <label class="toggle" for="refOpacity">Trace opacity</label>
+          <input type="range" id="refOpacity" min="10" max="100" value="45">
+          <button class="btn" id="moveTrace" aria-pressed="false">Move trace</button>
+          <p class="hint">The trace sits on top of your pixels. Drag it in Move mode, or nudge it with Option and the arrow keys.</p>
+        </div>
       </div>
-      <p class="err" id="sizeErr" aria-live="polite"></p>
-      <div class="row">
-        <button class="btn ghost" id="resize">Resize</button>
-        <button class="btn ghost" id="fresh">Clear sprite</button>
-      </div>
-      <p class="hint" id="sizeHint">Resize keeps the drawing. Clear empties this sprite for everyone.</p>
-    </section>
+    </details>
 
-    <section>
-      <h2>Sprite</h2>
-      <div class="row">
-        <button class="btn ghost" id="renameDoc">Rename</button>
-        <button class="btn ghost" id="deleteDoc">Delete sprite</button>
+    <details class="group">
+      <summary>Canvas</summary>
+      <div class="body">
+        <div class="row">
+          <label class="vh" for="w">Width in pixels</label>
+          <input type="number" id="w" name="width" min="1" max="256" inputmode="numeric" style="width:72px">
+          <span aria-hidden="true">×</span>
+          <label class="vh" for="h">Height in pixels</label>
+          <input type="number" id="h" name="height" min="1" max="256" inputmode="numeric" style="width:72px">
+          <button class="btn" id="resize">Resize</button>
+        </div>
+        <p class="err" id="sizeErr" aria-live="polite"></p>
+        <p class="hint" id="sizeHint">Resize keeps the drawing, trimming or adding at the right and bottom.</p>
+        <div class="row">
+          <button class="btn" id="renameDoc">Rename sprite</button>
+          <button class="btn" id="fresh">Clear sprite</button>
+          <button class="btn" id="deleteDoc">Delete sprite</button>
+        </div>
+        <p class="hint">Clear empties this sprite for everyone. A deleted sprite moves to the project's trash folder.</p>
       </div>
-      <p class="hint">A deleted sprite is moved to the project's trash folder.</p>
-    </section>
+    </details>
   </aside>
 
   <div class="mat" id="mat">
     <div class="board" id="board">
+      <canvas class="ruler x" id="rulerX" aria-hidden="true"></canvas>
+      <canvas class="ruler y" id="rulerY" aria-hidden="true"></canvas>
       <canvas id="cv" tabindex="0" role="application" aria-roledescription="pixel canvas" aria-describedby="cvHelp"></canvas>
     </div>
     <p class="vh" id="cvHelp">Arrow keys move the cursor, Shift with an arrow moves 8 pixels. Space or Enter uses the current tool. For Line and Box, press Space at each end. Escape cancels.</p>
     <div class="refshelf" id="refShelf"></div>
-    <p class="status" id="status" role="status" aria-live="polite"></p>
   </div>
 
-  <aside class="right" aria-label="Activity">
-    <section>
+  <aside class="panel right" aria-label="Activity">
+    <section class="group">
       <h2 id="feedHead">Activity</h2>
-      <ul class="feed" id="feed" role="log" aria-labelledby="feedHead"></ul>
+      <div class="body"><ul class="feed" id="feed" role="log" aria-labelledby="feedHead"><li class="empty">Edits from you, other people and agents appear here.</li></ul></div>
     </section>
-    <section>
+    <section class="group">
       <h2>Agents</h2>
-      <p class="hint">Agents paint through the same API. Point one at <code id="agentsLink" translate="no">/AGENTS.md</code>, or use the <code translate="no">bin/tandem</code> CLI.</p>
+      <div class="body"><p class="hint">Agents paint through the same API. Point one at <code id="agentsLink" translate="no">/AGENTS.md</code>, or use the <code translate="no">bin/tandem</code> CLI.</p></div>
     </section>
   </aside>
 </main>
+
+<footer class="bar" aria-label="Status">
+  <span class="coords" id="coords" aria-hidden="true">–</span>
+  <span class="cur" id="cur" aria-hidden="true"><i id="curSwatch"></i><span id="curHex" translate="no"></span></span>
+  <span class="zoom" role="group" aria-label="Zoom">
+    <button id="zoomOut" aria-label="Zoom out" aria-keyshortcuts="-">−</button>
+    <output id="zoomVal" aria-live="off">16×</output>
+    <button id="zoomIn" aria-label="Zoom in" aria-keyshortcuts="+">+</button>
+    <button id="zoomFit" class="fit">Fit</button>
+    <input type="range" id="zoom" min="2" max="48" value="16" class="vh" tabindex="-1" aria-hidden="true">
+  </span>
+  <span class="msg" id="status" role="status" aria-live="polite"></span>
+  <span class="conn" id="conn" role="status" aria-live="polite">Connecting…</span>
+</footer>
 
 <dialog id="docDialog" aria-labelledby="docDialogHead">
   <form id="docForm" method="dialog">
     <h2 id="docDialogHead">New sprite</h2>
     <label class="field">Name <input type="text" id="docName" name="name" required maxlength="60" autocomplete="off" placeholder="Courier walk…"></label>
-    <div class="row">
-      <label class="field">Width <input type="number" id="docW" name="width" min="1" max="256" value="32" inputmode="numeric" style="width:90px"></label>
-      <label class="field">Height <input type="number" id="docH" name="height" min="1" max="256" value="32" inputmode="numeric" style="width:90px"></label>
+    <div id="docSize">
+      <div class="row">
+        <label class="field">Width <input type="number" id="docW" name="width" min="1" max="256" value="32" inputmode="numeric" style="width:90px"></label>
+        <label class="field">Height <input type="number" id="docH" name="height" min="1" max="256" value="32" inputmode="numeric" style="width:90px"></label>
+      </div>
+      <div class="presets" role="group" aria-label="Common sizes" style="margin-top:8px">
+        <button type="button" class="chip" data-size="16">16×16</button>
+        <button type="button" class="chip" data-size="32">32×32</button>
+        <button type="button" class="chip" data-size="48">48×48</button>
+        <button type="button" class="chip" data-size="64">64×64</button>
+      </div>
     </div>
     <p class="err" id="docErr" aria-live="polite"></p>
     <div class="row">
-      <button class="btn" type="submit" id="docSubmit">Create sprite</button>
-      <button class="btn ghost" type="button" id="docCancel">Cancel</button>
+      <button class="btn primary" type="submit" id="docSubmit">Create sprite</button>
+      <button class="btn" type="button" id="docCancel">Cancel</button>
     </div>
   </form>
 </dialog>
@@ -453,14 +548,15 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
   $('newDoc').onclick = () => {
     dlgMode = 'new'; $('docDialogHead').textContent = 'New sprite'; $('docSubmit').textContent = 'Create sprite';
     $('docName').value = ''; $('docW').value = W || 32; $('docH').value = H || 32; $('docErr').textContent = '';
-    $('docW').parentElement.parentElement.hidden = false; dlg.showModal(); $('docName').focus();
+    $('docSize').hidden = false; dlg.showModal(); $('docName').focus();
   };
   $('renameDoc').onclick = () => {
     dlgMode = 'rename'; $('docDialogHead').textContent = 'Rename sprite'; $('docSubmit').textContent = 'Rename sprite';
     $('docName').value = doc.name; $('docErr').textContent = '';
-    $('docW').parentElement.parentElement.hidden = true; dlg.showModal(); $('docName').select();
+    $('docSize').hidden = true; dlg.showModal(); $('docName').select();
   };
   $('docCancel').onclick = () => dlg.close();
+  document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { $('docW').value = $('docH').value = b.dataset.size; });
   $('docForm').onsubmit = async e => {
     e.preventDefault();
     const name = $('docName').value.trim();
@@ -510,6 +606,9 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
     $('slotHex').textContent = c || 'Paints nothing';
     $('slotColor').disabled = slot === EMPTY; if (c) $('slotColor').value = c.slice(0, 7);
     $('removeColour').disabled = slot === EMPTY;
+    $('palCount').textContent = doc.palette.length;
+    $('curSwatch').className = slot === EMPTY ? 'clear' : ''; $('curSwatch').style.background = c || '';
+    $('curHex').textContent = slot === EMPTY ? 'Transparent' : `${c}, colour ${slot + 1}`;
   }
   function selectSlot(s) {
     slot = s;
@@ -596,7 +695,7 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
   // Arrow keys move between tools (one tab stop for the whole toolbar).
   $('tools').addEventListener('keydown', e => {
     const list = [...document.querySelectorAll('.tool')], i = list.indexOf(document.activeElement);
-    const step = { ArrowRight: 1, ArrowDown: 2, ArrowLeft: -1, ArrowUp: -2, Home: -99, End: 99 }[e.key];
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -99, End: 99 }[e.key];
     if (step === undefined || i < 0) return;
     e.preventDefault();
     const n = Math.max(0, Math.min(list.length - 1, i + step));
@@ -606,9 +705,13 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
   $('name').value = me;
   $('name').addEventListener('change', e => { me = e.target.value.trim() || 'Paul'; store.set('tandem.name', me); renderPeople(); });
   $('agentsLink').textContent = location.origin + '/AGENTS.md';
-  $('grid').checked = showGrid;
-  $('grid').onchange = e => { showGrid = e.target.checked; store.set('tandem.grid', showGrid ? '1' : '0'); draw(); drawRef(); };
-  $('zoom').oninput = e => { cell = +e.target.value; store.set('tandem.zoom', cell); layout(); };
+  $('gridBtn').setAttribute('aria-pressed', showGrid);
+  $('gridBtn').onclick = () => { showGrid = !showGrid; $('gridBtn').setAttribute('aria-pressed', showGrid); store.set('tandem.grid', showGrid ? '1' : '0'); draw(); drawRef(); };
+  const setZoom = z => { cell = Math.max(2, Math.min(48, z)); store.set('tandem.zoom', cell); layout(); };
+  $('zoom').oninput = e => setZoom(+e.target.value);
+  $('zoomIn').onclick = () => setZoom(cell + (cell < 8 ? 1 : 2));
+  $('zoomOut').onclick = () => setZoom(cell - (cell <= 8 ? 1 : 2));
+  $('zoomFit').onclick = () => { try { localStorage.removeItem('tandem.zoom'); } catch {} cell = fitCell(); layout(); };
   $('undo').onclick = () => api('undo', {});
 
   function sizeInputs() {
@@ -639,7 +742,7 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
     const span = document.createElement('span'); span.append(`${author === me ? 'You' : author} ${text} `);
     const tm = document.createElement('time'); tm.textContent = timeFmt.format(new Date()); span.append(tm);
     li.append(dot, span);
-    const feed = $('feed'); feed.prepend(li);
+    const feed = $('feed'); feed.querySelector('.empty')?.remove(); feed.prepend(li);
     while (feed.children.length > 40) feed.lastChild.remove();
   }
   function note(text, bad) { const s = $('status'); s.textContent = text; s.classList.toggle('bad', !!bad); }
@@ -676,7 +779,8 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
       armed(btn('Remove', null, () => {}, 'Remove'), 'Sure?', () => fetch('/api/refs/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: r.name, author: me }) }));
       li.append(im, name, acts); ul.appendChild(li);
     }
-    if (!refs.length) { const li = document.createElement('li'); li.className = 'hint'; li.style.display = 'block'; li.textContent = 'No references yet. Add images, or drop them on the mat.'; ul.appendChild(li); }
+    if (!refs.length) { const li = document.createElement('li'); li.className = 'hint empty'; li.textContent = 'No references yet. Add images, or drop them on the mat.'; ul.appendChild(li); }
+    $('refCount').textContent = refs.length || '';
     $('traceTools').hidden = !refView.trace;
   }
   const toggle = (arr, v) => { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); };
@@ -722,11 +826,11 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
 
   // ---- drawing ----
   function fitCell() {
-    const m = $('mat'); const avail = Math.min(m.clientWidth - 80, m.clientHeight - 100);
+    const m = $('mat'); const avail = Math.min(m.clientWidth - 120, m.clientHeight - 120);
     return Math.max(2, Math.min(48, Math.floor(avail / Math.max(W, H, 1))));
   }
   function layout() {
-    $('zoom').value = cell;
+    $('zoom').value = cell; $('zoomVal').textContent = `${cell}×`;
     const dpr = window.devicePixelRatio || 1;
     cv.width = W * cell * dpr; cv.height = H * cell * dpr;
     cv.style.width = W * cell + 'px'; cv.style.height = H * cell + 'px';
@@ -734,6 +838,59 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw(); drawRef(); renderTags();
   }
+  // ---- rulers: pixel numbers along the canvas edges; the cursor's row and column light up ----
+  function drawRulers() {
+    const dpr = window.devicePixelRatio || 1, s = cell, T = 16;
+    const mark = (kcur && document.activeElement === cv) ? kcur : hover;
+    const step = s >= 16 ? 4 : s >= 8 ? 8 : s >= 4 ? 16 : 32;
+    for (const axis of ['x', 'y']) {
+      const rc = $(axis === 'x' ? 'rulerX' : 'rulerY'), n = axis === 'x' ? W : H, len = n * s;
+      const w = axis === 'x' ? len : T, h = axis === 'x' ? T : len;
+      rc.width = w * dpr; rc.height = h * dpr; rc.style.width = w + 'px'; rc.style.height = h + 'px';
+      const c = rc.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.font = '600 10px "Bricolage Grotesque", system-ui, sans-serif'; c.textBaseline = 'middle';
+      const at = mark ? (axis === 'x' ? mark[0] : mark[1]) : -1;
+      const pill = Math.max(s, 20), off = at * s + s / 2 - pill / 2; // the highlight is never narrower than its number
+      if (at >= 0) { c.fillStyle = 'rgba(242,193,78,.95)'; axis === 'x' ? c.fillRect(off, 0, pill, T - 3) : c.fillRect(0, off, T - 3, pill); }
+      for (let i = 0; i <= n; i++) {
+        const major = i % step === 0, minor = s >= 6;
+        if (!major && !minor) continue;
+        const k = major ? 7 : 3, p = i * s + .5;
+        c.fillStyle = major ? '#d3e6da' : 'rgba(211,230,218,.45)';
+        axis === 'x' ? c.fillRect(p, T - k, 1, k) : c.fillRect(T - k, p, k, 1);
+        if (major && i < n && !(at >= 0 && Math.abs(i * s - (at * s + s / 2)) < 22)) {
+          c.fillStyle = '#d3e6da';
+          if (axis === 'x') { c.textAlign = 'left'; c.fillText(String(i), p + 2, 5); }
+          else { c.save(); c.translate(6, p + 2); c.rotate(-Math.PI / 2); c.textAlign = 'right'; c.fillText(String(i), 0, 0); c.restore(); }
+        }
+      }
+      if (at >= 0) {
+        c.fillStyle = '#16221e'; c.font = '700 10px "Bricolage Grotesque", system-ui, sans-serif';
+        if (axis === 'x') { c.textAlign = 'center'; c.fillText(String(at), at * s + s / 2, 6); }
+        else { c.save(); c.translate(7, at * s + s / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText(String(at), 0, 0); c.restore(); }
+      }
+    }
+  }
+  // ---- pixel-art icons, drawn from text rows like the agent API ('#' ink, '+' highlight) ----
+  const ICONS = {
+    pencil: ['..........##', '.........#++#', '........#++#.', '.......####..', '......#..#...', '.....#..#....', '....#..#.....', '...#..#......', '..##.#.......', '..###........', '.###.........', '.##..........'],
+    eraser: ['......#####.', '.....#+++##.', '....#+++#.#.', '...#+++#..#.', '..######.#..', '.#....#.#...', '#....#.#....', '#...#.#.....', '.####.......', '............', '.##########.', '............'],
+    fill:   ['....##......', '...#..#.....', '..#.##.#....', '.#.#++#.#...', '#.#++++#.#..', '#.#+++++#.#.', '.#.#+++#..#+', '..#.#+#..#.+', '...#.#..#..+', '....#..#...+', '.....##....+', '..........++'],
+    picker: ['.........##.', '........####', '.......#####', '......####..', '.....#.##...', '....#.#.....', '...#.#......', '..#.#.......', '.#+#........', '#++#........', '##..........', '#...........'],
+    line:   ['..........##', '.........##.', '........##..', '.......##...', '......##....', '.....##.....', '....##......', '...##.......', '..##........', '.##.........', '##..........', '#...........'],
+    rect:   ['############', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '############'],
+    undo:   ['....#.......', '...##.......', '..#######...', '.########+..', '..##.....#+.', '...#......#.', '..........#.', '..........#.', '.........#..', '.......##...', '..######....', '............'],
+    grid:   ['#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..'],
+  };
+  function iconSvg(rows) {
+    let r = '';
+    rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === '#') r += `<rect x="${x}" y="${y}" width="1" height="1" fill="currentColor"/>`;
+      if (ch === '+') r += `<rect x="${x}" y="${y}" width="1" height="1" fill="var(--icon-hi, currentColor)" opacity=".75"/>`;
+    }));
+    return `<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">${r}</svg>`;
+  }
+  document.querySelectorAll('[data-icon]').forEach(b => b.insertAdjacentHTML('afterbegin', iconSvg(ICONS[b.dataset.icon])));
   function gridLines(c, w, h, s) {
     c.strokeStyle = 'rgba(20,32,28,.12)'; c.lineWidth = 1; c.beginPath();
     for (let x = 1; x < w; x++) { c.moveTo(x * s + .5, 0); c.lineTo(x * s + .5, h * s); }
@@ -781,6 +938,7 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
       ctx.strokeStyle = tagOf(p.author); ctx.lineWidth = 2; ctx.strokeRect(p.x * s + 1, p.y * s + 1, s - 2, s - 2);
     }
     const mark = kcur && document.activeElement === cv ? kcur : hover;
+    drawRulers();
     if (mark) { ctx.strokeStyle = '#14201c'; ctx.lineWidth = 2; ctx.strokeRect(mark[0] * s + 1, mark[1] * s + 1, s - 2, s - 2);
       ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 1; ctx.strokeRect(mark[0] * s + 3, mark[1] * s + 3, s - 6, s - 6); }
   }
@@ -848,7 +1006,7 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
     const [x, y] = cellAt(e);
     if (traceDrag) { moveTrace(x - traceDrag.dx, y - traceDrag.dy); return; }
     if (x < 0 || y < 0 || x >= W || y >= H) { if (hover) { hover = null; draw(); } return; }
-    if (!hover || hover[0] !== x || hover[1] !== y) { hover = [x, y]; note(`${x}, ${y}`); sendCursor(x, y); }
+    if (!hover || hover[0] !== x || hover[1] !== y) { hover = [x, y]; $('coords').textContent = `${x}, ${y}`; sendCursor(x, y); }
     if (drag) {
       if (tool === 'pencil' || tool === 'eraser') for (const [a, b] of lineCells(drag.x, drag.y, x, y)) queuePixel(a, b, drag.erase ? EMPTY : slot);
       else preview = (tool === 'line' ? lineCells : rectCells)(drag.x0, drag.y0, x, y);
@@ -861,7 +1019,7 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
     if (drag && (tool === 'line' || tool === 'rect') && preview) commitShape(drag.x0, drag.y0, drag.x, drag.y, drag.erase);
     drag = null; preview = null; flush(); draw();
   });
-  cv.addEventListener('pointerleave', () => { hover = null; draw(); });
+  cv.addEventListener('pointerleave', () => { hover = null; $('coords').textContent = '–'; draw(); });
 
   // ---- keyboard drawing on the canvas ----
   cv.addEventListener('focus', () => { if (!kcur) kcur = [Math.floor(W / 2), Math.floor(H / 2)]; announce(); draw(); });
@@ -869,6 +1027,7 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
   function announce() {
     if (!kcur) return;
     const s = px[kcur[1] * W + kcur[0]];
+    $('coords').textContent = `${kcur[0]}, ${kcur[1]}`;
     note(`${kcur[0]}, ${kcur[1]}: ${s === EMPTY ? 'empty' : `colour ${s + 1}`}${kanchor ? `. Line from ${kanchor[0]}, ${kanchor[1]}` : ''}`);
   }
   cv.addEventListener('keydown', e => {
@@ -901,9 +1060,10 @@ dialog .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = { b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect' }[k];
     if (t) setTool(t);
-    if (e.key === '#') $('grid').click();
-    if (e.key === '+' || e.key === '=') { cell = Math.min(48, cell + 2); store.set('tandem.zoom', cell); layout(); }
-    if (e.key === '-') { cell = Math.max(2, cell - 2); store.set('tandem.zoom', cell); layout(); }
+    if (e.key === '#') $('gridBtn').click();
+    if (e.key === '+' || e.key === '=') $('zoomIn').click();
+    if (e.key === '-') $('zoomOut').click();
+    if (e.key === '0') $('zoomFit').click();
   });
   addEventListener('resize', () => { if (!store.get('tandem.zoom') && doc) { cell = fitCell(); layout(); } });
 
