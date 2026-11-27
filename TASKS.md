@@ -57,6 +57,7 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Others' selections shown live; follow mode (click a person; Escape stops) (notes panel still to do)
 - [x] Undo and redo history survives a restart (side file per sprite); every sprite saved on shutdown
 - [x] Access token for LAN sharing (this machine always allowed); launchd service scripts
+- [x] Projects that group sprites and maps (data/projects.json, a `project` field per file, absent = Unsorted): switcher, manage and move dialogs in the page, `/api/projects`, `tandem projects` / `tandem project`, `tandem_projects`; deleting a project never deletes a sprite
 - [ ] Touch support pass; large maps in chunks and tilemaps (moved to phase 7)
 
 ## From the 2026-11-26 study agents (reference and compare)

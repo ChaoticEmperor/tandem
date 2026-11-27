@@ -15,14 +15,30 @@ its own size and **palette**, plus **layers** (index 0 is the bottom) and **fram
 
 | Call | What it does |
 |---|---|
-| `GET /api/docs` | List sprites: `id`, `name`, `width`, `height`, `colours` |
-| `POST /api/docs` | `{"name", "width", "height", "palette"?}` makes one; returns its `id` |
+| `GET /api/docs?project=` | List sprites: `id`, `name`, `width`, `height`, `colours`, `project` (`null` = Unsorted). `?project=<id or name>` or `?project=unsorted` lists one group |
+| `POST /api/docs` | `{"name", "width", "height", "palette"?, "project"?}` makes one; returns its `id` |
 | `POST /api/docs/rename` | `{"id", "name"}` |
 | `POST /api/docs/delete` | `{"id"}`: moves it to the trash folder. Ask the person first |
-| `POST /api/import?name=&fw=&fh=` | Body: a PNG. Makes a sprite from it; a sheet is split into `fw`×`fh` frames (empty cells skipped). Its exact colours become the palette (256 at most, else index it first); semi-transparent pixels round to solid or clear and are counted in `softPixels`. A measure-only reference's pixels (same bytes, or the same decoded pixels) are refused with 403 |
+| `POST /api/import?name=&fw=&fh=&project=` | Body: a PNG. Makes a sprite from it; a sheet is split into `fw`×`fh` frames (empty cells skipped). Its exact colours become the palette (256 at most, else index it first); semi-transparent pixels round to solid or clear and are counted in `softPixels`. A measure-only reference's pixels (same bytes, or the same decoded pixels) are refused with 403 |
 | `POST /api/refs?name=<file>&measureOnly=1` | Body: an image. Adds it to the reference library (`measureOnly` optional) |
 | `POST /api/refs` | `{"tag": {"name", "measureOnly": true}}`: marks a reference **measure-only** (licence group B/C: look and measure, never copy). Import refuses it and the page disables Trace; compare and diff still work. `false` clears it |
 | `POST /api/d/<id>/import-frame` | Body: a PNG the sprite's size. Adds it as a new frame |
+
+## Projects
+
+Sprites and maps are grouped into **projects**. Each belongs to at most one (its `project`; none is
+**Unsorted**). Ids never change when a sprite moves. When you make sprites for a piece of work, make
+them in its project (`"project"` on create, import and variant; a variant otherwise stays in its
+source's project). Anywhere a project is named, its id or its name works; `null` or `"unsorted"` means none.
+
+| Call | What it does |
+|---|---|
+| `GET /api/projects` | `{projects: [{id, name, order, sprites, maps}], unsorted: {sprites, maps}, total}` |
+| `POST /api/projects` | `{"name"}` makes one (names are unique, any case); returns its `id` |
+| `POST /api/projects/rename` | `{"id", "name"}` (the id stays) |
+| `POST /api/projects/reorder` | `{"ids": [every id, in order]}` or `{"id", "to": index}` |
+| `POST /api/projects/delete` | `{"id"}`: the project only. Its sprites and maps become Unsorted, never deleted. Ask the person first |
+| `POST /api/projects/move` | `{"project", "sprites": [ids], "maps": [ids]}`: moves them all, or nothing if any id is unknown |
 
 Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<route>` (or
 `/api/<route>?doc=<id>`) reaches the default sprite, `main`.
@@ -189,9 +205,9 @@ layer on import) and a `group`: tiles in one group are **variants** of each othe
 
 | Call | What it does |
 |---|---|
-| `GET /api/maps` | List maps: `id`, `name`, `width`, `height`, `tileset`, `tileW`, `tileH`, `layers`, `markers` |
-| `POST /api/maps` | `{"name", "width", "height", "tileset", "stamps"?: "redline"}` makes one; returns its `id`. `{"name", "ascii": "<map text>", "tileset"?}` imports an ASCII map instead |
-| `POST /api/maps/import?name=&tileset=&into=&x=&y=` | Body: a REDLINE ASCII file. A new map (or, with `into`, painted over that map at x, y) |
+| `GET /api/maps?project=` | List maps: `id`, `name`, `width`, `height`, `tileset`, `tileW`, `tileH`, `layers`, `markers`, `project` |
+| `POST /api/maps` | `{"name", "width", "height", "tileset", "stamps"?: "redline", "project"?}` makes one; returns its `id`. `{"name", "ascii": "<map text>", "tileset"?}` imports an ASCII map instead |
+| `POST /api/maps/import?name=&tileset=&into=&x=&y=&project=` | Body: a REDLINE ASCII file. A new map (or, with `into`, painted over that map at x, y) |
 | `POST /api/maps/rename`, `/api/maps/delete` | `{"id", "name"}`, `{"id"}` (moves it to the trash folder; ask first) |
 | `GET /api/tilesets/<sprite>` | Its tiles: `index`, `char`, `glyph` (the character the text views use; tiles without a `char` get a letter), `name`, `flags`, `group`, `frame`, `cell`; plus `tileW`, `tileH`, `count` |
 | `POST /api/tilesets/<sprite>` | `{"set": {"tile", "name"?, "char"?, "flags"?, "group"?}}` or a list of them. Two tiles never share a character |
@@ -258,7 +274,7 @@ bin/tandem map export redline floor1.txt
 `mcp/server.js` gives any MCP client Tandem as typed tools (`tandem_read`, `tandem_view` returns
 an image, `tandem_paint_rows`, `tandem_shape`, `tandem_palette`, `tandem_layers`, `tandem_frames`,
 `tandem_lint`, `tandem_compare`, `tandem_diff`, `tandem_ref_palette`, `tandem_view_reference`, `tandem_import`, `tandem_export`, `tandem_variant`,
-`tandem_notes`, and for tile maps `tandem_map_list`, `tandem_map_create`, `tandem_map_read`, `tandem_map_view`, `tandem_map_paint`, `tandem_map_markers`, `tandem_map_layers`, `tandem_map_tiles`, `tandem_map_undo`, `tandem_map_import`, `tandem_map_export` …; ramps, audit and swap are `tandem_palette` actions, dither fill, pattern fill and gradient are
+`tandem_notes`, `tandem_projects` (list, create, rename, reorder, delete, move; the list, create, import and variant tools take `project`), and for tile maps `tandem_map_list`, `tandem_map_create`, `tandem_map_read`, `tandem_map_view`, `tandem_map_paint`, `tandem_map_markers`, `tandem_map_layers`, `tandem_map_tiles`, `tandem_map_undo`, `tandem_map_import`, `tandem_map_export` …; ramps, audit and swap are `tandem_palette` actions, dither fill, pattern fill and gradient are
 `tandem_shape` (every paint tool takes `onlyOver`), ticks and loop
 are `tandem_frames`, godot and preview are `tandem_export` kinds). It is registered for
 Claude at user level as `tandem`; elsewhere:
@@ -276,7 +292,9 @@ Pass `author` on edits (or set `TANDEM_AUTHOR`) so the person sees who painted.
 
 ```sh
 export TANDEM_AUTHOR=claude
-export TANDEM_DOC=$(bin/tandem sprite "Courier walk" 32x32)   # prints just the id
+export TANDEM_DOC=$(bin/tandem sprite "Courier walk" 32x32 --project forge)   # prints just the id
+bin/tandem projects; bin/tandem project new Forge; bin/tandem project move forge courier-walk map:club-floor-1
+bin/tandem docs --project forge  # or --project unsorted; TANDEM_PROJECT sets where new sprites and maps go
 bin/tandem ascii                 # read
 bin/tandem palette lospec endesga-32          # or: palette add '#123' '#456' ... / palette replace ...
 bin/tandem layers add Shading; bin/tandem frames add --copy

@@ -626,6 +626,51 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .bar .conn.off::before { background: #ff8f84; }
 .bar .conn.off { color: #ffd2cc; font-weight: 700; }
 
+/* ---- projects: the switcher in the top bar, the manage dialog and the move dialog ---- */
+.proj-btn { max-width: 180px; gap: 6px; padding-left: 8px; flex: none; }
+.proj-btn svg { width: 14px; height: 14px; flex: none; shape-rendering: crispEdges; }
+.proj-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-btn::after { content: ""; flex: none; width: 6px; height: 6px; margin: -3px 0 0 2px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
+.proj-menu { max-height: min(70vh, 480px); overflow-y: auto; max-width: 300px; }
+.proj-menu [role=menuitemradio] .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.proj-menu [role=menuitemradio] .n { margin-left: auto; padding-left: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+dialog.proj-dlg { width: min(460px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: var(--s3); }
+dialog.proj-dlg:not([open]) { display: none; }
+.proj-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: min(46vh, 360px); overflow-y: auto; overscroll-behavior: contain; }
+.proj-list:empty::before { content: "No projects yet. Name one below."; display: block; padding: var(--s4); text-align: center; color: var(--muted); font-size: var(--t-s); border: 1px dashed var(--line); border-radius: var(--r-m); }
+.proj-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s2); padding: 4px 4px 4px 10px; border-radius: var(--r-m); background: #fff; border: 1px solid var(--line); min-height: 40px; }
+.proj-row .nm { font-weight: 600; font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-row .n { font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.proj-row .acts { display: flex; gap: 2px; }
+.proj-row .icon-btn svg { width: 12px; height: 12px; shape-rendering: crispEdges; }
+.proj-row .icon-btn:disabled { opacity: .35; pointer-events: none; }
+.proj-row input[type=text] { width: 100%; min-height: 28px; font-weight: 600; }
+dialog form.proj-new { flex-direction: row; gap: var(--s2); }
+.proj-new input { flex: 1; min-width: 0; }
+.move-dlg h2 { flex: none; font-size: var(--t-m); align-self: center; margin-right: var(--s2); }
+.move-row { display: flex; align-items: baseline; gap: var(--s2); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.move-row .lbl { flex: none; width: 60px; font-size: var(--t-xs); font-weight: 700; color: var(--muted); }
+.move-row .chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-height: 104px; overflow-y: auto; padding: 5px; margin: -5px; }
+.move-row .chip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move-row .chip .n { margin-left: 5px; opacity: .7; font-variant-numeric: tabular-nums; }
+.move-to { border-top: 1px solid var(--line); border-bottom: 0; }
+.move-all { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: 6px 14px 0 16px; }
+.move-count { font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.move-list { list-style: none; margin: 0; padding: 4px 8px 8px; max-height: min(40vh, 360px); overflow: auto; overscroll-behavior: contain; }
+.move-item { display: grid; grid-template-columns: 16px 32px minmax(0, 1fr); gap: 10px; align-items: center; padding: 4px 8px; border-radius: var(--r-m); cursor: pointer; }
+.move-item:hover { background: var(--paper-2); }
+.move-item:has(input:checked) { background: #fff; }
+.move-item:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--ink); }
+.move-item input:focus-visible { box-shadow: none; outline-offset: 1px; }
+.move-item img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; border-radius: var(--r-s); background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 6px 6px; }
+.move-item .nm { font-weight: 600; font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move-item .meta { font-size: var(--t-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move-err:empty { display: none; }
+.move-err { padding: 0 14px 8px; }
+.move-foot { display: flex; gap: var(--s2); padding: 10px 14px; border-top: 1px solid var(--line); }
+.move-foot .btn.primary:disabled { opacity: .45; cursor: default; }
+
 /* ---- sprite picker ---- */
 .sprite-btn { justify-content: flex-start; max-width: 300px; gap: 8px; padding-left: 6px; }
 .sprite-btn img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; border-radius: 3px;
@@ -721,6 +766,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
 <header class="top">
   <h1 class="brand"><svg width="18" height="18" viewBox="0 0 2 2" aria-hidden="true" shape-rendering="crispEdges"><rect width="1" height="1" fill="#16221e"/><rect x="1" width="1" height="1" fill="#f2c14e"/><rect y="1" width="1" height="1" fill="#f2c14e"/><rect x="1" y="1" width="1" height="1" fill="#e8618c"/></svg>Tandem</h1>
   <div class="sprites">
+    <button class="btn proj-btn" id="projButton" data-icon="folder" aria-haspopup="menu" aria-expanded="false" aria-controls="projMenu" title="Show one project's sprites and maps"><span id="projLabel">All projects</span></button>
+    <div class="menu proj-menu" id="projMenu" role="menu" aria-label="Show a project" hidden></div>
     <button class="btn sprite-btn" id="docButton" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" title="Switch sprite (⌘K)">
       <img id="docThumb" alt="" width="20" height="20"><span id="docLabel">Sprite</span><kbd>⌘K</kbd>
     </button>
@@ -929,7 +976,9 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
         <details class="help"><summary>How this works</summary><p class="hint">The tile grid is saved with the sprite, so agents see it too. Snap makes selections and moves land on its lines. Resize keeps the drawing, trimming or adding at the right and bottom.</p></details>
         <div class="row">
           <button class="btn" id="renameDoc">Rename sprite</button>
+          <button class="btn" id="moveDoc" aria-describedby="docProject">Move to project…</button>
         </div>
+        <p class="hint" id="docProject"></p>
         <div class="row danger-row" role="group" aria-label="Clear or delete this sprite">
           <button class="btn danger-quiet" id="fresh" title="Empties every frame and layer of this sprite, for everyone">Clear sprite</button>
           <button class="btn danger-quiet" id="deleteDoc" title="Moves this sprite to the project's trash folder">Delete sprite</button>
@@ -1210,12 +1259,58 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
         <button type="button" class="chip" data-size="64">64×64</button>
       </div>
     </div>
+    <p class="hint" id="docWhere" hidden></p>
     <p class="err" id="docErr" aria-live="polite"></p>
     <div class="row">
       <button class="btn primary" type="submit" id="docSubmit">Create sprite</button>
       <button class="btn" type="button" id="docCancel">Cancel</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="projDialog" class="proj-dlg" aria-labelledby="projHead" aria-describedby="projHint">
+  <div class="dlg-head">
+    <h2 id="projHead">Projects</h2>
+    <button class="icon-btn" type="button" id="projClose" data-icon="x" aria-label="Close"></button>
+  </div>
+  <p class="hint" id="projHint">A project groups sprites and maps. Deleting a project keeps its sprites and maps: they move to Unsorted.</p>
+  <ul class="proj-list" id="projList" aria-label="Projects, in order"></ul>
+  <form id="projForm" class="proj-new">
+    <label class="vh" for="projName">New project name</label>
+    <input type="text" id="projName" maxlength="60" autocomplete="off" spellcheck="false" placeholder="New project name…" aria-describedby="projErr">
+    <button class="btn primary" type="submit" id="projCreate">Create</button>
+  </form>
+  <p class="err" id="projErr" aria-live="polite"></p>
+  <div class="row">
+    <button class="btn" type="button" id="projMoveBtn">Move sprites…</button>
+    <button class="btn" type="button" id="projDone" style="margin-left:auto">Done</button>
+  </div>
+</dialog>
+
+<dialog id="moveDialog" class="picker move-dlg" aria-labelledby="moveHead">
+  <div class="pick-top">
+    <h2 id="moveHead">Move to a project</h2>
+    <label class="vh" for="moveSearch">Find sprites or maps to move</label>
+    <input type="text" id="moveSearch" placeholder="Find…" autocomplete="off" spellcheck="false" aria-controls="moveList">
+  </div>
+  <div class="move-row">
+    <span class="lbl" id="moveScopeLbl">Show</span>
+    <div class="chips" id="moveScope" role="group" aria-labelledby="moveScopeLbl"></div>
+  </div>
+  <div class="move-all">
+    <label class="toggle"><input type="checkbox" id="moveAll"> <span id="moveAllLbl">Select all shown</span></label>
+    <span class="move-count" id="moveCount" aria-live="polite"></span>
+  </div>
+  <ul class="move-list" id="moveList" aria-label="Sprites and maps"></ul>
+  <div class="move-row move-to">
+    <span class="lbl" id="moveToLbl">Move to</span>
+    <div class="chips" id="moveTo" role="group" aria-labelledby="moveToLbl"></div>
+  </div>
+  <p class="err move-err" id="moveErr" aria-live="polite"></p>
+  <div class="move-foot">
+    <button class="btn primary" type="button" id="moveGo" disabled>Move</button>
+    <button class="btn" type="button" id="moveCancel">Cancel</button>
+  </div>
 </dialog>
 
 <dialog id="tuneDialog" aria-labelledby="tuneHead">
@@ -1242,6 +1337,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       </div>
       <p class="hint" id="importFrames"></p>
     </div>
+    <p class="hint" id="importWhere" hidden></p>
     <p class="err" id="importErr" aria-live="polite"></p>
     <div class="row">
       <button class="btn primary" type="submit" id="importSubmit">Import</button>
@@ -1468,7 +1564,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       if (!cell) cell = fitCell();
       if (switched) { mask = null; notePin = null; renderPin(); }
       notes = s.notes || []; renderNotes(); syncBrushOpts();
-      renderPalette(); renderDocs(); layout();
+      renderPalette(); renderDocs(); renderProjects(); layout();
       if (!(window.TandemMaps && TandemMaps.active)) document.title = `${doc.name} · Tandem`;
       // sub-groups remembered open fill themselves in once the sprite is here
       if (switched) for (const id of ['auditBox', 'swapBox', 'rampBox']) if ($(id).open) $(id).dispatchEvent(new Event('toggle'));
@@ -1499,7 +1595,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       if (slot >= doc.palette.length) slot = doc.palette.length - 1;
       renderPalette(); syncBrushOpts(); draw();
     });
-    es.addEventListener('docs', e => { docs = JSON.parse(e.data); renderDocs(); });
+    es.addEventListener('docs', e => { docs = JSON.parse(e.data); renderDocs(); renderProjects(); });
+    es.addEventListener('projects', e => projectsFrom(JSON.parse(e.data)));
     es.addEventListener('deleted', e => { const d = JSON.parse(e.data); note(`${d.author} deleted this sprite. Showing another one.`); const next = docs.find(x => x.id !== d.id); if (next) connect(next.id); });
     es.addEventListener('refs', () => loadRefs());
     es.addEventListener('notes', e => { notes = JSON.parse(e.data).notes || []; renderNotes(); draw(); });
@@ -1548,11 +1645,23 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   }
   function renderPicker() {
     const q = $('pickSearch').value.trim().toLowerCase(), terms = q.split(/\s+/).filter(Boolean);
-    const all = [...docs, ...mapEntries()];
-    const counts = all.reduce((m, d) => (m[groupOf(d)] = (m[groupOf(d)] || 0) + 1, m), {});
-    const groups = Object.entries(counts).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
-    if (pickGroup && !counts[pickGroup]) pickGroup = '';
+    // with projects, the chips pick the project (the same choice as the top bar); without, name groups
+    const everything = [...docs, ...mapEntries()], useProj = projState.projects.length > 0;
+    const all = everything.filter(d => inScope(d));
     const gbox = $('pickGroups'); gbox.innerHTML = '';
+    if (useProj) {
+      gbox.setAttribute('aria-label', 'Show a project');
+      for (const [scope, name, n] of scopeList(everything)) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.id = `pg-${scope || 'all'}`;
+        b.textContent = `${name} ${n}`; b.setAttribute('aria-pressed', projScope === scope);
+        b.onclick = () => { setScope(scope); pickIndex = 0; renderPicker(); $(b.id)?.focus(); };
+        gbox.appendChild(b);
+      }
+    } else gbox.setAttribute('aria-label', 'Show a group');
+    const counts = all.reduce((m, d) => (m[groupOf(d)] = (m[groupOf(d)] || 0) + 1, m), {});
+    const groups = useProj ? [] : Object.entries(counts).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
+    if (pickGroup && !counts[pickGroup]) pickGroup = '';
+    const group = useProj ? '' : pickGroup;
     if (groups.length > 1) for (const [g, n] of [['', all.length], ...groups]) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
       b.textContent = g ? `${g} ${n}` : `All ${n}`; b.setAttribute('aria-pressed', pickGroup === g);
@@ -1560,15 +1669,15 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       gbox.appendChild(b);
     }
     const sort = pickSort;
-    pickShown = all.filter(d => (!pickGroup || groupOf(d) === pickGroup) && terms.every(t => d.name.toLowerCase().includes(t) || d.id.includes(t) || (d.isMap && 'map'.startsWith(t))))
+    pickShown = all.filter(d => (!group || groupOf(d) === group) && terms.every(t => d.name.toLowerCase().includes(t) || d.id.includes(t) || (d.isMap && 'map'.startsWith(t))))
       .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : sort === 'size' ? (a, b) => b.width * b.height - a.width * a.height || a.name.localeCompare(b.name) : (a, b) => b.updatedAt - a.updatedAt);
     // the open sprite is pinned first while browsing, so the list starts at the top instead of scrolled to it
     const here = !q && openId() ? pickShown.findIndex(d => keyOf(d) === openId()) : -1;
     if (here > 0) pickShown.unshift(...pickShown.splice(here, 1));
-    if (!pickGroup || pickGroup === 'maps') pickShown.push({ isNew: true, id: 'new-map', name: 'New map…', updatedAt: 0 });
+    if (!group || group === 'maps') pickShown.push({ isNew: true, id: 'new-map', name: 'New map…', updatedAt: 0 });
     pickIndex = Math.max(0, Math.min(pickIndex, pickShown.length - 1));
     const ul = $('pickList'); ul.innerHTML = '';
-    if (!pickShown.length) { const li = document.createElement('li'); li.className = 'pick-empty'; li.textContent = q ? `No sprite matches “${q}”. Clear the search or make a new sprite.` : 'No sprites in this group.'; ul.appendChild(li); }
+    if (!pickShown.length) { const li = document.createElement('li'); li.className = 'pick-empty'; li.textContent = q ? `No sprite matches “${q}”${projScope ? ` in ${projName(projScope)}` : ''}. Clear the search, show all projects, or make a new sprite.` : projScope ? `Nothing in ${projName(projScope)} yet. New makes a sprite here; Move to project brings others in.` : 'No sprites in this group.'; ul.appendChild(li); }
     pickShown.forEach((d, i) => {
       const li = document.createElement('li'); li.className = 'pick-item'; li.id = `pick-${d.isNew ? 'new' : keyOf(d).replace(':', '-')}`; li.setAttribute('role', 'option');
       if (d.isNew) {
@@ -1590,6 +1699,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       const meta = document.createElement('div'); meta.className = 'meta';
       meta.textContent = d.isMap ? `Map · ${d.width}×${d.height} cells${d.tileW ? ` of ${d.tileW}×${d.tileH}` : ''} · ${d.markers} marker${d.markers === 1 ? '' : 's'} · changed ${since(d.updatedAt)}`
         : `${d.width}×${d.height} · ${d.frames} frame${d.frames === 1 ? '' : 's'} · ${d.layers} layer${d.layers === 1 ? '' : 's'} · changed ${since(d.updatedAt)}`;
+      if (!projScope && useProj && d.project) meta.textContent += ` · ${projName(d.project)}`;
       text.append(nm, meta);
       const cur = document.createElement('span'); cur.className = 'cur'; cur.textContent = keyOf(d) === openId() ? 'Open' : '';
       li.append(im, text, cur);
@@ -1598,9 +1708,9 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       ul.appendChild(li);
     });
     $('pickSearch').setAttribute('aria-activedescendant', pickShown[pickIndex] ? ul.children[pickIndex]?.id || '' : '');
-    const nm = mapEntries().length;
+    const nm = all.filter(d => d.isMap).length, ns = all.length - nm;
     const shownN = pickShown.filter(d => !d.isNew).length;
-    $('pickCount').textContent = `${shownN === all.length ? 'All' : `${shownN} of`} ${docs.length} sprite${docs.length === 1 ? '' : 's'}${nm ? ` and ${nm} map${nm === 1 ? '' : 's'}` : ''}`;
+    $('pickCount').textContent = `${shownN === all.length ? 'All' : `${shownN} of`} ${ns} sprite${ns === 1 ? '' : 's'}${nm ? ` and ${nm} map${nm === 1 ? '' : 's'}` : ''}${projScope ? ` in ${projName(projScope)}` : ''}`;
   }
   function markPick() {
     [...$('pickList').children].forEach((li, i) => li.setAttribute && li.setAttribute('aria-selected', i === pickIndex));
@@ -1632,13 +1742,264 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     else if (e.key === 'Enter' && !e.target.closest('#pickSort, #pickGroups') && pickShown[pickIndex]) { e.preventDefault(); openPicked(pickShown[pickIndex]); }
   });
   $('pickDialog').addEventListener('click', e => { if (e.target === $('pickDialog')) $('pickDialog').close(); });  // a click on the backdrop closes it
+
+  // ---- projects ----
+  // A project groups sprites and maps (each names its own; none is Unsorted). The project chosen in the
+  // top bar filters the picker and takes every new sprite, import and map; it is remembered per browser.
+  const UNSORTED = '~';
+  let projState = { projects: [] };
+  let projScope = store.get('tandem.project') || '';   // '' all, '~' Unsorted, else a project id
+  const projName = id => (id === UNSORTED || id === null ? 'Unsorted' : !id ? 'All projects' : projState.projects.find(p => p.id === id)?.name || 'Unsorted');
+  const inScope = (d, scope = projScope) => !scope || (scope === UNSORTED ? !d.project : d.project === scope);
+  const scopeProject = () => (projScope && projScope !== UNSORTED ? projScope : null);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const countOf = (list, scope) => list.filter(d => inScope(d, scope)).length;
+  // [scope, name, count] for All, each project, then Unsorted (only once there are projects)
+  function scopeList(list) {
+    const out = [['', 'All', list.length], ...projState.projects.map(p => [p.id, p.name, countOf(list, p.id)])];
+    if (projState.projects.length) out.push([UNSORTED, 'Unsorted', countOf(list, UNSORTED)]);
+    return out;
+  }
+  function setScope(scope) {
+    projScope = scope; store.set('tandem.project', scope);
+    renderProjects();
+    if ($('pickDialog').open) renderPicker();
+  }
+  // Rebuilding a list loses focus; put it back on the control with the same id, if it is still there.
+  function keepFocus(fn) {
+    const id = document.activeElement && document.activeElement.id;
+    fn();
+    if (id && document.activeElement?.id !== id) $(id)?.focus();
+  }
+  function renderProjects() {
+    if (projScope && projScope !== UNSORTED && !projState.projects.some(p => p.id === projScope)) { projScope = ''; store.set('tandem.project', ''); }
+    if (projScope === UNSORTED && !projState.projects.length) projScope = '';
+    const label = projName(projScope);
+    $('projLabel').textContent = label;
+    $('projButton').setAttribute('aria-label', `Project: ${label}`);
+    $('projButton').title = projScope ? `Showing ${label}. New sprites and maps go in it.` : 'Show one project\'s sprites and maps';
+    const box = $('projMenu'), everything = [...docs, ...mapEntries()];
+    keepFocus(() => {
+      box.innerHTML = '';
+      for (const [scope, name, n] of scopeList(everything)) {
+        const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.id = `pm-${scope || 'all'}`;
+        b.setAttribute('aria-checked', projScope === scope);
+        const t = document.createElement('span'); t.className = 'nm'; t.textContent = scope ? name : 'All projects';
+        const c = document.createElement('span'); c.className = 'n'; c.textContent = n; c.setAttribute('aria-label', plural(n, 'item'));
+        b.append(t, c); b.onclick = () => setScope(scope);
+        box.appendChild(b);
+      }
+      box.appendChild(document.createElement('hr'));
+      const act = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.id = id; b.textContent = text; b.onclick = fn; box.appendChild(b); };
+      act('pmNew', 'New project…', () => openProjects(true));
+      if (projState.projects.length) act('pmMove', 'Move sprites…', () => openMove([]));
+      act('pmManage', 'Manage projects…', () => openProjects(false));
+    });
+    // the open sprite's project, in its settings
+    const cur = doc && docs.find(d => d.id === doc.id);
+    $('docProject').textContent = cur ? (cur.project ? `In the project “${projName(cur.project)}”.` : 'Not in a project (Unsorted).') : '';
+    if ($('projDialog').open) renderProjList();
+    if ($('moveDialog').open) renderMove();
+  }
+  menu($('projButton'), $('projMenu'));
+  async function loadProjects() {
+    const j = await fetch('/api/projects').then(r => r.json()).catch(() => null);
+    if (j && Array.isArray(j.projects)) { projState = j; renderProjects(); if ($('pickDialog').open) renderPicker(); }
+  }
+  function projectsFrom(j) { // a reply that carries the list (or a live event)
+    if (j && Array.isArray(j.projects)) projState = { ...projState, projects: j.projects };
+    renderProjects(); if ($('pickDialog').open) renderPicker();
+  }
+  // where a new sprite or map will go, said in the dialog that makes it
+  function whereHint(el) {
+    const p = scopeProject();
+    el.hidden = !p; el.textContent = p ? `It goes in the project “${projName(p)}”.` : '';
+  }
+
+  // the manage dialog: create, rename, reorder, delete
+  function openProjects(focusNew) {
+    $('projName').value = ''; $('projErr').textContent = ''; $('projName').removeAttribute('aria-invalid');
+    $('projDialog').showModal(); renderProjList();
+    if (focusNew || !projState.projects.length) $('projName').focus(); else $('projList').querySelector('button')?.focus();
+  }
+  let renaming = null;
+  function renderProjList() {
+    const everything = [...docs, ...mapEntries()];
+    keepFocus(() => {
+      const ul = $('projList'); ul.innerHTML = '';
+      projState.projects.forEach((p, i) => {
+        const li = document.createElement('li'); li.className = 'proj-row';
+        const sp = everything.filter(d => d.project === p.id), nMaps = sp.filter(d => d.isMap).length;
+        if (renaming === p.id) {
+          const inp = document.createElement('input'); inp.type = 'text'; inp.id = `pr-name-${p.id}`; inp.value = p.name; inp.maxLength = 60;
+          inp.setAttribute('aria-label', `New name for ${p.name}`);
+          let done = false;
+          const finish = async save => {
+            if (done) return; done = true;
+            const name = inp.value.trim();
+            renaming = null;
+            if (save && name && name !== p.name) { const j = await post('/api/projects/rename', { id: p.id, name }); if (j) p.name = j.name; }
+            renderProjects(); $(`pr-ren-${p.id}`)?.focus();
+          };
+          inp.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+          });
+          inp.addEventListener('blur', () => finish(true));
+          li.append(inp);
+          setTimeout(() => { inp.focus(); inp.select(); });
+        } else {
+          const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name; nm.title = p.name;
+          li.append(nm);
+        }
+        const n = document.createElement('span'); n.className = 'n';
+        n.textContent = `${plural(sp.length - nMaps, 'sprite')}${nMaps ? ` · ${plural(nMaps, 'map')}` : ''}`;
+        const acts = document.createElement('span'); acts.className = 'acts';
+        const ib = (id, icon, label, fn, disabled) => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn'; b.id = id; b.innerHTML = iconSvg(ICONS[icon]);
+          b.setAttribute('aria-label', label); b.title = label; b.disabled = !!disabled; if (fn) b.onclick = fn; acts.appendChild(b); return b;
+        };
+        const reorder = async to => {
+          const j = await post('/api/projects/reorder', { id: p.id, to });
+          if (!j) return;
+          projectsFrom(j);
+          const up = $(`pr-up-${p.id}`), down = $(`pr-down-${p.id}`);
+          (to < i ? (up && !up.disabled ? up : down) : (down && !down.disabled ? down : up))?.focus();
+          note(`Moved “${p.name}” ${to < i ? 'up' : 'down'}, to place ${to + 1} of ${projState.projects.length}.`);
+        };
+        ib(`pr-up-${p.id}`, 'up', `Move ${p.name} up`, () => reorder(i - 1), i === 0);
+        ib(`pr-down-${p.id}`, 'down', `Move ${p.name} down`, () => reorder(i + 1), i === projState.projects.length - 1);
+        ib(`pr-ren-${p.id}`, 'pencil', `Rename ${p.name}`, () => { renaming = p.id; renderProjList(); });
+        const del = ib(`pr-del-${p.id}`, 'trash', `Delete the project ${p.name}`, null);
+        del.classList.add('danger-quiet');
+        armed(del, () => (p.name.length <= 16 ? `Delete “${p.name}”?` : 'Delete this project?'), async () => {
+          const j = await post('/api/projects/delete', { id: p.id });
+          if (!j) return;
+          projState = { ...projState, projects: projState.projects.filter(q => q.id !== p.id) };
+          const left = j.unsorted.sprites + j.unsorted.maps;
+          note(`Deleted the project “${j.name}”. ${left ? `Its ${plural(j.unsorted.sprites, 'sprite')}${j.unsorted.maps ? ` and ${plural(j.unsorted.maps, 'map')}` : ''} moved to Unsorted.` : 'It was empty.'}`);
+          renderProjects(); if ($('pickDialog').open) renderPicker();
+          ($('projList').querySelector('button') || $('projName')).focus();
+        });
+        li.append(n, acts);
+        ul.appendChild(li);
+      });
+    });
+  }
+  $('projForm').noValidate = true;
+  $('projForm').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('projName').value.trim();
+    if (!name) { $('projErr').textContent = 'Give the project a name.'; $('projName').setAttribute('aria-invalid', 'true'); $('projName').focus(); return; }
+    $('projCreate').disabled = true;
+    const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, name }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : { error: 'Tandem’s server is not answering.' };
+    $('projCreate').disabled = false;
+    if (!r || !r.ok) { $('projErr').textContent = j.error || 'That did not work.'; $('projName').setAttribute('aria-invalid', 'true'); $('projName').focus(); return; }
+    if (!projState.projects.some(p => p.id === j.id)) projState.projects.push({ id: j.id, name: j.name, order: j.order });
+    $('projName').value = '';
+    // a project made from the switcher becomes the one shown, so the next sprite lands in it
+    setScope(j.id);
+    note(`Made the project “${j.name}”. It is the one shown now: new sprites and maps go in it.`);
+    $('projName').focus();
+  };
+  $('projName').addEventListener('input', () => { $('projName').removeAttribute('aria-invalid'); $('projErr').textContent = ''; });
+  $('projClose').onclick = $('projDone').onclick = () => $('projDialog').close();
+  $('projMoveBtn').onclick = () => { $('projDialog').close(); openMove([]); };
+  $('projDialog').addEventListener('click', e => { if (e.target === $('projDialog')) $('projDialog').close(); });
+  $('projDialog').addEventListener('close', () => { renaming = null; });
+
+  // the move dialog: tick sprites and maps (any project), pick where they go
+  let moveSel = new Set(), moveTarget, moveScope = '';
+  function openMove(keys) {
+    if (!projState.projects.length) { openProjects(true); note('Make a project first, then move sprites into it.'); return; }
+    moveSel = new Set(keys); moveTarget = undefined; moveScope = keys.length ? '' : projScope;
+    $('moveSearch').value = ''; $('moveErr').textContent = '';
+    $('moveDialog').showModal(); renderMove();
+    (keys.length ? $('moveTo').querySelector('button') : $('moveSearch')).focus();
+  }
+  const moveEntries = () => [...docs, ...mapEntries()];
+  function renderMove() { keepFocus(() => { renderMoveScope(); renderMoveList(); renderMoveTo(); }); }
+  function renderMoveScope() {
+    const box = $('moveScope'); box.innerHTML = '';
+    for (const [scope, name, n] of scopeList(moveEntries())) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.id = `ms-${scope || 'all'}`;
+      b.setAttribute('aria-pressed', moveScope === scope); b.title = name;
+      b.append(name); const c = document.createElement('span'); c.className = 'n'; c.textContent = n; b.append(c);
+      b.onclick = () => { moveScope = scope; box.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === b)); renderMoveList(); };
+      box.appendChild(b);
+    }
+  }
+  function moveShown() {
+    const terms = $('moveSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return moveEntries().filter(d => inScope(d, moveScope) && terms.every(t => d.name.toLowerCase().includes(t) || d.id.includes(t)))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  }
+  function renderMoveList() {
+    const ul = $('moveList'); ul.innerHTML = '';
+    const shown = moveShown();
+    if (!shown.length) { const li = document.createElement('li'); li.className = 'pick-empty'; li.textContent = $('moveSearch').value.trim() ? 'Nothing matches. Clear the search or show another project.' : `Nothing in ${projName(moveScope)}.`; ul.appendChild(li); }
+    for (const d of shown) {
+      const k = keyOf(d), li = document.createElement('li'), lab = document.createElement('label'); lab.className = 'move-item';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = `mc-${k.replace(':', '-')}`; cb.checked = moveSel.has(k);
+      cb.onchange = () => { if (cb.checked) moveSel.add(k); else moveSel.delete(k); moveFoot(); };
+      const im = document.createElement('img'); im.src = thumb(d); im.alt = ''; im.loading = 'lazy'; im.width = 32; im.height = 32;
+      const t = document.createElement('div');
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = d.name;
+      const meta = document.createElement('div'); meta.className = 'meta';
+      meta.textContent = `${d.isMap ? 'Map' : 'Sprite'} · ${d.width}×${d.height} · ${projName(d.project || UNSORTED)}${keyOf(d) === openId() ? ' · open now' : ''}`;
+      t.append(nm, meta); lab.append(cb, im, t); li.appendChild(lab); ul.appendChild(li);
+    }
+    moveFoot();
+  }
+  function renderMoveTo() {
+    const box = $('moveTo'); box.innerHTML = '';
+    for (const [id, name] of [...projState.projects.map(p => [p.id, p.name]), [null, 'Unsorted']]) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.id = `mt-${id || 'unsorted'}`; b.textContent = name; b.title = name;
+      b.setAttribute('aria-pressed', moveTarget === id);
+      b.onclick = () => { moveTarget = id; box.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === b)); moveFoot(); };
+      box.appendChild(b);
+    }
+  }
+  function moveFoot() {
+    const shown = moveShown(), n = moveSel.size, on = shown.filter(d => moveSel.has(keyOf(d))).length;
+    $('moveAll').checked = !!shown.length && on === shown.length; $('moveAll').indeterminate = on > 0 && on < shown.length; $('moveAll').disabled = !shown.length;
+    $('moveAllLbl').textContent = `Select all ${shown.length} shown`;
+    $('moveCount').textContent = n ? `${n} selected` : 'None selected';
+    const ready = n > 0 && moveTarget !== undefined;
+    $('moveGo').disabled = !ready;
+    $('moveGo').textContent = ready ? `Move ${n} to ${projName(moveTarget)}` : n ? 'Move: pick where to' : 'Move: tick some first';
+  }
+  $('moveAll').onchange = () => { for (const d of moveShown()) { if ($('moveAll').checked) moveSel.add(keyOf(d)); else moveSel.delete(keyOf(d)); } renderMoveList(); };
+  $('moveSearch').oninput = () => renderMoveList();
+  $('moveSearch').addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); $('moveList').querySelector('input')?.focus(); } });
+  $('moveList').addEventListener('keydown', e => {   // arrows step through the ticks, as in a list
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const boxes = [...$('moveList').querySelectorAll('input')], i = boxes.indexOf(document.activeElement);
+    if (i < 0) return; e.preventDefault();
+    if (e.key === 'ArrowUp' && i === 0) $('moveSearch').focus(); else boxes[Math.max(0, Math.min(boxes.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+  });
+  $('moveCancel').onclick = () => $('moveDialog').close();
+  $('moveDialog').addEventListener('click', e => { if (e.target === $('moveDialog')) $('moveDialog').close(); });
+  $('moveGo').onclick = async () => {
+    if (!moveSel.size || moveTarget === undefined) return;
+    const keys = [...moveSel], sprites = keys.filter(k => k.startsWith('d:')).map(k => k.slice(2)), mapIds = keys.filter(k => k.startsWith('m:')).map(k => k.slice(2));
+    $('moveGo').disabled = true;
+    const r = await fetch('/api/projects/move', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, project: moveTarget, sprites, maps: mapIds }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : { error: 'Tandem’s server is not answering. Check that it is running, then try again.' };
+    if (!r || !r.ok) { $('moveErr').textContent = j.error || 'That did not work.'; moveFoot(); return; }
+    $('moveDialog').close();
+    const what = [j.sprites && plural(j.sprites, 'sprite'), j.maps && plural(j.maps, 'map')].filter(Boolean).join(' and ');
+    note(`Moved ${what} to ${projName(moveTarget)}.`);
+  };
+  $('moveDoc').onclick = () => { if (doc) openMove([`d:${doc.id}`]); };
   const dlg = $('docDialog');
   $('docForm').noValidate = true; $('importForm').noValidate = true;  // their own messages, not the browser's bubble
   let dlgMode = 'new';
   $('newDoc').onclick = () => {
     dlgMode = 'new'; $('docDialogHead').textContent = 'New sprite'; $('docSubmit').textContent = 'Create sprite';
     $('docName').value = ''; $('docW').value = W || 32; $('docH').value = H || 32; $('docErr').textContent = '';
-    $('docSize').hidden = false; markSizes(); dlg.showModal(); $('docName').focus();
+    $('docSize').hidden = false; markSizes(); whereHint($('docWhere')); dlg.showModal(); $('docName').focus();
   };
   // import: one PNG (a single image or a sheet split into frames), or several PNGs as frames in name order
   let importFiles = [], importSize = null;
@@ -1656,7 +2017,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     // guess square frames for a strip
     const f = w > h && w % h === 0 ? h : h > w && h % w === 0 ? w : 0;
     $('importFw').value = f || w; $('importFh').value = f || h;
-    $('importErr').textContent = ''; importCount(); $('importDialog').showModal(); $('importName').select();
+    $('importErr').textContent = ''; importCount(); whereHint($('importWhere')); $('importDialog').showModal(); $('importName').select();
   };
   function importCount() {
     const fw = Number($('importFw').value), fh = Number($('importFh').value), { w, h } = importSize || {};
@@ -1670,7 +2031,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     const fw = one ? Number($('importFw').value) : importSize.w, fh = one ? Number($('importFh').value) : importSize.h;
     $('importSubmit').disabled = true; $('importErr').textContent = '';
     try {
-      const q = `name=${encodeURIComponent(name)}&fw=${fw}&fh=${fh}&author=${encodeURIComponent(me)}`;
+      const q = `name=${encodeURIComponent(name)}&fw=${fw}&fh=${fh}&author=${encodeURIComponent(me)}${scopeProject() ? `&project=${encodeURIComponent(scopeProject())}` : ''}`;
       let r = await fetch('/api/import?' + q, { method: 'POST', body: importFiles[0] }), j = await r.json();
       if (!r.ok) throw new Error(j.error);
       const first = j;
@@ -1686,7 +2047,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   };
   $('renameDoc').onclick = () => {
     dlgMode = 'rename'; $('docDialogHead').textContent = 'Rename sprite'; $('docSubmit').textContent = 'Rename sprite';
-    $('docName').value = doc.name; $('docErr').textContent = '';
+    $('docName').value = doc.name; $('docErr').textContent = ''; $('docWhere').hidden = true;
     $('docSize').hidden = true; dlg.showModal(); $('docName').select();
   };
   $('docCancel').onclick = () => dlg.close();
@@ -1723,7 +2084,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       $(w >= 1 && w <= 256 ? 'docH' : 'docW').focus(); return;
     }
     $('docSubmit').disabled = true;
-    const j = await post('/api/docs', { name, width: w, height: h });
+    const j = await post('/api/docs', { name, width: w, height: h, project: scopeProject() });
     $('docSubmit').disabled = false;
     if (j) { dlg.close(); doc = null; connect(j.id); }
   };
@@ -1972,7 +2333,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   $('swapCopy').onclick = () => {
     if (!swapChanges().length) return;
     dlgMode = 'variant'; $('docDialogHead').textContent = 'Make a recoloured copy'; $('docSubmit').textContent = 'Make the copy';
-    $('docName').value = `${doc.name} variant`.slice(0, 60); $('docErr').textContent = '';
+    $('docName').value = `${doc.name} variant`.slice(0, 60); $('docErr').textContent = ''; $('docWhere').hidden = true;
     $('docSize').hidden = true; dlg.showModal(); $('docName').select();
   };
   async function makeVariant(name) {
@@ -2080,7 +2441,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   $('renameLayer').onclick = () => renameLayer();
   function renameLayer() {
     dlgMode = 'layer'; $('docDialogHead').textContent = 'Rename layer'; $('docSubmit').textContent = 'Rename layer';
-    $('docName').value = activeLayer().name; $('docErr').textContent = ''; $('docSize').hidden = true; dlg.showModal(); $('docName').select();
+    $('docName').value = activeLayer().name; $('docErr').textContent = ''; $('docWhere').hidden = true; $('docSize').hidden = true; dlg.showModal(); $('docName').select();
   }
 
   // ---- frames ----
@@ -3785,6 +4146,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     flip:   ['.....#......', '..#..#..#...', '.##..#..##..', '###..#..#+#.', '###..#..#.+#', '###..#..#..#', '###..#..#.+#', '###..#..#+#.', '.##..#..##..', '..#..#..#...', '.....#......', '............'],
     grey:   ['############', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '############'],
     squint: ['............', '............', '............', '.##########.', '#..........#', '#.+.####.+.#', '#..######..#', '.##########.', '............', '............', '............', '............'],
+    folder: ['............', '.####.......', '#++++#######', '#++++++++++#', '############', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '############', '............'],
     plus:   ['............', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.##########.', '.##########.', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '............'],
     dup:    ['............', '.#######....', '.#.....#....', '.#.....#....', '.#..#######.', '.#..#..#..#.', '.#######..#.', '....#.....#.', '....#.....#.', '....#######.', '............', '............'],
     up:     ['.....##.....', '....####....', '...######...', '..##.##.##..', '.##..##..##.', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '............'],
@@ -4171,6 +4533,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
 
   // ---- start ----
   setTool('pencil'); renderPeople(); loadRefs(); setPv(pvMode); applyView();
+  loadProjects();
   fetch('/api/docs').then(r => r.json()).then(list => {
     docs = list;
     if (!list.some(d => d.id === docId)) docId = list[0]?.id;
@@ -4179,7 +4542,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   }).catch(() => { $('conn').textContent = 'Offline. Retrying…'; $('conn').classList.add('off'); setTimeout(() => location.reload(), 3000); });
   // ---- tile maps: public/maps.js builds the map workspace with these ----
   window.Tandem = { iconSvg, ICONS, EYE, EYE_OFF, LOCK, UNLOCK, store, armed, menu, note, tagOf, me: () => me, sprites: () => docs,
-    mapsChanged: () => { if ($('pickDialog').open) renderPicker(); },
+    mapsChanged: () => { if ($('pickDialog').open) renderPicker(); renderProjects(); },
+    project: () => scopeProject(), whereHint,
     restore: () => { renderDocs(); if (doc) document.title = `${doc.name} · Tandem`; layout(); draw(); } };
 })();
 </script>

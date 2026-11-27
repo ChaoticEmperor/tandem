@@ -958,7 +958,7 @@
     $('mapTileset').onchange = tilesetHint;
     $('mapForm').onsubmit = async e => {
       e.preventDefault();
-      const body = { name: $('mapName').value.trim() || 'Untitled map', width: Number($('mapW').value), height: Number($('mapH').value), tileset: $('mapTileset').value || undefined, ...($('mapRedline').checked ? { stamps: 'redline' } : {}) };
+      const body = { name: $('mapName').value.trim() || 'Untitled map', width: Number($('mapW').value), height: Number($('mapH').value), tileset: $('mapTileset').value || undefined, ...($('mapRedline').checked ? { stamps: 'redline' } : {}), ...(T.project && T.project() ? { project: T.project() } : {}) };
       const r = await fetch('/api/maps', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: T.me(), ...body }) });
       const j = await r.json();
       if (!r.ok) { $('mapErr').textContent = j.error; return; }
@@ -976,7 +976,7 @@
     };
     $('mapImportForm').onsubmit = async e => {
       e.preventDefault();
-      const qs = new URLSearchParams({ name: $('mapImportName').value.trim() || 'Imported map', author: T.me(), ...($('mapImportTs').value ? { tileset: $('mapImportTs').value } : {}) });
+      const qs = new URLSearchParams({ name: $('mapImportName').value.trim() || 'Imported map', author: T.me(), ...($('mapImportTs').value ? { tileset: $('mapImportTs').value } : {}), ...(T.project && T.project() ? { project: T.project() } : {}) });
       const r = await fetch('/api/maps/import?' + qs, { method: 'POST', body: importText });
       const j = await r.json();
       if (!r.ok) { $('mapImportErr').textContent = j.error; return; }
