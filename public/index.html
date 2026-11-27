@@ -750,9 +750,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <label class="toggle"><input type="checkbox" id="onion"> Onion skin</label>
     <div class="timing" role="group" aria-label="Timing">
       <label class="dur">Shows for <input type="number" id="frameDur" min="10" max="10000" step="10" inputmode="numeric"> ms</label>
-      <label class="dur" title="Whole 60 Hz display ticks never stutter: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps"><span aria-hidden="true">=</span><input type="number" id="frameTicks" min="1" max="600" step="1" inputmode="numeric" aria-describedby="tickHint"> ticks</label>
+      <label class="dur" title="Whole 60 Hz display ticks never stutter: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps"><span aria-hidden="true">=</span><input type="number" id="frameTicks" min="1" max="600" step="1" inputmode="numeric" aria-label="Shows for, in 60 Hz ticks" aria-describedby="tickHint"> ticks</label>
       <output class="tick-hint" id="tickHint" for="frameTicks"></output>
-      <button class="chip" id="ticksAll" title="Give every frame this many ticks">All frames</button>
+      <button class="chip" id="ticksAll" title="Give every frame this many ticks" aria-label="Give every frame this many ticks">All frames</button>
       <span class="sep" aria-hidden="true"></span>
       <label class="dur" for="loopMode">Plays</label>
       <select id="loopMode" aria-describedby="loopWarn" title="How the animation plays here and in the GIF, sheet data and Godot export. From the name: attack, hurt, death, jump … play once; the rest loop">
