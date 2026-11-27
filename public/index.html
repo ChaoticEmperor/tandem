@@ -566,6 +566,25 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .sw-menu [role=menuitemradio][aria-checked="true"] .swi { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 0 0 2px #fff, 0 0 0 3px var(--ink); }
 .sw-menu .wide { grid-column: 1 / -1; width: auto; display: flex; justify-content: flex-start; gap: 8px; padding: 0 6px; font-size: var(--t-xs); }
 .sw-menu .wide .swi { width: 16px; height: 16px; }
+/* notes: short shared comments, newest first */
+.note-form { display: flex; flex-direction: column; gap: 6px; }
+.note-form textarea { width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; padding: 6px 8px; border: 1px solid var(--field); border-radius: var(--r-m); background: #fff; color: var(--ink); font: inherit; font-size: var(--t-s); line-height: 1.35; }
+.note-form textarea:hover { border-color: var(--muted); }
+.note-acts { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.note-acts .chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-acts .btn { margin-left: auto; flex: none; }
+.notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-height: 300px; overflow: auto; overscroll-behavior: contain; }
+.notes li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 6px; align-items: start; font-size: var(--t-s); }
+.notes li > i { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; }
+.notes .empty { display: block; color: var(--muted); font-size: var(--t-xs); }
+.note-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.35; }
+.note-meta { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; font-size: var(--t-xs); color: var(--muted); margin-top: 2px; }
+.note-meta b { color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; }
+.note-meta time { font-variant-numeric: tabular-nums; }
+.note-pin { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; text-decoration-color: var(--field); text-underline-offset: 2px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.note-pin:hover { text-decoration-color: var(--ink); }
+.note-btns { display: flex; }
+.notes li.resolved .note-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--field); }
 .hdr-acts { position: absolute; top: 7px; right: 36px; display: flex; gap: 2px; }
 /* menus: a small paper card under the button that opened it */
 .menu { position: fixed; z-index: 40; min-width: 168px; padding: 4px; display: flex; flex-direction: column; background: #fff; border-radius: var(--r-m);
@@ -1089,6 +1108,22 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
         <ul class="issues" id="cmpList" aria-live="polite"></ul>
       </div>
     </details>
+    <details class="group" id="notesGroup" open>
+      <summary>Notes <span class="count" id="noteCount"></span></summary>
+      <div class="body">
+        <form class="note-form" id="noteForm">
+          <label class="vh" for="noteText">New note</label>
+          <textarea id="noteText" rows="2" maxlength="500" placeholder="A note for people and agents" aria-describedby="noteHint"></textarea>
+          <div class="note-acts">
+            <button class="chip" type="button" id="notePin" aria-pressed="false" aria-keyshortcuts="N" title="Pin it to the pixel you last pointed at (N on the canvas)">Pin</button>
+            <button class="btn primary" type="submit" id="noteAdd">Add note</button>
+          </div>
+          <p class="vh" id="noteHint">Enter adds the note, Shift+Enter starts a new line. N on the canvas starts a note pinned to that pixel.</p>
+        </form>
+        <ul class="notes" id="noteList" aria-label="Notes, newest first" aria-live="polite"></ul>
+        <label class="toggle" id="noteShowLbl" hidden><input type="checkbox" id="noteShowResolved"> Show resolved <span id="noteResolvedCount"></span></label>
+      </div>
+    </details>
     <details class="group" id="feedGroup" open>
       <summary id="feedHead">Activity</summary>
       <div class="body"><ul class="feed" id="feed" role="log" aria-labelledby="feedHead"><li class="empty">Edits from you, other people and agents appear here.</li></ul></div>
@@ -1397,8 +1432,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       renderRefList(); drawRef(); draw();
       if (resized) { kcur = null; kanchor = null; if (!store.get('tandem.zoom')) cell = fitCell(); }
       if (!cell) cell = fitCell();
-      if (switched) mask = null;
-      syncBrushOpts();
+      if (switched) { mask = null; notePin = null; renderPin(); }
+      notes = s.notes || []; renderNotes(); syncBrushOpts();
       renderPalette(); renderDocs(); layout();
       document.title = `${doc.name} · Tandem`;
       // sub-groups remembered open fill themselves in once the sprite is here
@@ -1433,6 +1468,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     es.addEventListener('docs', e => { docs = JSON.parse(e.data); renderDocs(); });
     es.addEventListener('deleted', e => { const d = JSON.parse(e.data); note(`${d.author} deleted this sprite. Showing another one.`); const next = docs.find(x => x.id !== d.id); if (next) connect(next.id); });
     es.addEventListener('refs', () => loadRefs());
+    es.addEventListener('notes', e => { notes = JSON.parse(e.data).notes || []; renderNotes(); draw(); });
     es.addEventListener('history', e => { const feed = $('feed'); feed.innerHTML = ''; const items = JSON.parse(e.data);
       if (!items.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Edits on this sprite, from you, other people and agents, appear here.'; feed.appendChild(li); }
       for (const it of items) log(it.author, it.text, it.at); });
@@ -2864,6 +2900,84 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     note(`Fill now repeats the ${r.w}×${r.h} selection. Click an area to fill it; the tile's empty pixels leave what is there.`);
   };
 
+  // ---- notes: short comments shared live with people and agents, pinnable to a pixel ----
+  let notes = [], notePin = null;
+  const pinWords = p => (p.frame === null || p.frame === undefined ? `${p.x}, ${p.y} (frame removed)` : `${p.x}, ${p.y} · frame ${p.frame + 1}`);
+  function renderPin() {
+    const b = $('notePin');
+    b.setAttribute('aria-pressed', !!notePin);
+    b.textContent = notePin ? `Pinned ${pinWords(notePin)}` : 'Pin';
+    b.setAttribute('aria-label', notePin ? `Pinned to ${pinWords(notePin)}. Press to unpin` : 'Pin the note to the pixel you last pointed at');
+  }
+  function startNote() {
+    const [x, y] = canvasPoint();
+    notePin = { x, y, frame: curFrame }; renderPin();
+    $('notesGroup').open = true; $('noteText').focus();
+    note(`New note pinned at ${pinWords(notePin)}. Type it and press Enter.`);
+  }
+  $('notePin').onclick = () => { if (notePin) { notePin = null; renderPin(); } else { const [x, y] = canvasPoint(); notePin = { x, y, frame: curFrame }; renderPin(); } };
+  $('noteText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('noteForm').requestSubmit(); } });
+  $('noteForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = $('noteText').value.trim();
+    if (!text) { note('Write the note first.'); $('noteText').focus(); return; }
+    const j = await api('notes', { add: { text, ...(notePin || {}) } });
+    if (!j) return;
+    $('noteText').value = ''; notePin = null; renderPin();
+    note(j.note.pin ? `Note added at ${pinWords(j.note.pin)}.` : 'Note added.');
+  });
+  $('noteShowResolved').addEventListener('change', () => renderNotes());
+  function goToPin(n) {
+    if (n.pin.frame === null) return note('The frame this note was pinned to has been removed.');
+    if (n.pin.frame !== curFrame) goFrame(n.pin.frame);
+    const { x, y } = n.pin;
+    kcur = [x, y];
+    flashes.push({ x, y, color: '#f2c14e', t: performance.now() }); animate();
+    const m = $('mat'), r = cv.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    const px = r.left + (flipX(x) + .5) * cell, py = r.top + (y + .5) * cell;
+    if (px < mr.left + 40 || px > mr.right - 40 || py < mr.top + 40 || py > mr.bottom - 40) { m.scrollLeft += px - (mr.left + mr.width / 2); m.scrollTop += py - (mr.top + mr.height / 2); }
+    note(`${n.author}'s note, at ${pinWords(n.pin)}: ${n.text}`); draw();
+  }
+  function renderNotes() {
+    const list = $('noteList'), act = document.activeElement;
+    const keep = act && list.contains(act) ? { id: act.closest('li')?.dataset.id, k: act.dataset.k } : null;
+    const open = notes.filter(n => !n.resolved), done = notes.length - open.length;
+    $('noteCount').textContent = open.length ? String(open.length) : '';
+    $('noteShowLbl').hidden = !done; $('noteResolvedCount').textContent = done ? `(${done})` : '';
+    const shown = ($('noteShowResolved').checked ? notes : open).slice().reverse();
+    list.innerHTML = '';
+    if (!shown.length) {
+      const li = document.createElement('li'); li.className = 'empty';
+      li.textContent = notes.length ? 'Every note is resolved.' : 'Notes from you, other people and agents appear here. N on the canvas pins one to a pixel.';
+      list.appendChild(li);
+    }
+    for (const n of shown) {
+      const li = document.createElement('li'); li.dataset.id = n.id; if (n.resolved) li.className = 'resolved';
+      const dot = document.createElement('i'); dot.style.background = tagOf(n.author); dot.setAttribute('aria-hidden', 'true');
+      const main = document.createElement('div');
+      const p = document.createElement('p'); p.className = 'note-text'; p.textContent = n.text;
+      const meta = document.createElement('div'); meta.className = 'note-meta';
+      const who = document.createElement('b'); who.textContent = n.author === me ? 'You' : n.author;
+      const tm = document.createElement('time'); tm.dataset.at = n.at; tm.dateTime = new Date(n.at).toISOString(); tm.textContent = relTime(n.at); tm.title = dayFmt.format(new Date(n.at));
+      meta.append(who, tm);
+      if (n.pin) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'note-pin'; pb.dataset.k = 'pin'; pb.textContent = pinWords(n.pin); pb.title = 'Go to this pixel'; pb.setAttribute('aria-label', `Go to ${pinWords(n.pin)}`); pb.onclick = () => goToPin(n); meta.append(pb); }
+      if (n.resolved) { const rs = document.createElement('span'); rs.textContent = `resolved by ${n.resolvedBy === me ? 'you' : n.resolvedBy}`; meta.append(rs); }
+      main.append(p, meta);
+      const btns = document.createElement('div'); btns.className = 'note-btns';
+      const res = document.createElement('button'); res.type = 'button'; res.className = 'icon-btn'; res.dataset.k = 'res';
+      res.innerHTML = iconSvg(ICONS[n.resolved ? 'undo' : 'check']);
+      const lbl = n.resolved ? 'Reopen this note' : 'Resolve this note'; res.setAttribute('aria-label', lbl); res.title = lbl;
+      res.onclick = () => api('notes', { resolve: n.id, resolved: !n.resolved });
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'icon-btn danger-quiet'; del.dataset.k = 'del';
+      del.innerHTML = iconSvg(ICONS.x); del.setAttribute('aria-label', 'Delete this note'); del.title = 'Delete this note';
+      armed(del, 'Delete?', () => api('notes', { delete: n.id }));
+      btns.append(res, del);
+      li.append(dot, main, btns); list.appendChild(li);
+    }
+    if (keep) (list.querySelector(`li[data-id="${keep.id}"] [data-k="${keep.k}"]`) || list.querySelector('[data-k]') || $('noteText')).focus();
+  }
+  const notesAt = (x, y) => notes.filter(n => !n.resolved && n.pin && n.pin.frame === curFrame && n.pin.x === x && n.pin.y === y);
+
   $('name').value = me;
   $('name').addEventListener('change', e => { me = e.target.value.trim() || 'Paul'; store.set('tandem.name', me); renderPeople(); });
   function editName() { $('name').value = me; $('name').hidden = false; renderPeople(); $('name').focus(); $('name').select(); }
@@ -2955,7 +3069,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   // Relative time ("2 min") with the clock time in the title; refreshed while the page is open.
   const relTime = t => { const s = (Date.now() - t) / 1000; return s < 45 ? 'now' : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
   const dayFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
-  setInterval(() => document.querySelectorAll('#feed time[data-at]').forEach(tm => { tm.textContent = relTime(Number(tm.dataset.at)); }), 30000);
+  setInterval(() => document.querySelectorAll('#feed time[data-at], #noteList time[data-at]').forEach(tm => { tm.textContent = relTime(Number(tm.dataset.at)); }), 30000);
   // One line per run: the same person doing the same thing within 10 s collapses into "painted ×6, 764 px".
   function log(author, text, at) {
     at = at || Date.now();
@@ -3357,6 +3471,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     trace:  ['#.#.#.#.#.#.', '............', '#..........#', '....####....', '#..#....#..#', '...#....#...', '#..#....#..#', '...#....#...', '#...####...#', '............', '#.#.#.#.#.#.', '............'],
     play:   ['............', '..##........', '..####......', '..######....', '..########..', '..#########.', '..#########.', '..########..', '..######....', '..####......', '..##........', '............'],
     pause:  ['............', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '............'],
+    check:  ['............', '..........##', '.........##.', '........##..', '.......##...', '##....##....', '.##..##.....', '..####......', '...##.......', '............', '............', '............'],
     x:      ['............', '.##......##.', '..##....##..', '...##..##...', '....####....', '.....##.....', '.....##.....', '....####....', '...##..##...', '..##....##..', '.##......##.', '............'],
     mirrorx: ['.....##.....', '#..........#', '##...##...##', '###......#.#', '####.##.#..#', '#####..#...#', '####.##.#..#', '###......#.#', '##...##...##', '#..........#', '.....##.....', '............'],
     mirrory: ['.#########..', '..#######...', '...#####....', '....###.....', '.....#......', '#.#.#.#.#.#.', '#.#.#.#.#.#.', '.....#......', '....#.#.....', '...#...#....', '..#.....#...', '.#########..'],
@@ -3493,6 +3608,13 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       ctx.strokeStyle = strong || sev === 'warn' ? '#f2c14e' : 'rgba(242,193,78,.5)'; ctx.lineWidth = 2;
       ctx.strokeRect(x * s - 2, y * s - 2, s + 4, s + 4);
     }
+    for (const n of notes) { // pinned notes: a dashed box round the pixel and a dot in the author's colour
+      if (n.resolved || !n.pin || n.pin.frame !== curFrame || n.pin.x >= W || n.pin.y >= H) continue;
+      const px0 = n.pin.x * s, py0 = n.pin.y * s, r = Math.max(3, Math.min(7, s * .3)), col = tagOf(n.author);
+      ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash([2, 2]); ctx.strokeRect(px0 + .75, py0 + .75, s - 1.5, s - 1.5); ctx.restore();
+      ctx.beginPath(); ctx.arc(Math.min(px0 + s, W * s - r - 1), Math.max(py0, r + 1), r, 0, 2 * Math.PI);
+      ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+    }
     if (mark && isBrush() && brushSize > 1) { // the brush footprint: its outline, tinted inside
       const set = new Set(brushCells(mark[0], mark[1]).map(([a, b]) => b * W + a));
       const has = (a, b) => a >= 0 && b >= 0 && a < W && b < H && set.has(b * W + a);
@@ -3604,6 +3726,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       hover = [x, y]; pointLast = 'pointer'; $('coords').textContent = `${x}, ${y}`; sendCursor(x, y);
       const d = diffMarks.find(m => m[0] === x && m[1] === y);
       if (d) note(`${x}, ${y} differs: yours ${d[2] ?? 'empty'}, the reference ${d[3] ?? 'empty'}.`);
+      const pinned = notesAt(x, y);
+      if (pinned.length) note(pinned.map(n => `Note from ${n.author}: ${n.text}`).join(' · '));
     }
     if (drag) {
       if (isBrush() && stroke) for (const [a, b] of lineCells(drag.x, drag.y, x, y).slice(1)) strokePoint(a, b);
@@ -3630,7 +3754,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     if (!kcur) return;
     const s = px[kcur[1] * W + kcur[0]];
     $('coords').textContent = `${kcur[0]}, ${kcur[1]}`;
-    note(`${kcur[0]}, ${kcur[1]}: ${s === EMPTY ? 'empty' : `colour ${s + 1}`}${kanchor ? `. Line from ${kanchor[0]}, ${kanchor[1]}` : ''}`);
+    const pinned = notesAt(kcur[0], kcur[1]).map(n => `. Note from ${n.author}: ${n.text}`).join('');
+    note(`${kcur[0]}, ${kcur[1]}: ${s === EMPTY ? 'empty' : `colour ${s + 1}`}${kanchor ? `. Line from ${kanchor[0]}, ${kanchor[1]}` : ''}${pinned}`);
   }
   cv.addEventListener('keydown', e => {
     if (tool === 'select') return; // the selection's own keys (arrows, Enter, Escape) are handled page-wide
@@ -3691,6 +3816,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     if ((e.key === '[' || e.key === ']') && stepCell(e.key === '[' ? -1 : 1)) e.preventDefault();
     if (e.key === '{' || e.key === '}') { e.preventDefault(); setBrushSize(brushSize + (e.key === '}' ? 1 : -1)); }
     if (k === 'u') setMask(mask === null ? underCursor() : null);
+    if (k === 'n' && doc) { e.preventDefault(); startNote(); }
     if (e.key === '+' || e.key === '=') $('zoomIn').click();
     if (e.key === '-') $('zoomOut').click();
     if (e.key === '0') $('zoomFit').click();
