@@ -705,7 +705,9 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
 <main>
   <nav class="rail" aria-label="Tools">
     <div role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" id="tools" style="display:contents">
-      <button class="tool" data-tool="select" data-icon="select" aria-pressed="false" aria-label="Select" aria-keyshortcuts="M" data-key="M"><span class="tip">Select and move: drag to select, drag inside to move, ⌘A for everything</span></button>
+      <button class="tool" data-tool="select" data-icon="select" aria-pressed="false" aria-label="Select" aria-keyshortcuts="M" data-key="M"><span class="tip">Select and move: drag a box, drag inside to move; Shift adds, Alt takes away; ⌘A for everything</span></button>
+      <button class="tool" data-tool="lasso" data-icon="lasso" aria-pressed="false" aria-label="Lasso" aria-keyshortcuts="Shift+L" data-key="⇧L"><span class="tip">Lasso: draw round an area, it closes when you let go; Shift adds, Alt takes away</span></button>
+      <button class="tool" data-tool="wand" data-icon="wand" aria-pressed="false" aria-label="Magic wand" aria-keyshortcuts="W" data-key="W"><span class="tip">Magic wand: select by colour; Shift adds, Alt takes away</span></button>
       <button class="tool" data-tool="pencil" data-icon="pencil" aria-pressed="true" aria-label="Pencil" aria-keyshortcuts="B" data-key="B"><span class="tip">Pencil: pixel-perfect drops the doubled corner pixel</span></button>
       <button class="tool" data-tool="eraser" data-icon="eraser" aria-pressed="false" aria-label="Eraser" aria-keyshortcuts="E" data-key="E"><span class="tip">Eraser</span></button>
       <button class="tool" data-tool="fill" data-icon="fill" aria-pressed="false" aria-label="Fill" aria-keyshortcuts="G" data-key="G"><span class="tip">Fill an area</span></button>
@@ -920,7 +922,9 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       <label><input type="radio" name="shadeDir" value="-1"> Darker</label>
     </span>
     <label data-for="dither" class="toggle">Pattern <select id="optDither"><option value="8" selected>checker, 50%</option><option value="4">light, 25%</option><option value="2">sparse, 12%</option><option value="12">heavy, 75%</option></select></label>
-    <span class="seg" data-for="select" role="group" aria-label="Selection">
+    <label data-for="wand" class="toggle">Pick <select id="optWand"><option value="touching">touching pixels</option><option value="diagonal">touching, corners too</option><option value="all">every pixel of that colour</option></select></label>
+    <label data-for="wand" class="toggle">From <select id="optWandSrc"><option value="layer">this layer</option><option value="all">all visible layers</option></select></label>
+    <span class="seg" data-for="select lasso wand" role="group" aria-label="Selection">
       <button class="chip" id="selCopy" aria-keyshortcuts="Meta+C Control+C">Copy</button>
       <button class="chip" id="selCut" aria-keyshortcuts="Meta+X Control+X">Cut</button>
       <button class="chip" id="selPaste" aria-keyshortcuts="Meta+V Control+V">Paste</button>
@@ -929,11 +933,13 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       <button class="chip" id="selFlipV" aria-keyshortcuts="Shift+V" title="Flip top to bottom (⇧V)">Flip ↕</button>
       <button class="chip" id="selRot" aria-keyshortcuts="Shift+R" title="Rotate 90° clockwise (⇧R)">Rotate</button>
       <span class="vsep" aria-hidden="true"></span>
+      <button class="chip" id="selFill" aria-keyshortcuts="Alt+Backspace Alt+Delete" title="Fill the selection with the current colour (⌥⌫)">Fill</button>
       <button class="chip danger-quiet" id="selDel" aria-keyshortcuts="Delete" title="Clear the selected pixels (Delete)">Delete</button>
       <span class="vsep" aria-hidden="true"></span>
       <button class="btn primary sel-done" id="selDone" aria-keyshortcuts="Enter" title="Drop the selection here (Enter)">Done</button>
     </span>
-    <span class="hint" data-for="select" id="selHint">Drag to select. Drag inside it, or use the arrow keys, to move. ⌘A selects everything.</span>
+    <span class="hint" data-for="select lasso wand" id="selHint">Drag to select; Shift adds, Alt takes away. Drag inside it, or use the arrow keys, to move. ⌘A selects everything.</span>
+    <span class="hint" id="clipHint" hidden>Painting only inside the selection. Escape or ⌘D deselects.</span>
   </div>
   <div class="mat" id="mat">
     <div class="board" id="board">
@@ -941,7 +947,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       <canvas class="ruler y" id="rulerY" aria-hidden="true"></canvas>
       <canvas id="cv" tabindex="0" role="application" aria-roledescription="pixel canvas" aria-describedby="cvHelp"></canvas>
     </div>
-    <p class="vh" id="cvHelp">Arrow keys move the cursor, Shift with an arrow moves 8 pixels. Space or Enter uses the current tool. For Line and Box, press Space at each end. Escape cancels.</p>
+    <p class="vh" id="cvHelp">Arrow keys move the cursor, Shift with an arrow moves 8 pixels. Space or Enter uses the current tool. For Line and Box, press Space at each end. Escape cancels. With Select, Lasso or Wand: Space starts a box or lasso at the cursor (Shift+Space adds to the selection, Alt+Space takes away), Space again finishes the box or adds a lasso corner, Enter closes the lasso, and the wand picks at once. Arrows then move the selection; Alt with an arrow moves the cursor. While something is selected, painting stays inside it.</p>
     <div class="refshelf" id="refShelf"></div>
   </div>
   <div class="minipal swatches" id="miniPal" role="group" aria-label="Palette colours, quick pick"></div>
@@ -1257,6 +1263,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     if (x < 0 || y < 0 || x >= W || y >= H) return;
     const c = celOf(frameAt(curFrame), curLayer, true);
     for (const [a, b] of mirrors(x, y)) {
+      if (!clipOk(a, b)) continue;  // a selection clips every brush
       const i = b * W + a;
       if (tool === 'shade') {
         if (stroke.orig.has(i)) continue;
@@ -1316,7 +1323,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     const now = Date.now(); if (!force && now - lastCursor < 120) return; lastCursor = now;
     const r = (typeof float !== 'undefined' && float) || (typeof sel !== 'undefined' && sel) || null;
     fetch(`${base()}/presence`, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ author: me, x, y, frame: curFrame, sel: r ? { x: r.x, y: r.y, w: r.w, h: r.h } : null }) }).catch(() => {});
+      body: JSON.stringify({ author: me, x, y, frame: curFrame, sel: r ? { x: r.x, y: r.y, w: r.w, h: r.h, rle: selRle(r) } : null }) }).catch(() => {});
   }
 
   function connect(id) {
@@ -1338,6 +1345,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       const resized = switched || doc.width !== s.width || doc.height !== s.height;
       doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked, loop: s.loop, loopSource: s.loopSource, loopWarning: s.loopWarning || null };
       if (switched) { clearCheck(); loadCheckOpts(); diffMarks = []; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
+      if (resized && !switched) { float = null; sel = null; lasso = null; kSel = null; } // a selection from the old size would not fit
       const keepId = !switched && frames[curFrame] ? frames[curFrame].id : null;
       W = s.width; H = s.height; layers = s.layers; frames = s.frames;
       if (keepId) { const i = frames.findIndex(f => f.id === keepId); if (i >= 0) curFrame = i; }
@@ -1898,7 +1906,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
         ico(l.locked ? LOCK : UNLOCK, l.locked, `${l.locked ? 'Unlock' : 'Lock'} layer ${l.name}`, () => layerApi({ set: { id: l.id, locked: !l.locked } })));
       const nm = document.createElement('button'); nm.className = 'nm'; nm.textContent = l.name; nm.title = l.name;
       nm.setAttribute('aria-pressed', l.id === curLayer); nm.setAttribute('aria-label', `Paint on ${l.name}`);
-      nm.onclick = () => { dropFloat(); sel = null; flush(); curLayer = l.id; renderLayers(); };
+      nm.onclick = () => { dropFloat(); flush(); curLayer = l.id; renderLayers(); draw(); };
       nm.title = `${l.name}: double-click or F2 to rename`; nm.setAttribute('aria-keyshortcuts', 'F2');
       nm.ondblclick = () => { curLayer = l.id; renameLayer(); };
       nm.onkeydown = e => { if (e.key === 'F2') { e.preventDefault(); curLayer = l.id; renameLayer(); } };
@@ -2186,67 +2194,232 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   };
 
   // ---- selection ----
-  // sel: the selected rectangle. float: pixels lifted off the layer (or pasted), drawn on top until
-  // they are dropped, which sends one "move" edit (one undo step). Colours are kept as hex, so a
-  // copy from one sprite pastes into another and lands on its nearest palette colour.
+  // sel: the selection, a box {x, y, w, h} plus, for a lasso or wand shape, m: one byte per pixel of the
+  // box (1 = selected); without m the whole box is selected. float: pixels lifted off the layer (or
+  // pasted), drawn on top until they are dropped, which sends one "move" edit (one undo step). Colours
+  // are kept as hex, so a copy from one sprite pastes into another and lands on its nearest palette
+  // colour. While a selection exists, every paint tool is clipped to it and a fill stays inside it.
   let sel = null, float = null, clip = null, selDrag = null, floatDrag = null;
+  let lasso = null, wandHold = null, kSel = null;  // a lasso being drawn; a wand press inside the selection (a click picks, a drag moves); a box being made from the keyboard
+  const SEL_TOOLS = ['select', 'lasso', 'wand'];
+  const isSelTool = () => SEL_TOOLS.includes(tool);
   const inRect = (r, x, y) => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+  const selHas = (r, x, y) => inRect(r, x, y) && (!r.m || r.m[(y - r.y) * r.w + x - r.x] === 1);
+  const inBox = (r, i, j) => !r.m || r.m[j * r.w + i] === 1;  // box-relative
   const normRect = (x0, y0, x1, y1) => { const x = Math.max(0, Math.min(x0, x1)), y = Math.max(0, Math.min(y0, y1)); return { x, y, w: Math.min(W - 1, Math.max(x0, x1)) - x + 1, h: Math.min(H - 1, Math.max(y0, y1)) - y + 1 }; };
-  function grab(r) { // hex colours (null = empty) of the active layer inside r
+  // Whole-canvas masks, for adding and taking away; fromMask trims back to the box (and drops m when it is full).
+  function fullMask(r) {
+    const a = new Uint8Array(W * H); if (!r) return a;
+    for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) { const x = r.x + i, y = r.y + j; if (x >= 0 && y >= 0 && x < W && y < H && inBox(r, i, j)) a[y * W + x] = 1; }
+    return a;
+  }
+  function fromMask(a) {
+    let x0 = W, y0 = H, x1 = -1, y1 = -1, n = 0;
+    for (let i = 0; i < a.length; i++) if (a[i]) { const x = i % W, y = (i - x) / W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; n++; }
+    if (!n) return null;
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    if (n === w * h) return { x: x0, y: y0, w, h };
+    const m = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) m[j * w + i] = a[(y0 + j) * W + x0 + i];
+    return { x: x0, y: y0, w, h, m };
+  }
+  // A new shape against the selection: replaces it, adds to it (Shift) or takes away from it (Alt).
+  const selOp = e => (e.shiftKey ? 'add' : e.altKey ? 'sub' : null);
+  function combine(base, shape, op) {
+    if (!op) return shape;
+    if (!base) return op === 'add' ? shape : null;
+    if (!shape) return base;
+    const a = fullMask(base), b = fullMask(shape);
+    for (let i = 0; i < a.length; i++) a[i] = op === 'add' ? a[i] | b[i] : a[i] & (1 - b[i]);
+    return fromMask(a);
+  }
+  const selCount = r => { if (!r) return 0; if (!r.m) return r.w * r.h; let n = 0; for (const v of r.m) n += v; return n; };
+  // The selection as row runs [x, y, w, 1]: the server's mask, so a clipped box or fill is still one shape.
+  function maskRects(r) {
+    if (!r.m) return [[r.x, r.y, r.w, r.h]];
+    const out = [];
+    for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w;) {
+      if (!r.m[j * r.w + i]) { i++; continue; }
+      let k = i; while (k < r.w && r.m[j * r.w + k]) k++;
+      out.push([r.x + i, r.y + j, k - i, 1]); i = k;
+    }
+    return out;
+  }
+  // For presence: run lengths over the box, starting with an unselected run (the server's "rle").
+  function selRle(r) {
+    if (!r.m) return undefined;
+    const out = []; let cur = 0, n = 0;
+    for (const v of r.m) { if (v === cur) n++; else { out.push(n); cur = v; n = 1; } }
+    out.push(n);
+    return out.length <= 4000 ? out : undefined;  // a very ragged shape shows as its box
+  }
+  const clipOk = (x, y) => !sel || selHas(sel, x, y);
+  const clipBody = () => (sel ? { mask: maskRects(sel) } : {});
+  function selNote() {
+    if (!sel) { note('Nothing selected.'); return; }
+    const n = selCount(sel);
+    note(`${n} pixel${n === 1 ? '' : 's'} selected${sel.m ? `, in a ${sel.w}×${sel.h} box` : `, ${sel.w}×${sel.h}`} at ${sel.x}, ${sel.y}.`);
+  }
+  const selChanged = () => { selNote(); sendCursor(...lastXY, true); draw(); };
+  function grab(r) { // hex colours (null = empty or not selected) of the active layer inside r
     const c = celOf(frameAt(curFrame), curLayer, false), out = [];
-    for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) { const v = c ? c[(r.y + j) * W + r.x + i] : EMPTY; out.push(v === EMPTY ? null : doc.palette[v]); }
+    for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) { const v = c && inBox(r, i, j) ? c[(r.y + j) * W + r.x + i] : EMPTY; out.push(v === EMPTY ? null : doc.palette[v]); }
     return out;
   }
   function lift() {
     if (float || !sel || !canPaint()) return !!float;
-    float = { ...sel, data: grab(sel), src: { ...sel } };
+    const data = grab(sel);
+    float = { ...sel, data, src: { ...sel }, srcData: data.slice() };
     const c = celOf(frameAt(curFrame), curLayer, true);
-    for (let j = 0; j < sel.h; j++) for (let i = 0; i < sel.w; i++) c[(sel.y + j) * W + sel.x + i] = EMPTY; // shown lifted
+    for (let j = 0; j < sel.h; j++) for (let i = 0; i < sel.w; i++) if (inBox(sel, i, j)) c[(sel.y + j) * W + sel.x + i] = EMPTY; // shown lifted
     recomposite(); return true;
   }
   function dropFloat() {
     if (!float) return;
     setTimeout(() => sendCursor(...lastXY, true), 0);
-    const writes = new Map();
-    if (float.src) for (let j = 0; j < float.src.h; j++) for (let i = 0; i < float.src.w; i++) writes.set(`${float.src.x + i},${float.src.y + j}`, null);
+    const writes = new Map(), src = float.src;
+    if (src) for (let j = 0; j < src.h; j++) for (let i = 0; i < src.w; i++) if (inBox(src, i, j)) writes.set(`${src.x + i},${src.y + j}`, null);
     float.data.forEach((hex, k) => { if (hex === null) return; const x = float.x + (k % float.w), y = float.y + Math.floor(k / float.w); if (x >= 0 && y >= 0 && x < W && y < H) writes.set(`${x},${y}`, hex); });
     const pixels = [...writes].map(([k, v]) => { const [x, y] = k.split(',').map(Number); return [x, y, v]; });
-    sel = { x: Math.max(0, float.x), y: Math.max(0, float.y), w: float.w, h: float.h };
+    sel = fromMask(fullMask(float));  // the selection goes where the pixels went (trimmed to the canvas)
     float = null;
     if (pixels.length) api('pixels', { pixels, label: 'move', ...at() });
     draw();
   }
   function cancelFloat() {
     if (!float) return;
-    if (float.src) { const c = celOf(frameAt(curFrame), curLayer, true); float.data.forEach((hex, k) => { const x = float.src.x + (k % float.src.w), y = float.src.y + Math.floor(k / float.src.w); c[y * W + x] = hex === null ? EMPTY : doc.palette.indexOf(hex); }); recomposite(); }
+    const s = float.src;
+    if (s) {
+      const c = celOf(frameAt(curFrame), curLayer, true);
+      for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) if (inBox(s, i, j)) { const hex = float.srcData[j * s.w + i]; c[(s.y + j) * W + s.x + i] = hex === null ? EMPTY : doc.palette.indexOf(hex); }
+      recomposite(); sel = { ...s };
+    }
     float = null; draw();
   }
-  function selCopy() { if (!sel && !float) return note('Select an area first.'); clip = float ? { w: float.w, h: float.h, data: float.data.slice() } : { w: sel.w, h: sel.h, data: grab(sel) }; note(`Copied ${clip.w}×${clip.h}.`); }
+  function selCopy() {
+    if (!sel && !float) return note('Select an area first.');
+    clip = float ? { w: float.w, h: float.h, m: float.m, data: float.data.slice() } : { w: sel.w, h: sel.h, m: sel.m, data: grab(sel) };
+    note(`Copied ${clip.m ? `${selCount(clip)} pixels in a ` : ''}${clip.w}×${clip.h}${clip.m ? ' box' : ''}.`);
+  }
   function selClear() {
     if (float) { if (float.src) { const src = float.src; float = { ...float, data: float.data.map(() => null) }; dropFloat(); sel = src; } else { float = null; } draw(); return; }
     if (!sel || !canPaint()) return;
-    const pixels = []; for (let j = 0; j < sel.h; j++) for (let i = 0; i < sel.w; i++) pixels.push([sel.x + i, sel.y + j, null]);
+    const pixels = []; for (let j = 0; j < sel.h; j++) for (let i = 0; i < sel.w; i++) if (inBox(sel, i, j)) pixels.push([sel.x + i, sel.y + j, null]);
     api('pixels', { pixels, label: 'stroke', ...at() });
+  }
+  function selFill() {
+    if (!sel && !float) return note('Select an area first.');
+    dropFloat();
+    if (!sel || !canPaint()) return;
+    if (slot === EMPTY) return selClear();
+    const pixels = []; for (let j = 0; j < sel.h; j++) for (let i = 0; i < sel.w; i++) if (inBox(sel, i, j)) pixels.push([sel.x + i, sel.y + j, slot]);
+    api('pixels', { pixels, label: 'stroke', ...at() });
+    note(`Filled ${pixels.length} selected pixel${pixels.length === 1 ? '' : 's'} with colour ${slot + 1}.`);
   }
   function selPaste() {
     if (!clip) return note('Nothing copied yet. Select an area and press ⌘C.');
     if (!canPaint()) return;
     dropFloat();
     const at0 = sel || (hover ? { x: hover[0], y: hover[1] } : { x: 0, y: 0 });
-    float = { x: Math.min(at0.x, Math.max(0, W - clip.w)), y: Math.min(at0.y, Math.max(0, H - clip.h)), w: clip.w, h: clip.h, data: clip.data.slice(), src: null };
-    setTool('select'); note('Pasted. Drag or use the arrow keys to place it, then press Enter.'); draw();
+    float = { x: Math.min(at0.x, Math.max(0, W - clip.w)), y: Math.min(at0.y, Math.max(0, H - clip.h)), w: clip.w, h: clip.h, m: clip.m, data: clip.data.slice(), src: null };
+    if (!isSelTool()) setTool('select');
+    note('Pasted. Drag or use the arrow keys to place it, then press Enter.'); draw();
   }
   function transform(kind) {
     if (!lift()) return note('Select an area first.');
-    const { w, h, data } = float, out = new Array(w * h);
+    const { w, h, data, m } = float, out = new Array(w * h), om = m ? new Uint8Array(w * h) : null;
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const v = data[j * w + i];
-      if (kind === 'h') out[j * w + (w - 1 - i)] = v;
-      else if (kind === 'v') out[(h - 1 - j) * w + i] = v;
-      else out[i * h + (h - 1 - j)] = v; // rotate 90° clockwise: new width is h
+      const d = kind === 'h' ? j * w + (w - 1 - i) : kind === 'v' ? (h - 1 - j) * w + i : i * h + (h - 1 - j); // rotate 90° clockwise: new width is h
+      out[d] = data[j * w + i]; if (om) om[d] = m[j * w + i];
     }
     if (kind === 'r') { float.w = h; float.h = w; }
-    float.data = out; draw();
+    float.data = out; if (om) float.m = om;
+    draw();
+  }
+  // Magic wand: the pixels of the colour under (x, y), touching, touching with corners, or anywhere,
+  // read from the active layer or from every visible layer as they show.
+  function wandSelect(x, y, op) {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const src = $('optWandSrc').value === 'all' ? px : (celOf(frameAt(curFrame), curLayer, false) || new Array(W * H).fill(EMPTY));
+    const want = src[y * W + x], mode = $('optWand').value, a = new Uint8Array(W * H);
+    if (mode === 'all') { for (let i = 0; i < a.length; i++) if (src[i] === want) a[i] = 1; }
+    else {
+      const stack = [y * W + x], diag = mode === 'diagonal';
+      while (stack.length) {
+        const i = stack.pop(); if (a[i] || src[i] !== want) continue;
+        a[i] = 1; const cx = i % W, cy = (i - cx) / W;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if ((!dx && !dy) || (!diag && dx && dy)) continue;
+          const nx = cx + dx, ny = cy + dy; if (nx >= 0 && ny >= 0 && nx < W && ny < H) stack.push(ny * W + nx);
+        }
+      }
+    }
+    dropFloat();
+    sel = combine(sel, fromMask(a), op);
+    selChanged();
+  }
+  // Lasso: the path is drawn pixel by pixel; on release it closes back to its start and everything
+  // inside (pixel centres, even-odd) joins the pixels of the line itself.
+  const clampX = x => Math.max(0, Math.min(W - 1, x)), clampY = y => Math.max(0, Math.min(H - 1, y));
+  function lassoStart(x, y, op, keys) {
+    dropFloat();
+    lasso = { pts: [[clampX(x), clampY(y)]], base: op ? sel : null, op, keys: !!keys, prev: sel };
+    if (!op) sel = null;
+  }
+  function lassoAdd(x, y) { const [a, b] = lasso.pts[lasso.pts.length - 1]; for (const p of lineCells(a, b, clampX(x), clampY(y)).slice(1)) lasso.pts.push(p); }
+  function lassoShape(pts) {
+    const a = new Uint8Array(W * H);
+    for (const [x, y] of pts) a[y * W + x] = 1;
+    if (pts.length >= 3) for (let y = 0; y < H; y++) {
+      const yc = y + .5, xs = [];
+      for (let k = 0; k < pts.length; k++) {
+        const [x0, y0] = pts[k], [x1, y1] = pts[(k + 1) % pts.length];
+        if ((y0 + .5 <= yc) !== (y1 + .5 <= yc)) xs.push(x0 + .5 + (yc - y0 - .5) * (x1 - x0) / (y1 - y0));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k] - .5)); x + .5 <= xs[k + 1] && x < W; x++) a[y * W + x] = 1;
+    }
+    return fromMask(a);
+  }
+  function lassoEnd() {
+    const { pts, base, op } = lasso; lasso = null;
+    if (!op && new Set(pts.map(([x, y]) => y * W + x)).size <= 1) sel = null; // a click clears, as with the box
+    else {
+      const [lx, ly] = pts[pts.length - 1], closed = pts.concat(lineCells(lx, ly, pts[0][0], pts[0][1]).slice(1, -1));
+      sel = combine(base, lassoShape(closed), op);
+    }
+    selChanged();
+  }
+  // Keyboard selecting (canvas focused, a selection tool): arrows move the cursor (Alt+arrows while a
+  // selection exists, as plain arrows then move it). Space starts a box or lasso at the cursor and Space
+  // again finishes the box or adds a lasso corner; Enter closes the lasso; the wand picks at once.
+  // Shift+Space adds to the selection, Alt+Space takes away. Escape gives back what was there before.
+  function selKey(e) {
+    const building = !!(kSel || lasso), arrow = screenArrow(e.key), space = e.key === ' ' || e.key === ' ';
+    const eat = () => { e.preventDefault(); e.stopPropagation(); };
+    if (!kcur) kcur = [Math.floor(W / 2), Math.floor(H / 2)];
+    if (arrow && (building || e.altKey || !(sel || float))) {
+      eat(); const n = e.shiftKey ? 8 : 1;
+      kcur = [clampX(kcur[0] + arrow[0] * n), clampY(kcur[1] + arrow[1] * n)];
+      if (kSel) sel = combine(kSel.base, normRect(kSel.x0, kSel.y0, kcur[0], kcur[1]), kSel.op);
+      sendCursor(kcur[0], kcur[1]); announce(); draw(); return;
+    }
+    if (space) {
+      eat(); const op = e.shiftKey ? 'add' : e.altKey ? 'sub' : null, [x, y] = kcur;
+      if (tool === 'wand') { wandSelect(x, y, op); return; }
+      if (tool === 'lasso') {
+        if (!lasso) { lassoStart(x, y, op, true); note(`Lasso from ${x}, ${y}. Move and press Space at each corner; Enter closes it.`); }
+        else { lassoAdd(x, y); note(`Corner at ${x}, ${y}. Enter closes the lasso.`); }
+        draw(); return;
+      }
+      if (!kSel) {
+        dropFloat(); kSel = { x0: x, y0: y, base: op ? sel : null, op, prev: sel };
+        sel = combine(kSel.base, normRect(x, y, x, y), op); note(`Box from ${x}, ${y}. Move, then press Space again.`); draw();
+      } else { kSel = null; selChanged(); }
+      return;
+    }
+    if (e.key === 'Enter' && building) { eat(); if (lasso) lassoEnd(); else { kSel = null; selChanged(); } return; }
+    if (e.key === 'Escape' && building) { eat(); sel = (kSel || lasso).prev; kSel = null; lasso = null; note('Cancelled.'); draw(); }
   }
   $('selCopy').onclick = selCopy;
   $('selCut').onclick = () => { selCopy(); selClear(); };
@@ -2254,22 +2427,66 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   $('selFlipH').onclick = () => transform('h');
   $('selFlipV').onclick = () => transform('v');
   $('selRot').onclick = () => transform('r');
+  $('selFill').onclick = selFill;
   $('selDel').onclick = selClear;
-  $('selDone').onclick = () => { dropFloat(); sel = null; draw(); };
+  $('selDone').onclick = () => { dropFloat(); sel = null; selChanged(); };
+  // The edges between selected and unselected pixels, merged into straight runs, box-relative:
+  // [x0, y0, x1, y1] in pixels. Cached per mask, so a moving float reuses its outline.
+  const outlines = new WeakMap();
+  function outlineSegs(r) {
+    if (!r.m) return [[0, 0, r.w, 0], [0, r.h, r.w, r.h], [0, 0, 0, r.h], [r.w, 0, r.w, r.h]];
+    let segs = outlines.get(r.m); if (segs) return segs;
+    segs = [];
+    const on = (i, j) => i >= 0 && j >= 0 && i < r.w && j < r.h && r.m[j * r.w + i] === 1;
+    for (let j = 0; j <= r.h; j++) { let start = 0, side = 0; for (let i = 0; i <= r.w; i++) { const a = on(i, j - 1), b = on(i, j), e = i < r.w && a !== b ? (a ? 1 : 2) : 0; if (e !== side) { if (side) segs.push([start, j, i, j]); start = i; side = e; } } }
+    for (let i = 0; i <= r.w; i++) { let start = 0, side = 0; for (let j = 0; j <= r.h; j++) { const a = on(i - 1, j), b = on(i, j), e = j < r.h && a !== b ? (a ? 1 : 2) : 0; if (e !== side) { if (side) segs.push([i, start, i, j]); start = j; side = e; } } }
+    outlines.set(r.m, segs); return segs;
+  }
+  function outlinePath(r, s) {
+    const X = v => Math.min(Math.max(v * s, .75), W * s - .75), Y = v => Math.min(Math.max(v * s, .75), H * s - .75);
+    ctx.beginPath();
+    for (const [a, b, c, d] of outlineSegs(r)) { ctx.moveTo(X(r.x + a), Y(r.y + b)); ctx.lineTo(X(r.x + c), Y(r.y + d)); }
+  }
+  // Marching ants: two-tone dashes that crawl, unless the person asked for less motion.
+  let ants = 0;
+  setInterval(() => {
+    if (!doc || !(sel || float) || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    ants = (ants + 1) % 8; draw();
+  }, 160);
+  // Other people's selections, decoded once per change.
+  const remoteSels = new Map();
+  function remoteSel(p) {
+    const k = JSON.stringify(p.sel), c = remoteSels.get(p.author);
+    if (c && c.k === k) return c.r;
+    const { x, y, w, h, rle } = p.sel, r = { x, y, w, h };
+    if (Array.isArray(rle)) { const m = new Uint8Array(w * h); let o = 0, v = 0; for (const n of rle) { if (v) m.fill(1, o, o + n); o += n; v ^= 1; } r.m = m; }
+    remoteSels.set(p.author, { k, r }); return r;
+  }
   function drawSelection(s) {
+    $('clipHint').hidden = !sel || float || isSelTool();
     if (float) {
       ctx.save();
       float.data.forEach((hex, k) => { if (!hex) return; ctx.fillStyle = hex; ctx.fillRect((float.x + (k % float.w)) * s, (float.y + Math.floor(k / float.w)) * s, s, s); });
       ctx.restore();
     }
+    if (lasso) { // the path so far, and from the keyboard a rubber band to the cursor
+      ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.45)';
+      for (const [x, y] of lasso.pts) ctx.fillRect(x * s, y * s, s, s);
+      ctx.beginPath(); ctx.moveTo((lasso.pts[0][0] + .5) * s, (lasso.pts[0][1] + .5) * s);
+      for (const [x, y] of lasso.pts) ctx.lineTo((x + .5) * s, (y + .5) * s);
+      if (lasso.keys && kcur) ctx.lineTo((kcur[0] + .5) * s, (kcur[1] + .5) * s);
+      ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.strokeStyle = '#ffffff'; ctx.stroke(); ctx.strokeStyle = '#16221e'; ctx.lineDashOffset = 4; ctx.stroke();
+      ctx.restore();
+    }
     const r = float || sel;
-    if (!r) return;
-    const t = (performance.now() / 60) % 8;
-    ctx.save(); ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#ffffff'; ctx.lineDashOffset = 0; ctx.strokeRect(r.x * s + .5, r.y * s + .5, r.w * s - 1, r.h * s - 1);
-    ctx.strokeStyle = '#16221e'; ctx.lineDashOffset = 4; ctx.strokeRect(r.x * s + .5, r.y * s + .5, r.w * s - 1, r.h * s - 1);
+    if (!r) { if (!lasso) $('selHint').textContent = 'Drag to select; Shift adds, Alt takes away. Drag inside it, or use the arrow keys, to move. ⌘A selects everything.'; return; }
+    ctx.save(); ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+    outlinePath(r, s);
+    ctx.strokeStyle = '#ffffff'; ctx.lineDashOffset = -ants; ctx.stroke();
+    ctx.strokeStyle = '#16221e'; ctx.lineDashOffset = 4 - ants; ctx.stroke();
     ctx.restore();
-    $('selHint').textContent = float ? `${r.w}×${r.h} at ${r.x}, ${r.y}. Enter drops it here; Escape puts it back.` : `${r.w}×${r.h} selected at ${r.x}, ${r.y}. Drag inside or use the arrows to move it.`;
+    const n = selCount(r), what = r.m ? `${n} px in ${r.w}×${r.h}` : `${r.w}×${r.h}`;
+    $('selHint').textContent = float ? `${what} at ${r.x}, ${r.y}. Enter drops it here; Escape puts it back.` : `${what} selected at ${r.x}, ${r.y}. Drag inside or use the arrows to move it; Shift adds, Alt takes away.`;
   }
 
   // ---- preview ----
@@ -2699,8 +2916,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   const isBrush = () => ['pencil', 'eraser', 'dither', 'shade'].includes(tool);
   const isShape = () => ['line', 'rect', 'ellipse'].includes(tool);
   function setTool(t) {
-    if (t !== 'select' && typeof dropFloat === 'function') { dropFloat(); sel = null; }
-    tool = t; kanchor = null; preview = null;
+    if (!SEL_TOOLS.includes(t)) dropFloat();  // the selection itself stays, and clips the paint tools
+    tool = t; kanchor = null; preview = null; lasso = null; wandHold = null; kSel = null;
     document.querySelectorAll('#opts [data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(t); });
     document.querySelectorAll('.tool').forEach(b => { const on = b.dataset.tool === t; b.setAttribute('aria-pressed', on); b.tabIndex = on ? 0 : -1; });
     draw();
@@ -3192,6 +3409,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     rect:   ['############', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '#..........#', '############'],
     undo:   ['....#.......', '...##.......', '..#######...', '.########+..', '..##.....#+.', '...#......#.', '..........#.', '..........#.', '.........#..', '.......##...', '..######....', '............'],
     redo:   ['.......#....', '.......##...', '...#######..', '..+########.', '.+#.....##..', '.#......#...', '.#..........', '.#..........', '..#.........', '...##.......', '....######..', '............'],
+    lasso:  ['...######...', '.##......##.', '#..........#', '#..........#', '#..........#', '.#........#.', '..##....##..', '....####....', '.....#......', '....#.......', '....#.......', '.....##.....'],
+    wand:   ['.........#..', '....+...###.', '.........#..', '.......##.+.', '......##....', '.....##.....', '....##......', '...##.......', '..##........', '.##.........', '##..........', '#...........'],
     select: ['##.##.##.##.', '#..........#', '............', '#..........#', '#..........#', '............', '#..........#', '#..........#', '............', '#..........#', '#..........#', '.##.##.##.##'],
     ellipse:['....####....', '..##....##..', '.#........#.', '.#........#.', '#..........#', '#..........#', '#..........#', '#..........#', '.#........#.', '.#........#.', '..##....##..', '....####....'],
     dither: ['#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#', '#.#.#.#.#.#.', '.#.#.#.#.#.#'],
@@ -3328,7 +3547,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       if (p.author === me || Date.now() - p.at > 60000 || p.x >= W || p.y >= H) continue;
       ctx.strokeStyle = tagOf(p.author); ctx.lineWidth = 2; ctx.strokeRect(p.x * s + 1, p.y * s + 1, s - 2, s - 2);
       if (p.sel && (p.frame === undefined || p.frame === curFrame)) { // their selection, dashed in their colour
-        ctx.save(); ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5; ctx.strokeRect(p.sel.x * s + .5, p.sel.y * s + .5, p.sel.w * s - 1, p.sel.h * s - 1); ctx.restore();
+        ctx.save(); ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5; outlinePath(remoteSel(p), s); ctx.stroke(); ctx.restore();
       }
     }
     clashes = clashes.filter(c => now - c.t < 4000);
@@ -3387,13 +3606,13 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   function commitShape(x0, y0, x1, y1, erase) {
     const s = erase ? EMPTY : slot;
     if (!canPaint()) return;
-    const cells = mirrorAll(shapeCells(x0, y0, x1, y1)).filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H);
+    const cells = mirrorAll(shapeCells(x0, y0, x1, y1)).filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H && clipOk(x, y));
     const x = Math.min(x0, x1), y = Math.min(y0, y1), w = Math.abs(x1 - x0) + 1, h = Math.abs(y1 - y0) + 1, filled = $('optFilled').checked;
     // Without mirroring, send the shape itself (the feed and agents then see "drew a box"); with it, the pixels.
     if (mirX || mirY) api('pixels', { pixels: cells.map(([a, b]) => [a, b, s]), label: 'stroke', ...at() });
-    else if (tool === 'line') api('line', { x0, y0, x1, y1, color: s, ...at() });
-    else if (tool === 'ellipse') api('ellipse', { x, y, w, h, color: s, filled, ...at() });
-    else api('rect', { x, y, w, h, color: s, outline: !filled, ...at() });
+    else if (tool === 'line') api('line', { x0, y0, x1, y1, color: s, ...clipBody(), ...at() });
+    else if (tool === 'ellipse') api('ellipse', { x, y, w, h, color: s, filled, ...clipBody(), ...at() });
+    else api('rect', { x, y, w, h, color: s, outline: !filled, ...clipBody(), ...at() });
     const c = celOf(frameAt(curFrame), curLayer, true);
     for (const [a, b] of cells) c[b * W + a] = s;
     recomposite();
@@ -3408,16 +3627,23 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     cv.setPointerCapture(e.pointerId);
     const [x, y] = cellAt(e);
     kcur = null;
-    if ((moveMode || e.altKey) && traceImg()) { const [tx, ty] = tracePos(); traceDrag = { dx: x - tx, dy: y - ty }; return; }
-    if (tool === 'select') {
-      if (float && inRect(float, x, y)) { floatDrag = { dx: x - float.x, dy: y - float.y }; return; }
-      if (!float && sel && inRect(sel, x, y)) { if (lift()) floatDrag = { dx: x - float.x, dy: y - float.y }; return; }
-      dropFloat(); selDrag = { x0: x, y0: y }; sel = null; draw(); return;
+    // Option-drag moves the trace, except in the selection tools, where Alt takes away from the selection
+    if ((moveMode || (e.altKey && !isSelTool())) && traceImg()) { const [tx, ty] = tracePos(); traceDrag = { dx: x - tx, dy: y - ty }; return; }
+    if (isSelTool()) {
+      const op = selOp(e), r = float || sel;
+      if (!op && r && selHas(r, x, y)) { // inside the selection: drag to move it (a wand click picks again)
+        if (tool === 'wand') { wandHold = { x, y }; return; }
+        if (float || lift()) floatDrag = { dx: x - float.x, dy: y - float.y };
+        return;
+      }
+      if (tool === 'wand') { wandSelect(x, y, op); return; }
+      if (tool === 'lasso') { lassoStart(x, y, op); draw(); return; }
+      dropFloat(); selDrag = { x0: x, y0: y, base: op ? sel : null, op }; if (!op) sel = null; draw(); return;
     }
     const erase = e.button === 2 || tool === 'eraser';
     if (tool === 'picker') { pick(x, y); return; }
     if (tool === 'fill') {
-      if (canPaint()) for (const [a, b] of mirrors(x, y)) api('fill', { x: a, y: b, color: e.button === 2 ? EMPTY : slot, mode: $('optFill').value, ...at() });
+      if (canPaint()) for (const [a, b] of mirrors(x, y)) api('fill', { x: a, y: b, color: e.button === 2 ? EMPTY : slot, mode: $('optFill').value, ...clipBody(), ...at() });
       return;
     }
     if (!canPaint()) return;
@@ -3429,12 +3655,18 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   cv.addEventListener('pointermove', e => {
     const [x, y] = cellAt(e);
     if (traceDrag) { moveTrace(x - traceDrag.dx, y - traceDrag.dy); return; }
+    if (wandHold) {
+      if (x === wandHold.x && y === wandHold.y) return;
+      const h = wandHold; wandHold = null;
+      if (float || lift()) floatDrag = { dx: h.x - float.x, dy: h.y - float.y };
+    }
     if (floatDrag) { float.x = snapNear(x - floatDrag.dx); float.y = snapNear(y - floatDrag.dy); draw(); return; }
+    if (lasso && !lasso.keys) { lassoAdd(x, y); draw(); return; }
     if (selDrag) {
       let x0 = selDrag.x0, y0 = selDrag.y0, x1 = Math.max(0, Math.min(W - 1, x)), y1 = Math.max(0, Math.min(H - 1, y));
       if (snapOn()) { const t = tile(); const lo = (a, b) => Math.floor(Math.min(a, b) / t) * t, hi = (a, b) => Math.min((Math.floor(Math.max(a, b) / t) + 1) * t - 1, (a === x0 ? W : H) - 1);
         [x0, x1] = [lo(x0, x1), Math.min(W - 1, hi(x0, x1))]; [y0, y1] = [lo(y0, y1), Math.min(H - 1, (Math.floor(Math.max(selDrag.y0, y1) / t) + 1) * t - 1)]; }
-      sel = normRect(x0, y0, x1, y1); draw(); return;
+      sel = combine(selDrag.base, normRect(x0, y0, x1, y1), selDrag.op); draw(); return;
     }
     if (x < 0 || y < 0 || x >= W || y >= H) { if (hover) { hover = null; draw(); } return; }
     if (!hover || hover[0] !== x || hover[1] !== y) {
@@ -3445,14 +3677,16 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     if (drag) {
       if (isBrush() && stroke) for (const [a, b] of lineCells(drag.x, drag.y, x, y).slice(1)) strokePoint(a, b);
       if (isBrush()) { drag.x = x; drag.y = y; }
-      else { [drag.x, drag.y] = snapEnd(drag.x0, drag.y0, x, y, e.shiftKey); preview = mirrorAll(shapeCells(drag.x0, drag.y0, drag.x, drag.y)); }
+      else { [drag.x, drag.y] = snapEnd(drag.x0, drag.y0, x, y, e.shiftKey); preview = mirrorAll(shapeCells(drag.x0, drag.y0, drag.x, drag.y)).filter(([a, b]) => clipOk(a, b)); }
     }
     draw();
   });
   cv.addEventListener('pointerup', () => {
     if (traceDrag) { traceDrag = null; return; }
+    if (wandHold) { const h = wandHold; wandHold = null; wandSelect(h.x, h.y, null); return; }
     if (floatDrag) { floatDrag = null; sendCursor(...lastXY, true); return; }
-    if (selDrag) { selDrag = null; if (sel && sel.w * sel.h <= 1 && !float) sel = null; sendCursor(...lastXY, true); draw(); return; }
+    if (lasso && !lasso.keys) { lassoEnd(); return; }
+    if (selDrag) { const { op } = selDrag; selDrag = null; if (!op && sel && sel.w * sel.h <= 1 && !float) sel = null; selChanged(); return; }
     if (drag && isShape() && preview) commitShape(drag.x0, drag.y0, drag.x, drag.y, drag.erase);
     drag = null; preview = null; stroke = null; flush(); draw();
   });
@@ -3470,7 +3704,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     note(`${kcur[0]}, ${kcur[1]}: ${s === EMPTY ? 'empty' : `colour ${s + 1}`}${kanchor ? `. Line from ${kanchor[0]}, ${kanchor[1]}` : ''}`);
   }
   cv.addEventListener('keydown', e => {
-    if (tool === 'select') return; // the selection's own keys (arrows, Enter, Escape) are handled page-wide
+    if (isSelTool()) { selKey(e); return; } // making a selection here; moving one (arrows, Enter, Escape) is handled page-wide
     if (!kcur) kcur = [Math.floor(W / 2), Math.floor(H / 2)];
     const arrow = screenArrow(e.key);
     if (arrow) {
@@ -3485,7 +3719,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       e.preventDefault();
       const [x, y] = kcur;
       if (isBrush()) { if (canPaint()) { strokeStart(tool === 'eraser', Number(document.querySelector('input[name=shadeDir]:checked').value)); strokePoint(x, y); stroke = null; flush(); } }
-      else if (tool === 'fill') { if (canPaint()) api('fill', { x, y, color: slot, ...at() }); }
+      else if (tool === 'fill') { if (canPaint()) api('fill', { x, y, color: slot, mode: $('optFill').value, ...clipBody(), ...at() }); }
       else if (tool === 'picker') pick(x, y);
       else if (!kanchor) { kanchor = [x, y]; preview = [[x, y]]; note(`Start set at ${x}, ${y}. Move, then press Space again.`); }
       else { commitShape(kanchor[0], kanchor[1], x, y, false); kanchor = null; preview = null; }
@@ -3499,18 +3733,21 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     if (e.target.matches('input, select, textarea') || dlg.open || $('pickDialog').open) return;
     if (e.key === 'Escape' && following && !float && !sel) { following = null; note('Stopped following.'); renderPeople(); return; }
     const k = e.key.toLowerCase();
-    if (tool === 'select' || float || sel) {
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && k === 'a') { e.preventDefault(); dropFloat(); setTool('select'); sel = { x: 0, y: 0, w: W, h: H }; draw(); return; }
+    if (isSelTool() || float || sel) {
+      // With a paint tool a selection only clips: copy, cut, delete, fill and deselect still work, but
+      // arrows, Enter and the transforms stay the tool's own.
+      const mod = e.metaKey || e.ctrlKey, own = isSelTool() || float;
+      if (mod && k === 'a') { e.preventDefault(); dropFloat(); if (!isSelTool()) setTool('select'); sel = { x: 0, y: 0, w: W, h: H }; selChanged(); return; }
       if (mod && k === 'c') { e.preventDefault(); selCopy(); return; }
       if (mod && k === 'x') { e.preventDefault(); selCopy(); selClear(); return; }
-      if (mod && k === 'd') { e.preventDefault(); dropFloat(); sel = null; draw(); return; }
+      if (mod && k === 'd') { e.preventDefault(); dropFloat(); sel = null; selChanged(); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && e.altKey) { e.preventDefault(); selFill(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); selClear(); return; }
-      if (e.key === 'Enter' && (float || sel)) { e.preventDefault(); dropFloat(); sel = null; draw(); return; }
-      if (e.key === 'Escape' && (float || sel)) { e.preventDefault(); if (float) cancelFloat(); else { sel = null; draw(); } return; }
-      if (e.shiftKey && ['H', 'V', 'R'].includes(e.key)) { e.preventDefault(); transform(e.key.toLowerCase()); return; }
+      if (e.key === 'Enter' && own && (float || sel)) { e.preventDefault(); dropFloat(); sel = null; selChanged(); return; }
+      if (e.key === 'Escape' && (float || sel)) { e.preventDefault(); if (float) cancelFloat(); else { sel = null; selChanged(); } return; }
+      if (own && e.shiftKey && ['H', 'V', 'R'].includes(e.key)) { e.preventDefault(); transform(e.key.toLowerCase()); return; }
       const arrow = screenArrow(e.key);
-      if (arrow && (float || sel) && !e.altKey) { e.preventDefault(); if (lift()) { const n = snapOn() ? tile() : e.shiftKey ? 8 : 1; float.x += arrow[0] * n; float.y += arrow[1] * n; draw(); } return; }
+      if (own && arrow && (float || sel) && !e.altKey) { e.preventDefault(); if (lift()) { const n = snapOn() ? tile() : e.shiftKey ? 8 : 1; float.x += arrow[0] * n; float.y += arrow[1] * n; draw(); } return; }
     }
     if ((e.metaKey || e.ctrlKey) && k === 'v') { e.preventDefault(); selPaste(); return; }
     if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); undoRedo(e.shiftKey ? 'redo' : 'undo'); return; }
@@ -3518,7 +3755,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     if (k === ',' || k === '.') { e.preventDefault(); goFrame(curFrame + (k === ',' ? -1 : 1)); return; }
     if (e.key === 'Enter' && e.target === document.body) { $('play').click(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const t = { m: 'select', b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', o: 'ellipse', d: 'dither', s: 'shade' }[k];
+    if (e.shiftKey && k === 'l') { setTool('lasso'); return; }
+    const t = { m: 'select', w: 'wand', b: 'pencil', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', o: 'ellipse', d: 'dither', s: 'shade' }[k];
     if (t) setTool(t);
     if (e.key === '#') $('gridBtn').click();
     if (k === 'f') $('flipBtn').click();
