@@ -192,7 +192,8 @@ main > * { min-height: 0; }
 .exp-sheet h3 { margin: 0; font-size: var(--t-s); font-weight: 700; }
 /* palette audit: one card per ramp, its colours over the same ramp in grey */
 .audit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
-.audit > li { border: 1px solid var(--line); border-radius: var(--r-m); background: #fff; padding: 6px 8px; display: grid; gap: 4px; font-size: var(--t-xs); }
+.audit > li { border: 1px solid var(--line); border-radius: var(--r-m); background: #fff; padding: 6px 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: var(--t-xs); min-width: 0; }
+.audit .head .chip { padding: 2px 6px; }
 .audit .head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
 .audit .head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .audit .head > * { flex: none; white-space: nowrap; }
@@ -209,8 +210,7 @@ main > * { min-height: 0; }
 .audit .fix span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .audit .empty { border: 0; background: none; padding: 0; color: var(--muted); }
 /* recolour: pick slots, then a colour input for each */
-#swapActs { flex-wrap: nowrap; }
-#swapActs .btn { padding-inline: 10px; flex: 1 1 auto; white-space: nowrap; }
+#swapActs .btn { padding-inline: 8px; flex: 1 1 auto; white-space: nowrap; font-size: var(--t-xs); }
 .swap-pick .sw { min-height: 20px; }
 .swap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .swap-list li { display: grid; grid-template-columns: 24px 12px 32px minmax(0, 1fr) 28px; align-items: center; gap: 6px; font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
