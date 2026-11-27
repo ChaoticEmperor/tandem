@@ -314,6 +314,64 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .issues .ok { background: #e3f1e6; padding: 6px 8px; border-radius: var(--r-s); }
 .issues .note { background: var(--paper-2); padding: 6px 8px; border-radius: var(--r-s); line-height: 1.4; }
 
+/* check panel: kinds grouped with counts, warn before info */
+.ck-opts { display: flex; flex-direction: column; gap: var(--s2); }
+.ck-seg { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ck-lab { font-size: var(--t-xs); font-weight: 600; color: var(--muted); margin-right: 2px; }
+.ck-tune { padding-top: var(--s2); }
+.ck-tuned { color: var(--muted); font-weight: 600; font-size: var(--t-xs); }
+.ck-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--s2); }
+.ck-grid label { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); min-width: 0; }
+.ck-grid input { width: 100%; min-width: 0; }
+.ck-grid .ck-anim { color: var(--muted); }
+.ck-sum { display: flex; align-items: center; gap: var(--s2); }
+.ck-sum p { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--t-s); font-weight: 700; }
+.ck-light { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-xs); font-weight: 600; color: var(--muted); padding: 2px 6px; border-radius: var(--r-s); background: var(--paper-2); }
+.ck-light svg { color: #b8860b; }
+.ck-strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.ck-strip button { position: relative; min-width: 28px; min-height: 28px; padding: 0 4px; border-radius: var(--r-s); border: 1px solid var(--field); background: #fff; font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.ck-strip button:hover { border-color: var(--ink); }
+.ck-strip button.warn { border-color: var(--danger); color: var(--danger); box-shadow: inset 0 -3px 0 var(--danger); }
+.ck-strip button.info { box-shadow: inset 0 -3px 0 var(--field); }
+.ck-strip button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.ck-list { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); }
+.ck-list:empty { display: none; }
+.ck-list .ok, .ck-list .note { margin: 0; padding: 6px 8px; border-radius: var(--r-s); line-height: 1.4; background: var(--paper-2); }
+.ck-list .ok { background: #e3f1e6; }
+.ck-kind { border-radius: var(--r-s); background: var(--paper-2); }
+.ck-kind > summary { list-style: none; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px; cursor: pointer; border-radius: var(--r-s); font-weight: 600; line-height: 1.3; }
+.ck-kind > summary::-webkit-details-marker { display: none; }
+.ck-kind > summary:hover { background: #d8dfd7; }
+.ck-kind > summary::after { content: ""; flex: none; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.ck-kind[open] > summary::after { transform: rotate(45deg) translate(-1px, -1px); }
+.ck-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ck-n { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
+.ck-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.ck-kind.warn .ck-dot { background: var(--danger); }
+.ck-kind.info .ck-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.ck-body { padding: 0 6px 6px; display: flex; flex-direction: column; gap: 4px; }
+.ck-fixbtn { align-self: flex-start; border: 0; background: none; padding: 2px 2px; min-height: 24px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+.ck-fix { margin: 0; padding: 4px 6px; border-left: 3px solid var(--tape); background: #fff; line-height: 1.4; }
+.ck-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 240px; overflow: auto; overscroll-behavior: contain; }
+.ck-item { width: 100%; text-align: left; border: 0; border-radius: var(--r-s); background: #fff; padding: 5px 6px; line-height: 1.35; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; font-size: var(--t-xs); color: var(--ink); }
+.ck-item:hover { box-shadow: inset 0 0 0 1px var(--ink); }
+.ck-item[aria-current="true"] { box-shadow: inset 3px 0 0 var(--tape), inset 0 0 0 1px var(--ink); }
+.ck-at { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ck-kind.warn .ck-at { color: var(--danger); }
+.ck-kind.info .ck-at { color: var(--muted); }
+.ck-msg { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ck-item[aria-current="true"] .ck-msg { -webkit-line-clamp: unset; }
+.ck-more { align-self: flex-start; }
+.ck-look > summary { font-size: var(--t-s); }
+.ck-look[open] > summary { margin-bottom: 4px; }
+.ck-look > .ck-list { margin-top: 4px; }
+.ck-ground { margin: 0; color: var(--ink-2); line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ck-ground b { color: var(--danger); }
+.frames li[data-ck] { position: relative; }
+.frames .ck-badge { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1.5px #fff; }
+.frames li[data-ck="warn"] .ck-badge { background: var(--danger); }
+.frames li[data-ck="info"] .ck-badge { background: var(--muted); }
+
 /* layers */
 .layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .layer { display: grid; grid-template-columns: 28px 28px minmax(0, 1fr); gap: 2px; align-items: center; border-radius: var(--r-m); padding: 2px; }
@@ -691,10 +749,30 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       <h2>Check</h2>
       <div class="body">
         <div class="row">
-          <button class="btn" id="runLint">Check this frame</button>
+          <button class="btn" id="runLint" title="Hygiene and craft checks on the frame you are on">Check this frame</button>
+          <button class="btn" id="runAnim" title="Timing, duplicate frames, ground line, one-frame flashes and light across every frame">Check the animation</button>
           <button class="btn quiet" id="clearLint" hidden>Clear</button>
         </div>
-        <ul class="issues" id="lintList" aria-live="polite"></ul>
+        <div class="ck-opts">
+          <div class="ck-seg" role="group" aria-labelledby="ckDblLab">
+            <span class="ck-lab" id="ckDblLab"><span aria-hidden="true">Doubles</span><span class="vh">Doubled corners</span></span>
+            <button class="chip" type="button" data-doubles="all" aria-pressed="true" title="Judge doubled corners everywhere: on the outline of outlined art, else on any thin line">All</button>
+            <button class="chip" type="button" data-doubles="edge" aria-pressed="false" title="Judge doubled corners only on the silhouette. Use it on art whose interior lines double on purpose (eyes, limb lines), such as the CC0 kobold">Outer edge</button>
+          </div>
+          <details class="sub ck-tune" id="ckTune">
+            <summary>Tune… <span class="ck-tuned" id="ckTuned"></span></summary>
+            <p class="hint">Loosen a check to match approved art. Empty uses the default. Remembered for this sprite.</p>
+            <div class="ck-grid" id="ckTuneGrid"></div>
+            <button class="btn quiet" type="button" id="ckTuneReset">Reset to defaults</button>
+          </details>
+        </div>
+        <div class="ck-sum" id="ckSumRow" hidden>
+          <p id="ckSum" role="status"></p>
+          <span class="ck-light" id="ckLight" role="img" hidden><svg viewBox="-8 -8 16 16" width="16" height="16" aria-hidden="true"><g id="ckLightArrow"><path d="M0 -6 V5 M-3.5 1.5 L0 5.5 L3.5 1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g></svg><span id="ckLightTxt"></span></span>
+        </div>
+        <p class="hint" id="ckApproval" hidden>Passing checks is not approval: look at it at 1×.</p>
+        <div class="ck-strip" id="ckStrip" role="group" aria-label="Frames: go to one and mark what the animation check found there" hidden></div>
+        <div class="ck-list" id="lintList"></div>
         <div class="row" id="cmpRow" hidden>
           <label for="cmpRef" style="font-size:13px;font-weight:600">Compare with</label>
           <select id="cmpRef" style="flex:1 1 100%;min-width:0"></select>
@@ -985,7 +1063,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const switched = !doc || doc.id !== s.id;
       const resized = switched || doc.width !== s.width || doc.height !== s.height;
       doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
-      if (switched) { lintMarks = []; diffMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
+      if (switched) { clearCheck(); loadCheckOpts(); diffMarks = []; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
       const keepId = !switched && frames[curFrame] ? frames[curFrame].id : null;
       W = s.width; H = s.height; layers = s.layers; frames = s.frames;
       if (keepId) { const i = frames.findIndex(f => f.id === keepId); if (i >= 0) curFrame = i; }
@@ -1434,10 +1512,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
   function goFrame(i) {
     if (!frames.length) return;
-    dropFloat(); flush(); if (lintMarks.length) { lintMarks = []; $('lintList').innerHTML = ''; }
+    dropFloat(); flush();
     if (diffMarks.length) { diffMarks = []; $('cmpList').innerHTML = ''; }
     curFrame = (i + frames.length) % frames.length;
-    recomposite(); renderFrames(); draw();
+    recomposite(); renderFrames(); checkFrameChanged(); draw();
     if (refs().some(r => refMeta(r.name).follow)) { drawRef(); renderRefTools(); }
   }
   $('addFrame').onclick = async () => { const j = await api('frames', { add: { after: curFrame, copy: true } }); if (j && j.frame !== undefined) { curFrame = j.frame; recomposite(); renderFrames(); draw(); } };
@@ -1713,30 +1791,266 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
   $('refSize').onchange = e => { refView.size = refView.size || {}; refView.size[refView.focus] = e.target.value; saveView(); draw(); };
 
-  // ---- check: lint this frame, compare with a reference ----
-  let lintMarks = [];
-  async function runLint() {
-    const r = await fetch(`/api/d/${encodeURIComponent(doc.id)}/lint?frame=${curFrame}`).then(r => r.json()).catch(() => null);
-    const ul = $('lintList'); ul.innerHTML = ''; lintMarks = [];
-    if (!r || r.error) { note((r && r.error) || 'The check did not run. Try again.', true); return; }
-    const shown = r.issues.filter(i => i.kind !== 'unused' && !(i.kind === 'speck' && r.issues.length > 60));
-    if (!shown.length) { const li = document.createElement('li'); li.className = 'ok'; li.textContent = `No problems found. ${r.colours} colours in use.`; ul.appendChild(li); }
-    for (const i of shown.slice(0, 80)) {
-      const li = document.createElement('li'), b = document.createElement('button'); b.className = i.severity;
-      const sev = document.createElement('span'); sev.className = 'sev'; sev.textContent = i.x !== undefined ? `${i.x}, ${i.y}` : (i.severity === 'warn' ? 'Check' : 'Note');
-      const msg = document.createElement('span'); msg.textContent = i.message;
-      b.append(sev, msg); li.appendChild(b); ul.appendChild(li);
-      if (i.x !== undefined) { lintMarks.push([i.x, i.y, i.severity]); b.onclick = () => { kcur = [i.x, i.y]; cv.focus(); announce(); draw(); }; }
-      else if (i.slots) b.onclick = () => selectSlot(i.slots[0]);
+  // ---- check: lint this frame (hygiene + craft), anim-lint every frame, compare with a reference ----
+  // Results are grouped by kind (warn before info), clicking a kind marks all its pixels, clicking an issue
+  // marks its pixels and moves the keyboard cursor there. Options are remembered per sprite.
+  let lintMarks = [];  // [x, y, severity, strong]: strong marks are the issue or kind in focus
+  const KIND = { // plain name, then the one-line fix shown on demand
+    stray: ['Stray pixel', 'Delete it, or join it to the shape it belongs to.'],
+    double: ['Doubled corner', 'Remove the extra pixel so the line steps diagonally; on an inside turn recolour it with the fill instead.'],
+    speck: ['Lone-colour pixels', 'Fine as highlights or texture; on a flat area merge them into a neighbouring colour.'],
+    'key-green': ['Leftover key green', 'Erase it, or recolour it to the colour around it.'],
+    hole: ['Hole', 'Fill the enclosed pocket so the backdrop cannot show through.'],
+    gap: ['Enclosed gap', 'A large pocket: fill it if it should be solid.'],
+    'contour-gap': ['Outline gap', 'Paint this edge pixel in the outline colour.'],
+    flat: ['Large flat fill', 'Break it with a shade on the side away from the light, or a highlight.'],
+    near: ['Near-identical colours', 'Merge the rarer slot into the other, or push them apart to a clear step.'],
+    unused: ['Unused colour', 'Remove it from the palette if no frame needs it.'],
+    jaggy: ['Uneven staircase', 'Even out the step lengths along the slope: 1-1-1, 2-2-2, or a regular 2-1-2-1.'],
+    banding: ['Banding', 'Break the ring: shade by the light direction, not parallel to the outline.'],
+    'super-pixel': ['Super-pixels', 'Vary the band width, or offset its edges so they stop stepping together.'],
+    pillow: ['Pillow shading', 'Choose one light direction: light that side, shade the far side.'],
+    'edge-aa': ['Soft outer edge', 'Make silhouette pixels fully opaque; anti-alias only inside the figure.'],
+    'near-oklab': ['Colours too close', 'Merge the two, or move one to a clear lightness step.'],
+    'ramp-steps': ['Uneven ramp', 'Even the lightness steps (the palette audit suggests a colour for each).'],
+    'ramp-hue': ['Ramp hue wobbles', 'Shift hue one way along the ramp, warmer toward the light.'],
+    'pure-black': ['Pure black', 'Use a tinted dark from the neighbouring ramp instead of #000000.'],
+    backdrop: ['Vanishes on backdrop', 'Darken or outline that edge so it reads on grey and brown floors.'],
+    ticks: ['Off-tick duration', 'Use a whole number of 60 Hz ticks: 67, 83, 100, 117, 133 ms…'],
+    'dup-frame': ['Duplicate frame', 'Delete it and give the frame before the combined duration.'],
+    'ground-swim': ['Ground line moves', 'Keep the planted foot on the usual row (fine for a jump or a lifted foot).'],
+    flash: ['One-frame flash', 'Keep those pixels in the neighbouring frames too, or drop them here.'],
+    'light-flip': ['Light flips', 'Re-shade the frame or layer to match the main light.'],
+  };
+  const kindName = k => (KIND[k] ? KIND[k][0] : k);
+  const TUNE = [ // [query key, label, placeholder (the default), step, anim only]
+    ['jaggy', 'Staircase jump', '1.2', '0.1'], ['jaggyRun', 'Longest slope step', '3', '1'],
+    ['band', 'Band share', '0.5', '0.05'], ['pillow', 'Pillow contrast', '0.08', '0.01'],
+    ['deltaE', 'Near colour ΔE', '0.03', '0.005'], ['rampRatio', 'Ramp unevenness', '4', '0.5'],
+    ['flat', 'Flat fill share', '0.25', '0.05'], ['dark', 'Dark cutoff (L)', 'auto', '0.01'],
+    ['lightMin', 'Light strength', '0.2', '0.05'], ['ground', 'Ground row px', '2', '1', true],
+    ['ms', 'Tick slack (ms)', '1', '0.5', true],
+  ];
+  const ckKey = () => `tandem.check.${doc ? doc.id : docId}`;
+  let ckOpts = { doubles: 'all', t: {} };
+  let ck = null;          // { mode: 'frame' | 'anim', r, focus: issue | [issues] | null }
+  let ckApprovalShown = false;
+  function loadCheckOpts() {
+    try { ckOpts = JSON.parse(store.get(ckKey()) || 'null') || {}; } catch { ckOpts = {}; }
+    ckOpts = { doubles: ckOpts.doubles === 'edge' ? 'edge' : 'all', t: ckOpts.t && typeof ckOpts.t === 'object' ? ckOpts.t : {} };
+    document.querySelectorAll('[data-doubles]').forEach(b => b.setAttribute('aria-pressed', b.dataset.doubles === ckOpts.doubles));
+    for (const [k] of TUNE) { const el = $(`ckT_${k}`); if (el) el.value = ckOpts.t[k] ?? ''; }
+    const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? `(${n} changed)` : '';
+  }
+  const saveCheckOpts = () => { store.set(ckKey(), JSON.stringify(ckOpts)); const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? `(${n} changed)` : ''; };
+  (function buildTune() {
+    const grid = $('ckTuneGrid');
+    for (const [k, label, def, step, anim] of TUNE) {
+      const l = document.createElement('label'), sp = document.createElement('span'), i = document.createElement('input');
+      sp.textContent = label; if (anim) { sp.className = 'ck-anim'; l.title = 'Used by Check the animation'; }
+      i.type = 'number'; i.id = `ckT_${k}`; i.step = step; i.min = '0'; i.placeholder = def; i.inputMode = 'decimal'; i.setAttribute('translate', 'no');
+      if (k === 'dark') i.max = '1';
+      i.addEventListener('change', () => {
+        const v = i.value.trim();
+        if (v === '' || !Number.isFinite(Number(v))) delete ckOpts.t[k]; else ckOpts.t[k] = Number(v);
+        saveCheckOpts(); rerunCheck();
+      });
+      l.append(sp, i); grid.appendChild(l);
     }
-    const unused = r.issues.filter(i => i.kind === 'unused').length;
-    if (unused) { const li = document.createElement('li'); li.className = 'note'; li.textContent = `${unused} palette colour${unused === 1 ? ' is' : 's are'} unused on this frame.`; ul.appendChild(li); }
-    $('clearLint').hidden = false;
-    note(`Check: ${shown.filter(i => i.severity === 'warn').length} to look at, ${shown.filter(i => i.severity === 'info').length} notes.`);
+  })();
+  $('ckTuneReset').onclick = () => { ckOpts.t = {}; saveCheckOpts(); loadCheckOpts(); rerunCheck(); };
+  document.querySelectorAll('[data-doubles]').forEach(b => b.addEventListener('click', () => {
+    ckOpts.doubles = b.dataset.doubles; saveCheckOpts();
+    document.querySelectorAll('[data-doubles]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    rerunCheck();
+  }));
+  function checkQuery(extra) {
+    const q = new URLSearchParams(extra);
+    if (ckOpts.doubles === 'edge') q.set('doubles', 'edge');
+    for (const [k, v] of Object.entries(ckOpts.t)) q.set(k, v);
+    return q;
+  }
+  const rerunCheck = () => { if (ck) (ck.mode === 'anim' ? runAnim : runLint)(); };
+  // Frame numbers: the server counts from 0, the timeline from 1.
+  const frameWords = m => m.replace(/\b([Ff]rame) (\d+)\b/g, (_, w, n) => `${w} ${Number(n) + 1}`);
+  const pointsOf = i => (i.points && i.points.length ? i.points : i.x !== undefined ? [[i.x, i.y]] : []);
+
+  function clearCheck() {
+    ck = null; lintMarks = [];
+    $('lintList').innerHTML = ''; $('ckStrip').innerHTML = ''; $('ckStrip').hidden = true;
+    $('ckSumRow').hidden = true; $('ckApproval').hidden = true;
+    frameBadges();
+  }
+  function setMarks() {
+    lintMarks = [];
+    if (!ck) return;
+    const here = i => ck.mode !== 'anim' || i.frame === curFrame;
+    const focus = ck.focus ? [].concat(ck.focus).filter(here) : null;
+    if (focus && focus.length) { for (const i of focus) for (const [x, y] of pointsOf(i)) lintMarks.push([x, y, i.severity, true]); }
+    else for (const i of ck.r.issues) if (here(i) && i.x !== undefined && i.kind !== 'ground-swim') lintMarks.push([i.x, i.y, i.severity, false]);
+  }
+  function setLight(l) {
+    const el = $('ckLight');
+    if (!l || !l.from) { el.hidden = false; $('ckLightTxt').textContent = 'no clear light'; $('ckLightArrow').setAttribute('transform', 'rotate(0)'); el.querySelector('svg').style.opacity = .35;
+      el.setAttribute('aria-label', 'The check finds no clear light direction'); el.title = 'Light: the shading does not point one way (or is too faint)'; return; }
+    const deg = Math.atan2(-l.dy, -l.dx) * 180 / Math.PI - 90; // the arrow points the way the light travels
+    $('ckLightArrow').setAttribute('transform', `rotate(${deg.toFixed(1)})`); el.querySelector('svg').style.opacity = 1;
+    $('ckLightTxt').textContent = l.from; el.hidden = false;
+    el.setAttribute('aria-label', `Lit from the ${l.from}`); el.title = `Light estimated from the shading: from the ${l.from} (strength ${Math.round(l.strength * 100)}%)`;
+  }
+  function animLight() {
+    const v = ck && ck.r.light && ck.r.light.find(x => x.view === `frame ${curFrame}`);
+    return v ? { ...v, ...(v.dx === undefined ? dirOf(v.from) : {}) } : null;
+  }
+  const dirOf = from => { const m = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] }; let dx = 0, dy = 0;
+    for (const p of String(from || '').split('-')) if (m[p]) { dx += m[p][0]; dy += m[p][1]; } return { dx, dy }; };
+
+  function focusIssue(i, btn) {
+    if (ck.mode === 'anim' && i.frame !== undefined && i.frame !== curFrame) goFrame(i.frame);
+    document.querySelectorAll('.ck-item[aria-current]').forEach(b => b.removeAttribute('aria-current'));
+    if (btn) btn.setAttribute('aria-current', 'true');
+    ck.focus = i; setMarks();
+    const p = pointsOf(i)[0];
+    if (p && i.kind !== 'ground-swim') { kcur = [p[0], p[1]]; cv.focus(); announce(); }
+    else if (i.kind === 'ticks') { $('frameDur').focus(); note(`Frame ${i.frame + 1}: ${i.ms} ms. ${i.suggest} ms is ${i.ticks} whole ticks.`); }
+    else if (i.slots || i.slot !== undefined) selectSlot(i.slots ? i.slots[0] : i.slot);
+    else if (i.kind === 'ground-swim') note(`Frame ${i.frame + 1}: ground line on row ${i.row}, usually row ${i.usual}.`);
     draw();
   }
+  function issueLabel(i) {
+    const at = i.x !== undefined && i.kind !== 'ground-swim' ? `${i.x}, ${i.y}` : i.slots ? `Slots ${i.slots.join(', ')}` : i.slot !== undefined ? `Slot ${i.slot}` : '';
+    if (ck.mode !== 'anim' || i.frame === undefined) return at || (i.severity === 'warn' ? 'Fault' : 'Note');
+    return `F${i.frame + 1}${at ? ` · ${at}` : ''}`;
+  }
+  const PAGE = 6;
+  function kindGroup(kind, sev, list) {
+    const d = document.createElement('details'); d.className = `ck-kind ${sev}`;
+    const sm = document.createElement('summary');
+    const dot = document.createElement('span'); dot.className = 'ck-dot'; dot.setAttribute('aria-hidden', 'true');
+    const nm = document.createElement('span'); nm.className = 'ck-name'; nm.textContent = kindName(kind);
+    const total = kind === 'speck' ? list.reduce((n, i) => n + (i.count || 1), 0) : list.length;
+    const n = document.createElement('span'); n.className = 'ck-n'; n.textContent = total;
+    const vh = document.createElement('span'); vh.className = 'vh'; vh.textContent = sev === 'warn' ? ', fault' : ', worth a look';
+    sm.append(dot, nm, vh, n); d.appendChild(sm);
+    sm.title = `Open to mark every ${kindName(kind).toLowerCase()} on the canvas`;
+    const body = document.createElement('div'); body.className = 'ck-body';
+    if (KIND[kind]) {
+      const fb = document.createElement('button'); fb.type = 'button'; fb.className = 'ck-fixbtn'; fb.textContent = 'How to fix'; fb.setAttribute('aria-expanded', 'false');
+      const fx = document.createElement('p'); fx.className = 'ck-fix'; fx.hidden = true; fx.textContent = KIND[kind][1]; fx.id = `ckFix_${kind}_${sev}`; fb.setAttribute('aria-controls', fx.id);
+      fb.onclick = () => { const open = fx.hidden; fx.hidden = !open; fb.setAttribute('aria-expanded', open); };
+      body.append(fb, fx);
+    }
+    if (kind === 'ground-swim' && ck.r.ground) {
+      const usual = list[0] && list[0].usual, g = document.createElement('p'); g.className = 'ck-ground';
+      g.append(`Ground row by frame (usual ${usual}): `);
+      ck.r.ground.forEach((row, f) => { const t = `${f + 1}:${row}`; g.append(row !== usual ? Object.assign(document.createElement('b'), { textContent: t }) : t, f < ck.r.ground.length - 1 ? ' ' : ''); });
+      body.appendChild(g);
+    }
+    const ul = document.createElement('ul'); ul.className = 'ck-items';
+    const addItems = (from, to) => { for (const i of list.slice(from, to)) {
+      const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.className = 'ck-item';
+      const at = document.createElement('span'); at.className = 'ck-at'; at.textContent = issueLabel(i);
+      const msg = document.createElement('span'); msg.className = 'ck-msg'; msg.textContent = ck.mode === 'anim' ? frameWords(i.message) : i.message;
+      b.append(at, msg); b.onclick = () => focusIssue(i, b); li.appendChild(b); ul.appendChild(li);
+    } };
+    addItems(0, PAGE); body.appendChild(ul);
+    if (list.length > PAGE) {
+      const more = document.createElement('button'); more.type = 'button'; more.className = 'btn quiet ck-more'; more.textContent = `Show all ${list.length}`;
+      more.onclick = () => { addItems(PAGE, 300); more.remove(); ul.children[PAGE] && ul.children[PAGE].querySelector('button').focus(); };
+      body.appendChild(more);
+    }
+    d.appendChild(body);
+    d.addEventListener('toggle', () => {
+      if (d.open) { ck.focus = list; document.querySelectorAll('.ck-kind[open]').forEach(o => { if (o !== d && o.classList.contains('ck-kind')) o.open = false; }); }
+      else if (ck.focus === list || (ck.focus && list.includes(ck.focus))) ck.focus = null;
+      setMarks(); draw();
+    });
+    return d;
+  }
+  function renderCheck() {
+    const box = $('lintList'); box.innerHTML = '';
+    const r = ck.r, issues = r.issues;
+    const groups = new Map();
+    for (const i of issues) { const k = `${i.kind}|${i.severity}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+    const warn = [...groups].filter(([k]) => k.endsWith('|warn')), info = [...groups].filter(([k]) => !k.endsWith('|warn'));
+    const faults = issues.filter(i => i.severity === 'warn').length, look = issues.length - faults;
+    const words = `${faults ? `${faults} fault${faults === 1 ? '' : 's'}` : 'No faults'}, ${look} worth a look`;
+    $('ckSum').textContent = ck.mode === 'anim' ? `${words} (${r.frames} frames)` : `Frame ${r.frame + 1}: ${words}`;
+    $('ckSumRow').hidden = false;
+    if (ck.mode === 'anim') setLight(animLight()); else setLight(r.light);
+    if (!ckApprovalShown) { $('ckApproval').hidden = false; ckApprovalShown = true; } else $('ckApproval').hidden = true;
+    if (!issues.length) { const p = document.createElement('p'); p.className = 'ok'; p.textContent = ck.mode === 'anim' ? 'Timing, frames, ground line, flashes and light all pass.' : `Nothing found. ${r.colours} colours in use.`; box.appendChild(p); }
+    for (const [k, list] of warn) box.appendChild(kindGroup(k.split('|')[0], 'warn', list));
+    if (info.length) {
+      const d = document.createElement('details'); d.className = 'sub ck-look';
+      const sm = document.createElement('summary'); sm.textContent = `Worth a look (${look})`; d.appendChild(sm);
+      const inner = document.createElement('div'); inner.className = 'ck-list';
+      for (const [k, list] of info) inner.appendChild(kindGroup(k.split('|')[0], 'info', list));
+      d.appendChild(inner); box.appendChild(d);
+    }
+    renderStrip(); frameBadges(); setMarks(); draw();
+    $('clearLint').hidden = false;
+    note(`${ck.mode === 'anim' ? 'Animation' : 'Check'}: ${words}.`);
+  }
+  // per frame: the worst severity the animation check found there
+  function frameSev() {
+    const m = new Map();
+    if (ck && ck.mode === 'anim') for (const i of ck.r.issues) if (i.frame !== undefined) { if (i.severity === 'warn' || !m.has(i.frame)) m.set(i.frame, i.severity); }
+    return m;
+  }
+  function renderStrip() {
+    const s = $('ckStrip'); s.innerHTML = '';
+    if (!ck || ck.mode !== 'anim') { s.hidden = true; return; }
+    const sev = frameSev();
+    for (let f = 0; f < ck.r.frames; f++) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = f + 1; b.className = sev.get(f) || '';
+      const mine = ck.r.issues.filter(i => i.frame === f), w = mine.filter(i => i.severity === 'warn').length;
+      b.setAttribute('aria-label', `Frame ${f + 1}: ${mine.length ? `${w} fault${w === 1 ? '' : 's'}, ${mine.length - w} worth a look` : 'nothing found'}${ck.r.ground ? `, ground row ${ck.r.ground[f]}` : ''}`);
+      b.title = b.getAttribute('aria-label'); b.setAttribute('aria-pressed', f === curFrame);
+      b.onclick = () => { goFrame(f); ck.focus = mine.length ? mine : null; setMarks(); draw(); };
+      s.appendChild(b);
+    }
+    s.hidden = false;
+  }
+  // a dot on timeline frames the animation check flagged; re-applied whenever the timeline is rebuilt
+  function frameBadges() {
+    const sev = frameSev();
+    document.querySelectorAll('#frameList > li').forEach((li, idx) => {
+      const f = li.dataset.i !== undefined ? Number(li.dataset.i) : idx, v = sev.get(f);
+      let dot = li.querySelector('.ck-badge');
+      if (!v) { delete li.dataset.ck; if (dot) dot.remove(); return; }
+      li.dataset.ck = v;
+      if (!dot) { dot = document.createElement('span'); dot.className = 'ck-badge'; dot.setAttribute('aria-hidden', 'true'); li.appendChild(dot); }
+      const b = li.querySelector('.fr'); if (b && !/check/.test(b.getAttribute('aria-label') || '')) b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${v === 'warn' ? 'the animation check found faults' : 'the animation check has notes'}`);
+    });
+  }
+  new MutationObserver(frameBadges).observe($('frameList'), { childList: true });
+  // called by goFrame: a frame check is stale on another frame; animation results follow the frame
+  function checkFrameChanged() {
+    if (!ck) return;
+    if (ck.mode === 'frame') { clearCheck(); return; }
+    ck.focus = null; document.querySelectorAll('.ck-item[aria-current]').forEach(b => b.removeAttribute('aria-current'));
+    $('ckStrip').querySelectorAll('button').forEach((b, f) => b.setAttribute('aria-pressed', f === curFrame));
+    setLight(animLight()); setMarks();
+  }
+  async function fetchCheck(route, extra) {
+    const r = await fetch(`${base()}/${route}?${checkQuery(extra)}`).then(r => r.json()).catch(() => null);
+    if (!r || r.error) { note((r && r.error) || 'The check did not run. Try again.', true); return null; }
+    return r;
+  }
+  async function runLint() {
+    const r = await fetchCheck('lint', { frame: curFrame });
+    if (!r) return;
+    ck = { mode: 'frame', r, focus: null }; renderCheck();
+  }
+  async function runAnim() {
+    const r = await fetchCheck('anim-lint', {});
+    if (!r) return;
+    ck = { mode: 'anim', r, focus: null }; renderCheck();
+  }
   $('runLint').onclick = runLint;
-  $('clearLint').onclick = () => { lintMarks = []; diffMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
+  $('runAnim').onclick = runAnim;
+  $('clearLint').onclick = () => { clearCheck(); diffMarks = []; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
   function renderCmpRefs() {
     const pngs = refs().filter(r => /\.png$/i.test(r.name));
     $('cmpRow').hidden = !pngs.length;
@@ -2344,8 +2658,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (mirY) { ctx.moveTo(0, H * s / 2); ctx.lineTo(W * s, H * s / 2); }
       ctx.stroke(); ctx.restore();
     }
-    for (const [x, y, sev] of lintMarks) {
-      ctx.strokeStyle = sev === 'warn' ? '#f2c14e' : 'rgba(242,193,78,.5)'; ctx.lineWidth = 2;
+    for (const [x, y, sev, strong] of lintMarks) { // strong: the issue or kind picked in the Check panel
+      if (strong) { ctx.strokeStyle = '#14201c'; ctx.lineWidth = 4; ctx.strokeRect(x * s - 2, y * s - 2, s + 4, s + 4); }
+      ctx.strokeStyle = strong || sev === 'warn' ? '#f2c14e' : 'rgba(242,193,78,.5)'; ctx.lineWidth = 2;
       ctx.strokeRect(x * s - 2, y * s - 2, s + 4, s + 4);
     }
     drawRulers(); schedulePreview();
