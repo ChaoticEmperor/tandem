@@ -201,6 +201,7 @@ main > * { min-height: 0; }
 .err { color: var(--danger); font-size: var(--t-xs); font-weight: 600; margin: 0; }
 .err:empty { display: none; }
 .danger-row { border-top: 1px dashed var(--line); padding-top: var(--s3); }
+.danger-row > .btn:first-child { margin-left: -12px; }  /* quiet until hovered, so its text lines up with the panel's edge */
 
 /* palette */
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(20px, 1fr)); gap: 3px; }
@@ -246,6 +247,8 @@ main > * { min-height: 0; }
 .exp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
 .exp-grid .btn { padding-inline: 8px; white-space: nowrap; text-decoration: none; }
 .exp-grid .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+/* an odd last button takes the whole row, instead of sitting alone in half of it */
+.exp-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .exp-sheet { display: flex; flex-direction: column; gap: var(--s2); border-top: 1px dashed var(--line); padding-top: var(--s3); }
 .exp-sheet h3 { margin: 0; font-size: var(--t-s); font-weight: 700; }
 /* palette audit: one card per ramp, its colours over the same ramp in grey */
@@ -838,10 +841,10 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       <div class="body">
         <div class="row">
           <label class="vh" for="w">Width in pixels</label>
-          <input type="number" id="w" name="width" min="1" max="256" inputmode="numeric" style="width:72px">
+          <input type="number" id="w" name="width" min="1" max="256" inputmode="numeric" style="width:60px">
           <span aria-hidden="true">×</span>
           <label class="vh" for="h">Height in pixels</label>
-          <input type="number" id="h" name="height" min="1" max="256" inputmode="numeric" style="width:72px">
+          <input type="number" id="h" name="height" min="1" max="256" inputmode="numeric" style="width:60px">
           <button class="btn" id="resize" title="Keeps the drawing, trimming or adding at the right and bottom">Resize</button>
         </div>
         <p class="err" id="sizeErr" aria-live="polite"></p>
