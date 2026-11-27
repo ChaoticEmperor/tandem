@@ -110,8 +110,7 @@ kbd { font: inherit; font-size: 11px; color: var(--muted); font-variant-numeric:
 .sprites { display: flex; align-items: center; gap: var(--s2); padding-left: var(--s4); border-left: 1px solid var(--line); height: 28px; }
 .sprites select { max-width: 240px; font-weight: 600; }
 .who { margin-left: auto; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-.who label { color: var(--muted); font-size: var(--t-s); white-space: nowrap; }
-.who input { width: 116px; }
+.who input { width: 140px; }
 .people { display: flex; gap: var(--s1); list-style: none; margin: 0; padding: 0; min-width: 0; overflow: hidden; }
 .person { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 6px; border-radius: 999px; background: var(--paper-2); font-size: var(--t-xs); font-weight: 600; max-width: 150px; }
 .person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -119,6 +118,9 @@ kbd { font: inherit; font-size: 11px; color: var(--muted); font-variant-numeric:
 .person .follow { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
 .person:has(.follow):hover { background: #d3dbd2; }
 .person.following { background: var(--ink); color: var(--paper); }
+.person .me .pen { width: 12px; height: 12px; flex: none; opacity: 0; transition: opacity .12s; shape-rendering: crispEdges; }
+.person:hover .me .pen, .person .me:focus-visible .pen { opacity: .7; }
+#addMenuBtn svg { width: 14px; height: 14px; shape-rendering: crispEdges; }
 
 /* ---- workspace ---- */
 main { display: grid; grid-template-columns: 52px 252px minmax(0, 1fr) 240px; min-height: 0; overflow: hidden; }
@@ -182,7 +184,8 @@ main > * { min-height: 0; }
 .danger-row { border-top: 1px dashed var(--line); padding-top: var(--s3); }
 
 /* palette */
-.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(20px, 1fr)); gap: 3px; }
+.minipal { display: none; }
 .sw { aspect-ratio: 1; min-height: 24px; border: 0; border-radius: 3px; padding: 0; position: relative; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); transition: transform .08s; }
 .sw:hover { transform: scale(1.08); z-index: 1; }
 .sw[aria-pressed="true"] { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); z-index: 2; }
@@ -546,14 +549,19 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   body { height: auto; overflow: visible; grid-template-rows: auto auto auto; }
   .top { flex-wrap: wrap; padding: var(--s2) var(--s3); gap: var(--s2) var(--s3); }
   .sprites { border: 0; padding: 0; }
-  .who { margin-left: 0; width: 100%; flex-wrap: wrap; }
-  .who input { flex: 1; min-width: 0; }
+  .who { min-width: 0; }
   main { grid-template-columns: 1fr; overflow: visible; }
   .rail { flex-direction: row; justify-content: safe center; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); order: 0; padding: var(--s2); }
   .tool, .rail-btn { flex: none; }
   .rail .sep { width: 1px; height: 24px; margin: 0 var(--s1); }
   .tip { display: none; }
-  .mat { order: 1; min-height: 62vh; padding: 40px 16px 32px 36px; flex-wrap: wrap; align-content: safe center; }
+  .rail { flex-wrap: wrap; overflow: visible; }
+  /* the stage reads top to bottom: tool options, the mat, a quick palette strip, then the frames */
+  .stage > .opts { order: 0; } .mat { order: 1; } .minipal { order: 2; } .stage > .timeline { order: 3; }
+  .mat { min-height: 56vh; padding: 64px 16px 32px 36px; flex-wrap: wrap; align-content: safe center; }
+  .minipal { display: flex; gap: 4px; overflow-x: auto; padding: var(--s2) var(--s3); background: var(--paper); border-top: 1px solid var(--line); scrollbar-width: thin; }
+  .minipal .sw { flex: none; width: 32px; height: 32px; }
+  .zoombox { top: calc(44px + var(--s2)); bottom: auto; right: var(--s2); }
   .panel.left { order: 2; border: 0; } .panel.right { order: 3; border: 0; }
   .bar { position: sticky; bottom: 0; order: 4; height: 30px; gap: var(--s3); overflow: hidden; }
   .bar .coords { min-width: 0; }
@@ -580,14 +588,17 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <button class="btn sprite-btn" id="docButton" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" title="Switch sprite (⌘K)">
       <img id="docThumb" alt="" width="20" height="20"><span id="docLabel">Sprite</span><kbd>⌘K</kbd>
     </button>
-    <button class="btn" id="newDoc">New sprite</button>
-    <button class="btn" id="importDoc" title="Open PNG files as a sprite">Import…</button>
+    <button class="btn quiet" id="addMenuBtn" data-icon="plus" aria-haspopup="menu" aria-expanded="false" aria-controls="addMenu" title="New sprite, or import a PNG">New</button>
+    <div class="menu" id="addMenu" role="menu" aria-label="New sprite" hidden>
+      <button role="menuitem" id="newDoc">New sprite…</button>
+      <button role="menuitem" id="importDoc" title="Open PNG files as a sprite">Import PNG…</button>
+    </div>
     <input type="file" id="importFile" accept="image/png" multiple hidden>
   </div>
   <div class="who">
     <ul class="people" id="people" aria-label="People here"></ul>
-    <label for="name">You are</label>
-    <input type="text" id="name" name="nickname" maxlength="40" autocomplete="nickname" spellcheck="false">
+    <label for="name" class="vh">Your name, shown to others here</label>
+    <input type="text" id="name" name="nickname" maxlength="40" autocomplete="nickname" spellcheck="false" hidden>
   </div>
 </header>
 
@@ -829,6 +840,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <p class="vh" id="cvHelp">Arrow keys move the cursor, Shift with an arrow moves 8 pixels. Space or Enter uses the current tool. For Line and Box, press Space at each end. Escape cancels.</p>
     <div class="refshelf" id="refShelf"></div>
   </div>
+  <div class="minipal swatches" id="miniPal" role="group" aria-label="Palette colours, quick pick"></div>
   <div class="viewbadge" id="viewBadge" hidden><span id="viewBadgeText" role="status"></span><button id="viewReset" title="Turn off flip, greyscale and squint">Reset view</button></div>
   <div class="zoombox" role="group" aria-label="Zoom">
     <button id="zoomOut" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−, or ⌘ scroll)">−</button>
@@ -1468,16 +1480,22 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 
   // ---- palette ----
   function renderPalette() {
-    const box = $('swatches'); box.innerHTML = '';
-    const mk = (s, colour, label) => {
-      const b = document.createElement('button');
-      b.className = 'sw' + (s === EMPTY ? ' clear' : ''); if (colour) b.style.background = colour;
-      b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', s === slot); b.title = label;
-      b.onclick = () => selectSlot(s);
-      box.appendChild(b);
-    };
-    doc.palette.forEach((c, i) => mk(i, c, `Colour ${i + 1}, ${c}`));
-    mk(EMPTY, null, 'Transparent');
+    // the panel's swatches, and the quick-pick strip under the mat on small screens
+    const had = document.activeElement && document.activeElement.classList.contains('sw') ? document.activeElement : null;
+    const refocus = had ? { box: had.parentElement.id, s: Number(had.dataset.s) } : null;
+    for (const box of [$('swatches'), $('miniPal')]) {
+      box.innerHTML = '';
+      const mk = (s, colour, label) => {
+        const b = document.createElement('button');
+        b.className = 'sw' + (s === EMPTY ? ' clear' : ''); if (colour) b.style.background = colour;
+        b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', s === slot); b.title = label; b.dataset.s = s;
+        b.onclick = () => selectSlot(s);
+        box.appendChild(b);
+      };
+      mk(EMPTY, null, 'Transparent (paints nothing, like the eraser)');  // first, so it never wraps alone onto a row
+      doc.palette.forEach((c, i) => mk(i, c, `Colour ${i + 1}, ${c}`));
+    }
+    if (refocus) $(refocus.box)?.querySelector(`[data-s="${refocus.s}"]`)?.focus();
     const c = colourOf(slot);
     $('slotName').textContent = slot === EMPTY ? 'Transparent' : `Colour ${slot + 1} of ${doc.palette.length}`;
     $('slotHex').textContent = c || 'Paints nothing';
@@ -2528,6 +2546,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 
   $('name').value = me;
   $('name').addEventListener('change', e => { me = e.target.value.trim() || 'Paul'; store.set('tandem.name', me); renderPeople(); });
+  function editName() { $('name').value = me; $('name').hidden = false; renderPeople(); $('name').focus(); $('name').select(); }
+  function doneName() { if ($('name').hidden) return; $('name').hidden = true; renderPeople(); $('people').querySelector('.me')?.focus(); }
+  $('name').addEventListener('blur', () => { $('name').dispatchEvent(new Event('change')); doneName(); });
+  $('name').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); $('name').blur(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('name').value = me; $('name').blur(); }
+  });
+  menu($('addMenuBtn'), $('addMenu'));
   $('agentsLink').textContent = location.origin + '/AGENTS.md';
   $('gridBtn').setAttribute('aria-pressed', showGrid);
   $('gridBtn').onclick = () => { showGrid = !showGrid; $('gridBtn').setAttribute('aria-pressed', showGrid); store.set('tandem.grid', showGrid ? '1' : '0'); draw(); drawRef(); };
@@ -2588,7 +2614,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         b.setAttribute('aria-label', following === n ? `Stop following ${n}` : `Follow ${n}`);
         b.onclick = () => { following = following === n ? null : n; note(following ? `Following ${n}. Press Escape or click again to stop.` : 'Stopped following.'); renderPeople(); };
         b.append(dot, s); li.appendChild(b);
-      } else li.append(dot, s);
+      } else {
+        // your own name: click to change it in place
+        const b = document.createElement('button'); b.className = 'follow me'; b.setAttribute('aria-label', `Your name is ${n}. Change it`); s.title = 'Change your name';
+        b.innerHTML = ''; b.append(dot, s); b.insertAdjacentHTML('beforeend', iconSvg(ICONS.pencil).replace('<svg', '<svg class="pen"'));
+        b.onclick = editName; li.hidden = !$('name').hidden; li.appendChild(b);
+      }
       box.appendChild(li);
     }
   }
