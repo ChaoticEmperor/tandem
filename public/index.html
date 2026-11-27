@@ -193,6 +193,7 @@ main > * { min-height: 0; }
 .help > summary:hover { color: var(--ink); }
 .help[open] > summary { color: var(--ink-2); margin-bottom: 4px; }
 .help > .hint + .hint { margin-top: 6px; }
+.help .hint b { color: var(--ink-2); font-weight: 700; }
 .hint a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--field); text-underline-offset: 2px; }
 .hint a:hover { text-decoration-color: var(--ink); }
 .toggle { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-s); min-height: 28px; }
@@ -456,7 +457,10 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .segmented .btn:last-child { border-radius: 0 var(--r-m) var(--r-m) 0; margin-left: -1px; }
 .segmented .btn:hover { z-index: 1; }
 .segmented .btn.on { background: var(--paper-2); border-color: var(--ink); z-index: 1; }
-.ck-run .btn.quiet { padding-inline: 6px; color: var(--ink-2); }
+/* the run buttons fill the row; Thresholds sits under them, its text on the panel's edge */
+.ck-run .segmented { flex: 1 1 100%; }
+.ck-run .segmented .btn { flex: 1 1 0; }
+.ck-run .btn.quiet { padding-inline: 6px; margin: -2px 0 -2px -6px; color: var(--ink-2); }
 .tune-form .ck-grid { margin-top: 2px; }
 .ck-seg { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .ck-lab { font-size: var(--t-xs); font-weight: 600; color: var(--muted); margin-right: 2px; }
@@ -1024,6 +1028,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <button class="icon-btn" id="clearLint" data-icon="x" aria-label="Clear the check results" title="Clear the results and the marks on the canvas"></button>
         </div>
         <p class="hint" id="ckApproval" hidden>Passing checks is not approval: look at it at 1×.</p>
+        <details class="help" id="ckHelp" hidden><summary>What the result means</summary>
+          <p class="hint"><b>Faults</b> are mistakes worth fixing. <b>Off-tick</b> frames last a time a 60 Hz screen cannot show evenly, so they stutter: give them whole ticks in the timeline. <b>Worth a look</b> are notes that may be on purpose.</p>
+          <p class="hint">The arrow is where the shading says the light comes from. <b>No clear light</b> means the shading does not point one way, or is too faint to tell.</p>
+        </details>
         <div class="ck-strip" id="ckStrip" role="group" aria-label="Frames: go to one and mark what the animation check found there" hidden></div>
         <div class="ck-list" id="lintList"></div>
         <div class="row" id="cmpRow" hidden>
@@ -2428,7 +2436,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     ck = null; lintMarks = []; clearTimeout(ckRerun);
     document.querySelectorAll('.segmented .btn').forEach(b => b.classList.remove('on'));
     $('lintList').innerHTML = ''; $('ckStrip').innerHTML = ''; $('ckStrip').hidden = true;
-    $('ckSumRow').hidden = true; $('ckApproval').hidden = true;
+    $('ckSumRow').hidden = true; $('ckApproval').hidden = true; $('ckHelp').hidden = true;
     frameBadges();
   }
   function setMarks() {
@@ -2529,7 +2537,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const words = `${faults ? `${faults} fault${faults === 1 ? '' : 's'}` : 'No faults'}${ticks ? `, ${ticks} off-tick` : ''}, ${look} worth a look`;
     $('ckSum').textContent = ck.mode === 'anim' ? `${words} (${r.frames} frames)` : `Frame ${r.frame + 1}: ${words}`;
     $('ckSumRow').hidden = false; $('ckSumRow').className = `ck-sum${faults ? ' faults' : ticks ? ' offtick' : ''}`;
-    $('ckSumRow').title = 'Faults are mistakes worth fixing; off-tick frames stutter on a 60 Hz screen (set ticks in the timeline); worth a look are notes that may be on purpose.';
+    $('ckHelp').hidden = false;
     document.querySelectorAll('.segmented .btn').forEach(b => b.classList.toggle('on', b.id === (ck.mode === 'anim' ? 'runAnim' : 'runLint')));
     if (ck.mode === 'anim') setLight(animLight()); else setLight(r.light);
     if (!ckApprovalShown) { $('ckApproval').hidden = false; ckApprovalShown = true; } else $('ckApproval').hidden = true;
