@@ -409,11 +409,14 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 /* zoom: a small paper tab on the mat's corner */
 .zoombox { position: absolute; right: var(--s3); bottom: calc(var(--tl-h, 72px) + var(--s3)); z-index: 4; display: flex; align-items: center; gap: 2px;
   padding: 3px; border-radius: var(--r-m); background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 6px 16px -6px rgba(0,0,0,.4); }
-.zoombox button { min-width: 30px; height: 30px; border: 0; border-radius: var(--r-s); background: transparent; font-weight: 700; font-size: 16px; color: var(--ink); }
+.zoombox button { min-width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-s); background: transparent; font-weight: 700; font-size: 16px; line-height: 1; color: var(--ink); }
 .zoombox button.txt { font-size: var(--t-xs); padding: 0 8px; }
-.zoombox button:hover { background: var(--paper-2); }
+.zoombox button:hover, .zoombox button[aria-expanded="true"] { background: var(--paper-2); }
 .zoombox input[type=range] { width: 96px; margin: 0 4px; }
-.zoombox output { min-width: 36px; text-align: center; font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* the zoom level is a button: it opens the whole-number presets */
+.zoombox .zval { min-width: 44px; padding: 0 6px; font-size: var(--t-xs); font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--btn-line); }
+.zoombox .zval:hover, .zoombox .zval[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--ink); }
+.zoombox .zsep { width: 1px; height: 18px; margin: 0 2px; background: var(--line); }
 
 /* preview: the sprite at real size, the size players will see */
 .preview { display: flex; gap: var(--s3); align-items: flex-end; flex-wrap: wrap; padding: var(--s3); border-radius: var(--r-m);
@@ -546,13 +549,18 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 /* menus: a small paper card under the button that opened it */
 .menu { position: fixed; z-index: 40; min-width: 168px; padding: 4px; display: flex; flex-direction: column; background: #fff; border-radius: var(--r-m);
   box-shadow: 0 0 0 1px var(--line), 0 12px 28px -8px rgba(0, 0, 0, .35); }
-.menu [role=menuitem] { position: relative; overflow: hidden; min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--r-s); background: none; text-align: left;
+.menu [role^=menuitem] { position: relative; overflow: hidden; min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--r-s); background: none; text-align: left;
   font-size: var(--t-s); font-weight: 600; color: var(--ink); white-space: nowrap; }
-.menu [role=menuitem]:hover, .menu [role=menuitem]:focus-visible { background: var(--paper-2); }
-.menu [role=menuitem]:focus-visible { outline-offset: -2px; box-shadow: none; }
-.menu [role=menuitem].danger-quiet { color: var(--danger); }
-.menu [role=menuitem].danger-quiet:hover { background: #f7e3e1; }
-.menu [role=menuitem].danger, .menu [role=menuitem].danger:hover { background: var(--danger); color: #fff; }
+.menu [role^=menuitem]:hover, .menu [role^=menuitem]:focus-visible { background: var(--paper-2); }
+.menu [role^=menuitem]:focus-visible { outline-offset: -2px; box-shadow: none; }
+.menu [role^=menuitem].danger-quiet { color: var(--danger); }
+.menu [role^=menuitem].danger-quiet:hover { background: #f7e3e1; }
+.menu [role^=menuitem].danger, .menu [role^=menuitem].danger:hover { background: var(--danger); color: #fff; }
+/* a choice of one (zoom presets): the current one carries a tick */
+#zoomMenu { min-width: 96px; }
+.menu [role=menuitemradio] { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.menu [role=menuitemradio]::before { content: ""; width: 10px; height: 6px; margin-top: -3px; border-left: 2px solid transparent; border-bottom: 2px solid transparent; transform: rotate(-45deg); }
+.menu [role=menuitemradio][aria-checked="true"]::before { border-color: var(--ink); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 
 /* ---- status bar ---- */
@@ -918,10 +926,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <button id="zoomOut" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−, or ⌘ scroll)">−</button>
     <input type="range" id="zoom" min="1" max="64" value="16" aria-label="Zoom level">
     <button id="zoomIn" aria-label="Zoom in" aria-keyshortcuts="+" title="Zoom in (+, or ⌘ scroll)">+</button>
-    <output id="zoomVal">16×</output>
+    <button class="txt zval" id="zoomVal" aria-haspopup="menu" aria-expanded="false" aria-controls="zoomMenu" title="Zoom level: pick a preset">16×</button>
+    <span class="zsep" aria-hidden="true"></span>
     <button id="zoomFit" class="txt" aria-keyshortcuts="0" title="Fit the sprite in the window (0)">Fit</button>
     <button id="zoomOne" class="txt" aria-keyshortcuts="1" title="Real size: one screen pixel per sprite pixel (1)">1:1</button>
   </div>
+  <div class="menu" id="zoomMenu" role="menu" aria-label="Zoom presets" hidden></div>
   <div class="timeline" role="group" aria-label="Frames">
     <div class="tl-row">
     <button class="btn play" id="play" data-icon="play" aria-pressed="false" aria-label="Play" aria-keyshortcuts="Enter" title="Play (Enter)"></button>
@@ -1797,7 +1807,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   const openMenus = new Set();
   function closeMenus(except) { for (const m of [...openMenus]) if (m.box !== except) m.close(); }
   function menu(btn, box) {
-    const items = () => [...box.querySelectorAll('[role=menuitem]')].filter(b => !b.disabled && !b.hidden);
+    const items = () => [...box.querySelectorAll('[role^=menuitem]')].filter(b => !b.disabled && !b.hidden);
     const m = { box, close(refocus) { if (box.hidden) return; box.hidden = true; btn.setAttribute('aria-expanded', 'false'); openMenus.delete(m); if (refocus) btn.focus(); } };
     const place = () => {
       const r = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
@@ -1814,7 +1824,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.close(true); }
       else if (e.key === 'Tab') m.close();
     });
-    box.addEventListener('click', e => { if (e.target.closest('[role=menuitem]')) m.close(true); });
+    box.addEventListener('click', e => { if (e.target.closest('[role^=menuitem]')) m.close(true); });
     return m;
   }
   document.addEventListener('click', () => closeMenus());
@@ -2696,6 +2706,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('zoomIn').onclick = () => zoomStep(1);
   $('zoomOut').onclick = () => zoomStep(-1);
   $('zoomOne').onclick = () => setZoom(1);
+  // presets: whole numbers people reach for; the menu is rebuilt on open so the current one is ticked
+  for (const z of [1, 2, 4, 8, 12, 16, 24, 32, 48, 64]) {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.textContent = `${z}×`; b.dataset.z = z;
+    b.onclick = () => setZoom(z); $('zoomMenu').appendChild(b);
+  }
+  $('zoomVal').addEventListener('click', () => { for (const b of $('zoomMenu').children) b.setAttribute('aria-checked', +b.dataset.z === cell); }, true);
+  menu($('zoomVal'), $('zoomMenu'));
   // ⌘ or Ctrl + scroll, and trackpad pinch (which browsers send as Ctrl + wheel)
   let wheelAcc = 0;
   // Caught on the whole page: a pinch over a side panel would otherwise zoom the browser's view, which
@@ -3078,7 +3095,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return Math.max(1, Math.min(64, Math.floor(avail / Math.max(W, H, 1))));
   }
   function layout() {
-    viewFilters(); $('zoom').value = cell; $('zoomVal').textContent = `${cell}×`;
+    viewFilters(); $('zoom').value = cell; $('zoomVal').textContent = `${cell}×`; $('zoomVal').setAttribute('aria-label', `Zoom ${cell}×, choose a preset`);
     const dpr = window.devicePixelRatio || 1;
     cv.width = W * cell * dpr; cv.height = H * cell * dpr;
     cv.style.width = W * cell + 'px'; cv.style.height = H * cell + 'px';
