@@ -61,7 +61,7 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `anim.gif?scale=` | The animation as a GIF (drafts left out) |
 | `canvas` | JSON: `width`, `height`, `version`, `palette`, `locked`, `layers`, `frames` (with each layer's cel), and `pixels` / `rows` for frame 0 flattened |
 | `presence` | Who is active and where |
-| `events` | Server-Sent Events: `reset`, `op`, `palette`, `presence`, `docs`, `refs` |
+| `events` | Server-Sent Events: `reset`, `op`, `palette`, `presence`, `docs`, `refs`, `notes` |
 | `/api/refs` | The project's reference library: `[{name, url, bytes, measureOnly}]`. A sprite's own references are `refs` in `canvas`; attach with `POST refs {"add": name}` |
 | `/api/refs/<name>/palette?cell=&index=` | The reference's distinct colours (or one cell's), commonest first: `{colours: [{hex, count, share}], total, notes}` |
 | `activity` | This sprite's recent edits: who did what, and when |
@@ -124,7 +124,7 @@ These measure craft, not taste: a sheet can pass every check and still be wrong.
 | `rect` | `{"x", "y", "w", "h", "color", "outline": false}` |
 | `line` | `{"x0", "y0", "x1", "y1", "color"}` |
 | `ellipse` | `{"x", "y", "w", "h", "color", "filled": false}` an ellipse filling that box, one-pixel outline |
-| `fill` | `{"x", "y", "color", "mode"}`: `touching` (default), `diagonal` (corners too) or `all` (every pixel of that colour on the layer). With `"dither": {"a", "b", "level", "matrix": 4}` instead of `color`, the region gets an ordered Bayer mix: `level` 0 is all `a`, 16 all `b` (64 for `matrix: 8`); 8 of 16 is a checkerboard |
+| `fill` | `{"x", "y", "color", "mode"}`: `touching` (default), `diagonal` (corners too) or `all` (every pixel of that colour on the layer). With `"dither": {"a", "b", "level", "matrix": 4}` instead of `color`, the region gets an ordered Bayer mix: `level` 0 is all `a`, 16 all `b` (64 for `matrix: 8`); 8 of 16 is a checkerboard. With `"pattern": {"cells": [[0, 1], [1, 0]], "colors": [a, b]}` the region is tiled with that pattern instead: a cell's number picks from `colors` (up to 16; tiles up to 32×32; rows may be strings like `"0110"`), or `"pattern": {"name": "checker", "colors": [a, b]}` for a built-in tile: `checker`, `25`, `lines-h`, `lines-v`, `diagonal`, `dots`, `crosshatch` (their 1s take `b`). The tile is anchored at the canvas's 0,0, so neighbouring fills line up. A cell of `null`, `-1` or `"."`, or a colour given as `"keep"`, leaves that pixel alone; a colour of `null` clears it |
 | `gradient` | `{"x", "y", "w", "h", "a", "b", "direction", "matrix": 4, "only"?}`: a dithered gradient across the box, `a` at the start (`direction` `down`, `up`, `right` or `left`). `"colors": [c0, c1, c2]` dithers through several. `"only": "painted"` keeps the layer's empty pixels empty, to shade a shape. A colour may be `null`, to fade out by dither instead of alpha |
 | `undo` / `redo` | `{}` undoes or redoes your own last edit: pixels, a palette change, or a frame change (one `frames` request, or the loop setting). Pixels painted over since are left alone; a new edit ends your redo trail. **When someone else has changed that frame since,** an undo or redo that would delete a frame (undoing an add, redoing a remove) is refused if another person has painted, timed or moved that frame since, and one that would put back timing or the loop is refused if the value is no longer what your step left. A refusal changes nothing, answers `changed: 0` with a `reason`, and drops that step, so the next undo goes on to your edit before it. Moves never refuse. History, removed frames included, survives a restart (the newest removed frames up to about 2M pixels are kept) |
 | `palette` (ramp, swap) | `{"ramp": {"base": "#hex" or slot, "steps": 5, "lightness"?: [lo, hi], "step"?: 0.12, "hueShift"?: 20, "chroma"?: "taper", "insert"?: true}}`: an **OKLCH ramp**, dark to light, with even lightness steps. Without `lightness` the base is one of the steps, exactly; with it the steps span lo..hi (0..1 or 0..100) in the base's hue. `hueShift` turns shadows toward blue and highlights toward yellow-orange by up to that many degrees; `chroma` `taper` (default) lowers chroma toward the ends, `flat` keeps it. Out-of-gamut colours lose chroma, never lightness or hue. Returns `ramp.colors` and each step's L, C, h; changes nothing unless `insert` (then darks go before the base and lights after it, and `ramp.slots` says where). `{"swap": {"from": [slots], "to": ["#hex"...]}}` recolours slots in place (one undo step); add `"copy": true` or `"copy": "Name"` to make a new sprite instead |
@@ -134,6 +134,12 @@ These measure craft, not taste: a sheet can pass every check and still be wrong.
 | `canvas` | `{"width", "height", "keep": true}` resizes. Without `keep` it clears the sprite for everyone: ask first |
 | `presence` | `{"x", "y"}` shows your cursor without painting; `"sel": {"x", "y", "w", "h"}` shows a selection box, plus `"rle"` for a lasso or wand shape (run lengths over the box, row by row, starting with an unselected run; at most 4000 runs) |
 | `settings` | `{"grid": 16}` sets the sprite's tile size (0 turns it off); `canvas.txt` and `canvas` report it. Keep tiles and parts on its lines |
+
+**Only over one colour:** every paint route (and every op in `batch`) takes `"onlyOver"`: a palette
+slot, a `#hex` already in the palette, or `"empty"`. The edit then changes only pixels of the target
+layer that have that colour now, so you can recolour, shade or texture one area without touching its
+neighbours (`{"op": "rect", ..., "onlyOver": 3}` over a whole sprite repaints just slot 3). A colour not
+in the palette is refused and nothing is painted.
 
 **Masks (selections):** every paint call above, and each `batch` op, takes an optional `"mask"`
 that clips it to some pixels, as a lasso or wand selection does in the page: a list of `[x, y]`
@@ -146,15 +152,34 @@ empty list paints nothing; a malformed entry is refused (400) and nothing is pai
 {"op": "fill", "x": 4, "y": 4, "color": 3, "mask": [[2, 2, 6, 3], [3, 5], [4, 5]]}
 ```
 
+`mask` and `onlyOver` combine: a pixel changes only if it is in the mask and has that colour now.
+
 Every paint returns `{"ok": true, "changed": <pixels>, "version": <n>}`; an error returns
 `{"error": "…"}` saying what to change.
+
+## Notes (review comments)
+
+Each sprite has a notes list shared live with everyone: short comments with author and time, optionally
+pinned to a pixel of a frame, which shows a marker on the canvas. **Leave review comments here** rather
+than painting marks on the art: pin each one to the pixel it is about, and resolve your own when fixed.
+
+| Call | What it does |
+|---|---|
+| `GET notes` | `{notes: [{id, text, author, at, pin: {x, y, frame} or null, resolved, resolvedBy?, resolvedAt?}]}`, oldest first. `canvas` carries the same list |
+| `POST notes` `{"add": {"text", "x"?, "y"?, "frame"?}}` | Adds a note (500 characters at most), pinned when `x` and `y` are given (frame 0 unless `frame`). `{"add": "text"}` is the short form. The pin keeps to its frame when frames move; `frame` is `null` if that frame was removed |
+| `POST notes` `{"resolve": id}` | Marks it resolved (`"resolved": false` reopens it) |
+| `POST notes` `{"delete": id}` | Removes it |
+
+Every change sends the SSE event `notes` (`{notes, author}`) and a line in `activity`. Notes are saved with
+the sprite and are not undo steps. A sprite keeps 300 notes; the oldest resolved one makes room.
 
 ## The MCP server
 
 `mcp/server.js` gives any MCP client Tandem as typed tools (`tandem_read`, `tandem_view` returns
 an image, `tandem_paint_rows`, `tandem_shape`, `tandem_palette`, `tandem_layers`, `tandem_frames`,
-`tandem_lint`, `tandem_compare`, `tandem_diff`, `tandem_ref_palette`, `tandem_view_reference`, `tandem_import`, `tandem_export`, `tandem_variant` …;
-ramps, audit and swap are `tandem_palette` actions, dither fill and gradient are `tandem_shape`, ticks and loop
+`tandem_lint`, `tandem_compare`, `tandem_diff`, `tandem_ref_palette`, `tandem_view_reference`, `tandem_import`, `tandem_export`, `tandem_variant`,
+`tandem_notes` …; ramps, audit and swap are `tandem_palette` actions, dither fill, pattern fill and gradient are
+`tandem_shape` (every paint tool takes `onlyOver`), ticks and loop
 are `tandem_frames`, godot and preview are `tandem_export` kinds). It is registered for
 Claude at user level as `tandem`; elsewhere:
 
@@ -183,6 +208,11 @@ bin/tandem palette audit                       # OKLCH per colour, even or uneve
 bin/tandem variant "Courier red" 3=#a03030     # recoloured copy; prints its id
 bin/tandem gradient 0 0 16 8 2 5 --dir right   # dithered gradient between slots 2 and 5
 bin/tandem frames ticks 0 8; bin/tandem loop once
+bin/tandem rect 0 0 32 32 5 --only-over 3          # repaint only the pixels that are slot 3
+bin/tandem pattern 4 4 checker 2 5                  # pattern fill (checker, 25, lines-h, lines-v, diagonal, dots, crosshatch)
+bin/tandem pattern 4 4 0110,1001 2 keep             # or your own tile rows
+bin/tandem note add "Outline gap" --at 12,7 --frame 2   # a review comment pinned to a pixel
+bin/tandem notes; bin/tandem note resolve <id>
 bin/tandem export godot ~/game/art/courier --scale 2  # sheet (extruded 1 px) + .tres + README-godot.txt
 bin/tandem import hero-sheet.png --size 32x32   # PNG or sheet -> new sprite; prints its id
 bin/tandem diff fox-run.png --cell 24x24 --index 3 --frame 3 --png diff.png   # pixel diff, red marks

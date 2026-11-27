@@ -70,6 +70,16 @@ test('mask: rows, pixels and batch ops honour it; an empty mask paints nothing',
   assert.equal((await rows(id))[3], '......a.');
 });
 
+test('mask and onlyOver combine: a pixel changes only inside the mask and over that colour', async () => {
+  const id = await sprite('Mask only');
+  await post(`/api/d/${id}/rows`, { rows: ['aaaa....', 'aaaa....'] });
+  const r = await post(`/api/d/${id}/rect`, { x: 0, y: 0, w: 8, h: 2, color: 1, onlyOver: 0, mask: [[2, 0, 6, 2]] });
+  assert.equal(r.body.changed, 4, 'columns 2-3 are both slot 0 and in the mask');
+  assert.deepEqual((await rows(id)).slice(0, 2), ['aabb....', 'aabb....']);
+  const f = await post(`/api/d/${id}/fill`, { x: 7, y: 0, color: 0, onlyOver: 'empty', mask: [[6, 0, 2, 1]] });
+  assert.equal(f.body.changed, 2);
+});
+
 test('mask: a bad entry is refused with a reason and nothing is painted', async () => {
   const id = await sprite('Mask bad');
   for (const mask of ['x', [[1]], [[0, 0, 0, 2]], [[0.5, 1]], [null]]) {

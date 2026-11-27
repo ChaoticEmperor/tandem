@@ -32,8 +32,9 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Mirror drawing (horizontal, vertical, both)
 - [x] Line snapping to clean slopes (1:1, 2:1, 1:2, straight); Shift squares boxes and ellipses
 - [x] Ellipse, filled box and ellipse; fill options (touching, diagonal, every pixel of a colour)
-- [x] Dither brush; shading tool that steps along the palette (pattern fill still to do)
-- [ ] Brush sizes; colour-mask painting (only over one colour)
+- [x] Dither brush; shading tool that steps along the palette; pattern fill (built-in tiles or the selection)
+- [x] Brush sizes (1–8 px, square or round); colour-mask painting (only over one colour), `onlyOver` for agents
+- [x] Notes: short shared comments per sprite, pinnable to a pixel (markers on the canvas); CLI `notes`, MCP `tandem_notes`
 - [x] Ramp maker with hue shift; OKLCH ramps with even lightness and a greyscale check; palette swap and recoloured variants
 - [x] Ordered (Bayer 2/4/8) dither fill and dithered gradients; the dither brush has 12/25/50/75% patterns
 - [x] Frame timing in 60 Hz ticks; loop / pingpong / once per sprite, in sheet.json, the GIF and Godot

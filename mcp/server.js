@@ -26,7 +26,7 @@ async function http(method, route, body, raw) {
 const D = (sprite, route) => `/api/d/${encodeURIComponent(sprite)}/${route}`;
 const q = o => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== false) p.set(k, v === true ? '' : String(v)); const s = p.toString(); return s ? '?' + s : ''; };
 const who = a => ({ author: a.author || AUTHOR });
-const target = a => ({ ...(a.layer !== undefined ? { layer: a.layer } : {}), ...(a.frame !== undefined ? { frame: a.frame } : {}), ...(a.draft ? { draft: true } : {}), ...(a.mask ? { mask: a.mask } : {}) });
+const target = a => ({ ...(a.layer !== undefined ? { layer: a.layer } : {}), ...(a.frame !== undefined ? { frame: a.frame } : {}), ...(a.draft ? { draft: true } : {}), ...(a.onlyOver !== undefined && a.onlyOver !== null ? { onlyOver: a.onlyOver } : {}), ...(a.mask ? { mask: a.mask } : {}) });
 const text = t => ({ content: [{ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t, null, 1) }] });
 const image = buf => ({ content: [{ type: 'image', data: buf.toString('base64'), mimeType: 'image/png' }] });
 
@@ -37,6 +37,7 @@ const where = {
   layer: { type: ['integer', 'string'], description: 'Layer index (0 = bottom), id or name. Default: the top layer.' },
   frame: { type: 'integer', description: 'Frame index from 0. Default 0.' },
   draft: { type: 'boolean', description: 'Paint into your own draft layer, which the person accepts or rejects.' },
+  onlyOver: { type: ['string', 'integer'], description: 'Change only pixels of the target layer that have this colour now: a palette slot, a #hex in the palette, or "empty".' },
   author: { type: 'string', description: 'Your name, shown to the person. Default from TANDEM_AUTHOR.' },
   mask: { type: 'array', items: { type: ['array', 'object'] }, description: 'Clip the paint to these pixels, as a selection does: [x, y] pixels, [x, y, w, h] rects or {x, y, w, h}. A fill stays inside it.' },
 };
@@ -65,15 +66,25 @@ const TOOLS = [
   { name: 'tandem_set_pixels', description: 'Set individual pixels: a list of [x, y, colour].',
     inputSchema: { type: 'object', required: ['sprite', 'pixels'], properties: { ...sprite, pixels: { type: 'array', items: { type: 'array' } }, ...where } },
     run: async a => text(await http('POST', D(a.sprite, 'pixels'), { pixels: a.pixels, ...target(a), ...who(a) })) },
-  { name: 'tandem_shape', description: 'Draw a shape. rect: x, y, w, h, outline. line: x0, y0, x1, y1. ellipse: x, y, w, h, filled. fill: x, y, mode (touching | diagonal | all); give a and b (and level, matrix) instead of color for an ordered Bayer dither fill (level 0 = all a .. matrix² = all b; 8 of 16 is a checkerboard). gradient: x, y, w, h, a and b (or colors: a list), direction (down | up | right | left), matrix, only ("painted" keeps empty pixels empty): a dithered gradient, the pixel-art way to fade or shade without new colours.',
+  { name: 'tandem_shape', description: 'Draw a shape. rect: x, y, w, h, outline. line: x0, y0, x1, y1. ellipse: x, y, w, h, filled. fill: x, y, mode (touching | diagonal | all); give a and b (and level, matrix) instead of color for an ordered Bayer dither fill (level 0 = all a .. matrix² = all b; 8 of 16 is a checkerboard). gradient: x, y, w, h, a and b (or colors: a list), direction (down | up | right | left), matrix, only ("painted" keeps empty pixels empty): a dithered gradient, the pixel-art way to fade or shade without new colours. fill with pattern {cells: rows of colour indexes, colors: [a, b, ...]} tiles the region (anchored at 0,0; a "." / null cell or a "keep" colour leaves the pixel alone). Every shape takes onlyOver to change just the pixels of one colour.',
     inputSchema: { type: 'object', required: ['sprite', 'shape'], properties: { ...sprite, shape: { enum: ['rect', 'line', 'ellipse', 'fill', 'gradient'] }, color: colour,
       x: N, y: N, w: N, h: N, x0: N, y0: N, x1: N, y1: N, outline: B, filled: B, mode: { enum: ['touching', 'diagonal', 'all'] },
       a: colour, b: colour, colors: { type: 'array', items: colour }, level: { type: 'integer', description: 'Dither fill: how much of b, 0 to matrix² (16 for 4x4)' },
-      matrix: { enum: [2, 4, 8], description: 'Bayer matrix size, default 4' }, direction: { enum: ['down', 'up', 'right', 'left'] }, only: { enum: ['painted'] }, ...where } },
+      matrix: { enum: [2, 4, 8], description: 'Bayer matrix size, default 4' }, direction: { enum: ['down', 'up', 'right', 'left'] }, only: { enum: ['painted'] },
+      pattern: { type: 'object', description: 'Fill: {cells: [[0, 1], [1, 0]] or ["01", "10"], colors: [a, b]}', properties: { cells: { type: 'array' }, colors: { type: 'array', items: { type: ['string', 'integer', 'null'] } } } }, ...where } },
     run: async a => {
       const { sprite: s, shape, a: ca, b: cb, level, matrix, ...rest } = a;
       const body = shape === 'fill' && ca !== undefined ? { ...rest, dither: { a: ca, b: cb, level, matrix } } : shape === 'gradient' ? { ...rest, a: ca, b: cb, matrix } : rest;
       return text(await http('POST', D(s, shape), { ...body, ...target(a), ...who(a) }));
+    } },
+  { name: 'tandem_notes', description: "A sprite's shared notes: short comments with author and time, optionally pinned to a pixel (x, y, frame) so a marker shows on the canvas. Use them for review comments instead of painting marks: pin each to the pixel it is about. Actions: list; add {text, x?, y?, frame?}; resolve {id}; reopen {id}; delete {id}.",
+    inputSchema: { type: 'object', required: ['sprite', 'action'], properties: { ...sprite, action: { enum: ['list', 'add', 'resolve', 'reopen', 'delete'] }, id: S, text: S, x: N, y: N, frame: N, author: S } },
+    run: async a => {
+      if (a.action === 'list') return text((await http('GET', D(a.sprite, 'notes'))).notes);
+      const body = a.action === 'add' ? { add: { text: a.text, ...(a.x !== undefined ? { x: a.x, y: a.y, frame: a.frame } : {}) } }
+        : a.action === 'delete' ? { delete: a.id } : { resolve: a.id, resolved: a.action === 'resolve' };
+      const j = await http('POST', D(a.sprite, 'notes'), { ...body, ...who(a) });
+      return text(j.note);
     } },
   { name: 'tandem_undo', description: 'Undo your own last edit on a sprite (or redo with redo: true).', inputSchema: { type: 'object', required: ['sprite'], properties: { ...sprite, redo: B, author: S } },
     run: async a => text(await http('POST', D(a.sprite, a.redo ? 'redo' : 'undo'), who(a))) },

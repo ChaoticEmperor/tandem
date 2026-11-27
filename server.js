@@ -77,7 +77,7 @@ function slug(name) {
   return id;
 }
 function makeDoc(src) {
-  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid, loop } = src;
+  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid, loop, notes } = src;
   checkSize(width, height);
   let { layers, frames } = src;
   if (!layers || !frames) { // a single-layer sprite from before layers existed
@@ -88,7 +88,7 @@ function makeDoc(src) {
     id, name: String(name || id).slice(0, 60), width, height,
     palette: (palette || DEFAULT_PALETTE).slice(0, MAX_COLOURS), locked: !!locked,
     layers, frames, version: version || 0, updatedAt: updatedAt || Date.now(),
-    grid: Number.isInteger(grid) ? grid : 0, loop: exporter.LOOPS.includes(loop) ? loop : null, refs: Array.isArray(refs) ? refs : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
+    grid: Number.isInteger(grid) ? grid : 0, loop: exporter.LOOPS.includes(loop) ? loop : null, refs: Array.isArray(refs) ? refs : [], notes: Array.isArray(notes) ? notes.slice(-MAX_NOTES) : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
     history: [], redo: new Map(), seq: 0, clients: new Set(), presence: new Map(), saveTimer: null,
   };
   docs.set(id, doc);
@@ -109,8 +109,8 @@ function writeNow(doc) {
   fs.writeFileSync(hfile + '.tmp', JSON.stringify({ history, redo, seq: doc.seq }));
   fs.renameSync(hfile + '.tmp', hfile);
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
-  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop } = doc;
-  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop }));
+  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes } = doc;
+  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes }));
   fs.renameSync(tmp, file);
 }
 function loadAll() {
@@ -319,6 +319,8 @@ function maskOf(doc, m) {
 }
 // Runs a paint op with its mask: the op sees target.mask (fill keeps inside it), then every write
 // outside the mask is dropped.
+// mask and onlyOver both clip: paintOp keeps writes over the onlyOver colour, maskedFn those in the mask.
+const maskedFn = fn => (doc, b, target) => maskedOp(doc, fn, b, target);
 function maskedOp(doc, fn, b, target) {
   const mask = maskOf(doc, b.mask), writes = fn(doc, b, { ...target, mask });
   if (mask) for (const i of writes.keys()) if (!mask[i]) writes.delete(i);
@@ -368,12 +370,16 @@ const ops = {
   fill(doc, b, target) {
     const { x, y } = b, w = new Map();
     if (!inBounds(doc, x, y)) throw httpError(400, 'The fill point is outside the canvas.');
-    const dz = b.dither ? ditherSpec(doc, b.dither) : null, s = dz ? null : slotOf(doc, b.color ?? b.colour);
+    const pt = b.pattern ? patternSpec(doc, b.pattern) : null;
+    const dz = !pt && b.dither ? ditherSpec(doc, b.dither) : null, s = dz || pt ? null : slotOf(doc, b.color ?? b.colour);
     const src = celOf(doc, target.frame, target.layer, false) || new Array(doc.width * doc.height).fill(EMPTY);
     const W = doc.width;
-    if (!dz && src[y * W + x] === s) return w;
-    for (const i of fillRegion(src, W, x, y, b.mode, target.mask))
-      w.set(i, dz ? (colour.ditherOn(dz.m, i % W, Math.floor(i / W), dz.level) ? dz.b : dz.a) : s);
+    if (!dz && !pt && src[y * W + x] === s) return w;
+    for (const i of fillRegion(src, W, x, y, b.mode, target.mask)) {
+      const px = i % W, py = Math.floor(i / W);
+      if (pt) { const v = pt.at(px, py); if (v !== KEEP) w.set(i, v); continue; }
+      w.set(i, dz ? (colour.ditherOn(dz.m, px, py, dz.level) ? dz.b : dz.a) : s);
+    }
     return w;
   },
   // A dithered gradient across a box: {x, y, w, h, a, b (or colors: [...]), direction, matrix, only}.
@@ -448,6 +454,54 @@ function fillRegion(src, W, x, y, mode, mask) {
     }
   }
   return out;
+}
+// {cells: [[0, 1], [1, 0]] or ["01", "10"], colors: [a, b, ...]} -> a tile anchored at the canvas
+// origin (so neighbouring fills line up). A cell value picks a colour from colors; null, -1 or "."
+// leaves that pixel alone, and so does a colour given as "keep". A colour may be null to clear.
+const KEEP = -2, MAX_TILE = 32, MAX_PATTERN_COLOURS = 16;
+// The built-in tiles (the page offers the same ones): 1 is colors[1], 0 is colors[0].
+const PATTERNS = {
+  checker: ['01', '10'], 25: ['10', '00'], 'lines-h': ['1', '0'], 'lines-v': ['10'],
+  diagonal: ['1000', '0100', '0010', '0001'], dots: ['1000', '0000', '0010', '0000'], crosshatch: ['1001', '0110', '0110', '1001'],
+};
+function patternSpec(doc, p) {
+  const how = `pattern needs {cells: rows of colour indexes (e.g. [[0, 1], [1, 0]] or ["01", "10"]), colors: [a, b, ...]}, or {name: ${Object.keys(PATTERNS).join(' | ')}, colors: [a, b]}`;
+  if (p && typeof p === 'object' && p.name !== undefined && p.cells === undefined) {
+    if (!PATTERNS[p.name]) throw httpError(400, `No built-in pattern "${p.name}": ${Object.keys(PATTERNS).join(', ')}.`);
+    p = { ...p, cells: PATTERNS[p.name] };
+  }
+  if (!p || typeof p !== 'object' || !Array.isArray(p.cells) || !Array.isArray(p.colors)) throw httpError(400, how + '.');
+  if (!p.colors.length || p.colors.length > MAX_PATTERN_COLOURS) throw httpError(400, `pattern colors is a list of 1 to ${MAX_PATTERN_COLOURS} colours.`);
+  const slots = p.colors.map(c => (c === 'keep' ? KEEP : slotOf(doc, c)));
+  const rows = p.cells.map(r => (typeof r === 'string' ? [...r].map(ch => (ch === '.' ? null : /^[0-9]$/.test(ch) ? Number(ch) : ch)) : r));
+  const h = rows.length, w = h ? (Array.isArray(rows[0]) ? rows[0].length : 0) : 0;
+  if (!h || !w || h > MAX_TILE || w > MAX_TILE) throw httpError(400, `pattern cells is 1 to ${MAX_TILE} rows of 1 to ${MAX_TILE} cells.`);
+  for (const r of rows) {
+    if (!Array.isArray(r) || r.length !== w) throw httpError(400, 'Every row of pattern cells has the same length.');
+    for (const v of r) if (!(v === null || v === -1 || (Number.isInteger(v) && v >= 0 && v < slots.length)))
+      throw httpError(400, `pattern cell ${JSON.stringify(v)} is not a colour index: use 0 to ${slots.length - 1}, or null / "." to leave the pixel alone.`);
+  }
+  return { w, h, at: (x, y) => { const v = rows[y % h][x % w]; return v === null || v === -1 ? KEEP : slots[v]; } };
+}
+// onlyOver: a slot, "#hex" already in the palette, or "empty": paint changes only pixels of the
+// target layer that have that colour now. Used by every paint route, like a colour mask.
+function onlyOverSlot(doc, v) {
+  if (typeof v === 'number') {
+    if (!Number.isInteger(v) || v < -1 || v >= doc.palette.length) throw httpError(400, `onlyOver: palette slot ${v} does not exist (the palette has ${doc.palette.length}).`);
+    return v;
+  }
+  if (v === 'empty' || v === 'none' || v === 'transparent') return EMPTY;
+  const hex = color(v);
+  const i = hex === null ? EMPTY : doc.palette.indexOf(hex);
+  if (i < 0 && hex !== null) throw httpError(400, `onlyOver: ${hex} is not in the palette, so no pixel has it. Give a palette slot, a palette colour, or "empty".`);
+  return i;
+}
+function paintOp(doc, b, target, fn) {
+  if (b.onlyOver === undefined || b.onlyOver === null) return fn(doc, b, target);
+  const want = onlyOverSlot(doc, b.onlyOver), writes = fn(doc, b, target); // checked first, so a bad mask paints nothing
+  const cel = celOf(doc, target.frame, target.layer, false);
+  for (const i of [...writes.keys()]) if ((cel ? cel[i] : EMPTY) !== want) writes.delete(i);
+  return writes;
 }
 // {a, b, level, matrix} -> slots and a Bayer matrix; level runs 0..matrix² (16 for the 4x4).
 function ditherSpec(doc, d) {
@@ -881,6 +935,52 @@ function record(doc, author, text) {
 }
 const OP_WORDS = { gradient: 'drew a gradient', stroke: 'painted', shade: 'shaded', move: 'moved a selection', pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', ellipse: 'drew an ellipse', undo: 'undid an edit', redo: 'redid an edit' };
 
+// ---------- notes: short shared comments on a sprite, optionally pinned to a pixel of a frame ----------
+// Kept with the sprite (not undo steps). A pin stores the frame's id, so moving frames keeps it on
+// the right one; the frame index is worked out when the notes are sent (null if that frame is gone).
+const MAX_NOTES = 300, NOTE_CHARS = 500;
+function notesOf(doc) {
+  return doc.notes.map(n => ({ ...n, pin: n.pin ? { x: n.pin.x, y: n.pin.y, frame: (i => (i < 0 ? null : i))(doc.frames.findIndex(f => f.id === n.pin.frameId)), frameId: n.pin.frameId } : null }));
+}
+function noteOp(doc, b, author) {
+  const find = id => { const n = doc.notes.find(x => x.id === id); if (!n) throw httpError(404, `No note ${JSON.stringify(id)} on this sprite. GET notes lists them.`); return n; };
+  let note = null, words;
+  if (b.add !== undefined) {
+    const a = typeof b.add === 'string' ? { text: b.add } : b.add || {};
+    const textIn = String(a.text ?? '').trim();
+    if (!textIn) throw httpError(400, 'A note needs text: {"add": {"text": "...", "x"?, "y"?, "frame"?}}.');
+    if (textIn.length > NOTE_CHARS) throw httpError(400, `A note is at most ${NOTE_CHARS} characters; this one has ${textIn.length}. Split it, or say less.`);
+    let pin = null;
+    if (a.x !== undefined || a.y !== undefined) {
+      const x = Number(a.x), y = Number(a.y);
+      if (!inBounds(doc, x, y)) throw httpError(400, `A pin is a pixel inside the ${doc.width}x${doc.height} sprite: whole numbers x 0-${doc.width - 1}, y 0-${doc.height - 1}.`);
+      pin = { x, y, frameId: findFrame(doc, a.frame).id };
+    }
+    if (doc.notes.length >= MAX_NOTES) {
+      const old = doc.notes.findIndex(n => n.resolved);
+      if (old < 0) throw httpError(409, `This sprite has ${MAX_NOTES} open notes. Resolve or delete some first.`);
+      doc.notes.splice(old, 1); // the oldest resolved note makes room
+    }
+    note = { id: newId('n'), text: textIn, author, at: Date.now(), pin, resolved: false };
+    doc.notes.push(note);
+    words = pin ? `left a note at ${pin.x}, ${pin.y}` : 'left a note';
+  } else if (b.resolve !== undefined) {
+    note = find(b.resolve);
+    const on = b.resolved !== false;
+    Object.assign(note, on ? { resolved: true, resolvedBy: author, resolvedAt: Date.now() } : { resolved: false, resolvedBy: undefined, resolvedAt: undefined });
+    words = on ? `resolved ${note.author === author ? 'their' : `${note.author}'s`} note` : 'reopened a note';
+  } else if (b.delete !== undefined) {
+    note = find(b.delete);
+    doc.notes = doc.notes.filter(n => n !== note);
+    words = 'deleted a note';
+  } else throw httpError(400, 'notes takes {"add": {"text", "x"?, "y"?, "frame"?}}, {"resolve": id, "resolved"?: false} or {"delete": id}.');
+  record(doc, author, words);
+  doc.updatedAt = Date.now(); save(doc);
+  const list = notesOf(doc);
+  broadcast(doc, 'notes', { notes: list, author });
+  return { note: list.find(n => n.id === note.id) || { ...note, deleted: true }, notes: list };
+}
+
 // ---------- presence + events ----------
 function touch(doc, author, i, kind, extra = {}) {
   const old = doc.presence.get(author) || {};
@@ -914,7 +1014,7 @@ function rowsOf(doc, slots) {
 function state(doc) {
   const flat = composite(doc, doc.frames[0]), lp = exporter.loopOf(doc);
   return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt,
-    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, ...lp,
+    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, notes: notesOf(doc), ...lp,
     loopWarning: exporter.loopWarning(doc.name, lp.loop), // a mode against the animation rule (a walk that ping-pongs)
     frames: doc.frames.map(f => ({ ...f, ticks: exporter.ticksOf(f) })),
     pixels: flat, rows: rowsOf(doc, flat) }; // pixels/rows: frame 0, all visible layers
@@ -1186,6 +1286,7 @@ async function docRoute(req, res, url, doc, route) {
       return send(res, 200, { locked: doc.locked, ...colour.audit(doc.palette, ramps) });
     }
     if (route === 'activity') return send(res, 200, doc.activity);
+    if (route === 'notes') return send(res, 200, { notes: notesOf(doc) });
     if (route === 'lint' || route === 'anim-lint') {
       const q = url.searchParams, num = k => (q.has(k) ? Number(q.get(k)) : undefined), eo = { ...engineer.optionsFrom(q), dark: darkArg(url) };
       const lintOf = slots => engineer.merge(check.lint(slots, doc.width, doc.height, doc.palette, { flat: num('flat'), dark: darkArg(url), hole: num('hole'), doubles: doublesArg(q) }), engineer.lint(slots, doc.width, doc.height, doc.palette, eo), q.get('checks'));
@@ -1266,6 +1367,7 @@ async function docRoute(req, res, url, doc, route) {
       structureChanged(doc, author, 'refs');
       return send(res, 200, { ok: true, refs: doc.refs });
     }
+    if (route === 'notes') return send(res, 200, { ok: true, ...noteOp(doc, b, author) });
     if (route === 'layers') return send(res, 200, { ok: true, ...layerOp(doc, b, author) });
     if (route === 'frames') return send(res, 200, { ok: true, ...frameOp(doc, b, author) });
     if (route === 'undo') return send(res, 200, { ok: true, ...undo(doc, author) });
@@ -1285,20 +1387,20 @@ async function docRoute(req, res, url, doc, route) {
         const fn = ops[o.op];
         if (!fn) throw httpError(400, `batch op ${n}: "${o.op}" is not a paint op (pixels, rows, rect, line, ellipse, fill, gradient). Ops before it were applied.`);
         const t = resolveTarget(doc, o, author);
-        results.push(commit(doc, author, t, maskedOp(doc, fn, o, t), o.op));
+        results.push(commit(doc, author, t, paintOp(doc, o, t, maskedFn(fn)), o.op));
       }
       return send(res, 200, { ok: true, results });
     }
     if (ops[route]) {
       const target = resolveTarget(doc, b, author);
       const label = route === 'pixels' && ['stroke', 'shade', 'move'].includes(b.label) ? b.label : route;
-      return send(res, 200, { ok: true, ...commit(doc, author, target, maskedOp(doc, ops[route], b, target), label) });
+      return send(res, 200, { ok: true, ...commit(doc, author, target, paintOp(doc, b, target, maskedFn(ops[route])), label) });
     }
   }
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['batch', 'godot.tres', 'preview.png', 'variant', 'gradient', 'lint', 'anim-lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['notes', 'batch', 'godot.tres', 'preview.png', 'variant', 'gradient', 'lint', 'anim-lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {
