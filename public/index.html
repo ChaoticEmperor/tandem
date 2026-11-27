@@ -17,7 +17,10 @@
 :root {
   color-scheme: light;
   --mat: #2e5b4f; --mat-line: #3a6a5d; --mat-deep: #264d43; --mat-ink: #d3e6da; --mat-dim: #9dbcae;
-  --paper: #f1f3ee; --paper-2: #e3e8e1; --line: #cfd6cd; --field: #b8c2b9;
+  --paper: #f1f3ee; --paper-2: #e3e8e1; --line: #cfd6cd;
+  /* --field bounds inputs, selects and frames: 3:1 on paper and paper-2 (WCAG 1.4.11). Text buttons name
+     themselves, so they keep the softer --btn-line and read as raised paper by their shadow. */
+  --field: #7a877d; --btn-line: #b3beb5; --raise: 0 1px 0 rgba(22, 34, 30, .08);
   --ink: #16221e; --ink-2: #2a3a35; --muted: #59695f;
   --tape: #f2c14e; --trace: #e8618c; --danger: #b83a31;
   --r-s: 4px; --r-m: 7px; --r-l: 12px;
@@ -46,7 +49,8 @@ button:disabled { cursor: default; opacity: .45; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 32px; padding: 4px 12px; border-radius: var(--r-m); font-size: var(--t-s); font-weight: 600;
-  border: 1px solid var(--field); background: #fff; color: var(--ink);
+  border: 1px solid var(--btn-line); background: #fff; color: var(--ink); box-shadow: var(--raise);
+  position: relative; overflow: hidden;
   transition: background-color .12s, border-color .12s, transform .08s;
 }
 .btn:hover { border-color: var(--ink); }
@@ -55,10 +59,28 @@ button:disabled { cursor: default; opacity: .45; }
 .btn.primary:hover { background: var(--ink-2); }
 .btn.danger, .btn.danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.btn.quiet { border-color: transparent; background: transparent; }
-.btn.quiet:hover { background: var(--paper-2); border-color: transparent; }
-.chip { min-height: 28px; min-width: 28px; padding: 2px 8px; font-size: var(--t-xs); font-weight: 600; border-radius: var(--r-s); border: 1px solid var(--field); background: #fff;
-  transition: border-color .12s, transform .08s; }
+.btn.quiet { border-color: transparent; background: transparent; box-shadow: none; }
+.btn.quiet:hover { background: var(--paper-2); border-color: transparent; text-decoration: underline; text-underline-offset: 2px; }
+/* destructive but not yet asked: red text, no box, until hovered; the armed state (.danger) is the filled one */
+.btn.danger-quiet, .chip.danger-quiet { color: var(--danger); border-color: transparent; background: transparent; box-shadow: none; }
+.btn.danger-quiet:hover, .chip.danger-quiet:hover { background: #f7e3e1; border-color: #e7b5b0; }
+.btn.danger-quiet.danger, .chip.danger-quiet.danger { color: #fff; }
+.chip.danger, .chip.danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+/* armed: a bar along the bottom runs down over the 4 seconds the second press is accepted */
+.armed::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, .75); transform-origin: left; animation: armdown 4s linear forwards; }
+@keyframes armdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+/* icon buttons: repeated row actions and toolbars. 28px square, quiet until hovered */
+.icon-btn { flex: none; width: 28px; height: 28px; display: inline-grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: var(--r-s);
+  background: transparent; color: var(--ink-2); position: relative; overflow: hidden; transition: background-color .12s, color .12s, transform .08s; }
+.icon-btn:hover { background: var(--paper-2); color: var(--ink); }
+.icon-btn:active { transform: translateY(1px); }
+.icon-btn svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
+.icon-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.icon-btn.danger-quiet { color: var(--danger); }
+.icon-btn.danger-quiet:hover { background: #f7e3e1; }
+.icon-btn.armed { width: auto; padding: 0 8px; background: var(--danger); color: #fff; font-size: var(--t-xs); font-weight: 700; white-space: nowrap; }
+.chip { min-height: 28px; min-width: 28px; padding: 2px 8px; font-size: var(--t-xs); font-weight: 600; border-radius: var(--r-s); border: 1px solid var(--btn-line); background: #fff;
+  box-shadow: var(--raise); position: relative; overflow: hidden; transition: border-color .12s, transform .08s; }
 .chip:hover { border-color: var(--ink); }
 .chip:active { transform: translateY(1px); }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -148,6 +170,7 @@ main > * { min-height: 0; }
 .toggle { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-s); min-height: 28px; }
 .err { color: var(--danger); font-size: var(--t-xs); font-weight: 600; margin: 0; }
 .err:empty { display: none; }
+.danger-row { border-top: 1px dashed var(--line); padding-top: var(--s3); }
 
 /* palette */
 .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
@@ -292,7 +315,7 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .stage { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 .timeline { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); background: var(--paper); border-top: 1px solid var(--line); min-width: 0; flex-wrap: wrap; }
 .frames { list-style: none; margin: 0; padding: 2px; display: flex; gap: 6px; overflow-x: auto; flex: 1 1 200px; min-width: 0; overscroll-behavior: contain; }
-.fr { position: relative; flex: none; width: 52px; height: 52px; padding: 0; border-radius: var(--r-m); border: 1px solid var(--line); background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; display: grid; place-items: center; transition: border-color .12s, transform .08s; }
+.fr { position: relative; flex: none; width: 52px; height: 52px; padding: 0; border-radius: var(--r-m); border: 1px solid #a9b5ab; background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; display: grid; place-items: center; transition: border-color .12s, transform .08s; }
 .fr:hover { border-color: var(--ink); }
 .fr:active { transform: translateY(1px); }
 .frames li.dragging { opacity: .4; }
@@ -380,10 +403,10 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .ck-light { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-xs); font-weight: 600; color: var(--muted); padding: 2px 6px; border-radius: var(--r-s); background: var(--paper-2); }
 .ck-light svg { color: #b8860b; }
 .ck-strip { display: flex; flex-wrap: wrap; gap: 4px; }
-.ck-strip button { position: relative; min-width: 28px; min-height: 28px; padding: 0 4px; border-radius: var(--r-s); border: 1px solid var(--field); background: #fff; font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.ck-strip button { position: relative; min-width: 28px; min-height: 28px; padding: 0 4px; border-radius: var(--r-s); border: 1px solid var(--btn-line); background: #fff; font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
 .ck-strip button:hover { border-color: var(--ink); }
 .ck-strip button.warn { border-color: var(--danger); color: var(--danger); box-shadow: inset 0 -3px 0 var(--danger); }
-.ck-strip button.info { box-shadow: inset 0 -3px 0 var(--field); }
+.ck-strip button.info { box-shadow: inset 0 -3px 0 var(--btn-line); }
 .ck-strip button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .ck-list { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); }
 .ck-list:empty { display: none; }
@@ -708,10 +731,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         <p class="hint">The tile grid is saved with the sprite, so agents see it too. Snap makes selections and moves land on its lines.</p>
         <div class="row">
           <button class="btn" id="renameDoc">Rename sprite</button>
-          <button class="btn" id="fresh">Clear sprite</button>
-          <button class="btn" id="deleteDoc">Delete sprite</button>
         </div>
-        <p class="hint">Clear empties this sprite for everyone. A deleted sprite moves to the project's trash folder.</p>
+        <div class="row danger-row" role="group" aria-label="Clear or delete this sprite">
+          <button class="btn danger-quiet" id="fresh" title="Empties every frame and layer of this sprite, for everyone">Clear sprite</button>
+          <button class="btn danger-quiet" id="deleteDoc" title="Moves this sprite to the project's trash folder">Delete sprite</button>
+        </div>
       </div>
     </details>
 
@@ -804,7 +828,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <button class="btn" id="play" aria-pressed="false" aria-keyshortcuts="Enter">Play</button>
     <ol class="frames" id="frameList" aria-label="Frames"></ol>
     <button class="btn" id="addFrame" title="Adds a copy of this frame after it">Add frame</button>
-    <button class="btn" id="delFrame">Delete frame</button>
+    <button class="btn danger-quiet" id="delFrame">Delete frame</button>
     <label class="toggle"><input type="checkbox" id="onion"> Onion skin</label>
     <div class="timing" role="group" aria-label="Timing">
       <label class="dur">Shows for <input type="number" id="frameDur" min="10" max="10000" step="10" inputmode="numeric"> ms</label>
@@ -895,7 +919,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         <div class="icon-row">
           <button class="btn" id="renameLayer">Rename</button>
           <button class="btn" id="mergeLayer">Merge down</button>
-          <button class="btn" id="delLayer">Delete</button>
+          <button class="btn danger-quiet" id="delLayer">Delete</button>
         </div>
         <label class="toggle" for="layerOpacity">Opacity <output id="opVal" style="margin-left:auto;font-variant-numeric:tabular-nums">100%</output></label>
         <input type="range" id="layerOpacity" min="0" max="100" value="100">
@@ -1393,20 +1417,36 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('docSubmit').disabled = false;
     if (j) { dlg.close(); doc = null; connect(j.id); }
   };
-  armed($('deleteDoc'), 'Delete for everyone?', async () => {
+  armed($('deleteDoc'), () => `Delete “${doc.name}” for everyone?`, async () => {
     const gone = doc.id, next = docs.find(d => d.id !== gone);
     if (!next) { note('This is the only sprite. Make another before deleting it.', true); return; }
     if (await post('/api/docs/delete', { id: gone })) connect(next.id);
   });
 
-  // A destructive button asks once more in place, then acts on the second press within 4 seconds.
+  // A destructive button asks once more in place, naming what it will delete, then acts on the second
+  // press within 4 seconds. Its width is pinned while armed so the controls beside it never move.
   function armed(btn, question, act) {
-    const label = btn.textContent; let t = null;
-    btn.addEventListener('click', () => {
-      if (!t) { btn.textContent = question; btn.classList.add('danger'); t = setTimeout(reset, 4000); return; }
+    let t = null, html = '', aria = null;
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (!t) {
+        const q = typeof question === 'function' ? question() : question;
+        html = btn.innerHTML; aria = btn.getAttribute('aria-label');
+        btn.style.minWidth = btn.offsetWidth + 'px';
+        btn.textContent = q; btn.setAttribute('aria-label', `${q} Press again to confirm.`);
+        btn.classList.add('danger', 'armed'); t = setTimeout(reset, 4000);
+        note(`${q} Press again within 4 seconds to confirm.`);
+        return;
+      }
       reset(); act();
     });
-    function reset() { clearTimeout(t); t = null; btn.textContent = label; btn.classList.remove('danger'); }
+    btn.addEventListener('blur', () => { if (t) setTimeout(() => { if (t && document.activeElement !== btn) reset(); }, 150); });
+    function reset() {
+      if (!t) return;
+      clearTimeout(t); t = null; btn.innerHTML = html; btn.style.minWidth = '';
+      if (aria === null) btn.removeAttribute('aria-label'); else btn.setAttribute('aria-label', aria);
+      btn.classList.remove('danger', 'armed');
+    }
   }
 
   // ---- palette ----
@@ -1648,7 +1688,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         const ok = document.createElement('button'); ok.className = 'chip'; ok.textContent = 'Accept'; ok.setAttribute('aria-label', `Accept ${l.name} into ${target ? target.name : 'its layer'}`);
         ok.onclick = () => layerApi({ accept: l.id });
         const no = document.createElement('button'); no.className = 'chip'; no.textContent = 'Reject';
-        armed(no, 'Sure?', () => layerApi({ reject: l.id }));
+        armed(no, 'Reject it?', () => layerApi({ reject: l.id }));
         acts.append(ok, no); li.appendChild(acts);
       }
       ul.appendChild(li);
@@ -1666,7 +1706,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('upLayer').onclick = () => layerApi({ move: { id: curLayer, to: layers.indexOf(activeLayer()) + 1 } });
   $('downLayer').onclick = () => layerApi({ move: { id: curLayer, to: layers.indexOf(activeLayer()) - 1 } });
   $('mergeLayer').onclick = async () => { const j = await layerApi({ merge: curLayer }); if (j && j.layer) { curLayer = j.layer; renderLayers(); } };
-  armed($('delLayer'), 'Delete it?', () => layerApi({ remove: curLayer }));
+  armed($('delLayer'), () => `Delete “${activeLayer() ? activeLayer().name : 'this layer'}”?`, () => layerApi({ remove: curLayer }));
   $('layerOpacity').oninput = e => { const l = activeLayer(); if (l) { l.opacity = e.target.value / 100; $('opVal').textContent = `${e.target.value}%`; draw(); } };
   $('layerOpacity').onchange = e => layerApi({ set: { id: curLayer, opacity: e.target.value / 100 } });
   $('renameLayer').onclick = () => {
@@ -1787,7 +1827,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (refs().some(r => refMeta(r.name).follow)) { drawRef(); renderRefTools(); }
   }
   $('addFrame').onclick = async () => { const j = await api('frames', { add: { after: curFrame, copy: true } }); if (j && j.frame !== undefined) { curFrame = j.frame; recomposite(); renderFrames(); draw(); } };
-  armed($('delFrame'), 'Delete it?', () => api('frames', { remove: curFrame }));
+  armed($('delFrame'), () => `Delete frame ${curFrame + 1}?`, () => api('frames', { remove: curFrame }));
   $('frameDur').onchange = e => { const v = Math.round(Number(e.target.value)); if (v >= 10 && v <= 10000) api('frames', { set: { index: curFrame, duration: v } }); else note('A frame shows for 10 to 10,000 ms.', true); };
   $('onion').checked = onion;
   $('onion').onchange = e => { onion = e.target.checked; store.set('tandem.onion', onion ? '1' : '0'); draw(); };
@@ -2469,7 +2509,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return ok ? [w, h] : null;
   }
   $('resize').onclick = () => { const s = sizeInputs(); if (s) api('canvas', { width: s[0], height: s[1], keep: true }); };
-  armed($('fresh'), 'Clear for everyone?', () => api('canvas', { width: W, height: H }));
+  armed($('fresh'), () => `Clear “${doc.name}” for everyone?`, () => api('canvas', { width: W, height: H }));
 
   // ---- people + feed ----
   function renderPeople() {
