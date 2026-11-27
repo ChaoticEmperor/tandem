@@ -263,6 +263,16 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .fr b { position: absolute; left: 3px; top: 2px; font-size: 10px; font-weight: 700; color: var(--ink); background: rgba(241,243,238,.85); border-radius: 3px; padding: 0 3px; font-variant-numeric: tabular-nums; }
 .timeline .dur { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--muted); white-space: nowrap; }
 .timeline .dur input { width: 72px; }
+/* timing: its own line under the frames, so the strip keeps its width at 1280 */
+.timing { flex: 1 1 100%; display: flex; align-items: center; gap: 6px var(--s2); flex-wrap: wrap; min-width: 0; }
+.timing #frameTicks { width: 56px; }
+.timing .tick-hint { font-size: var(--t-xs); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; white-space: nowrap; }
+.timing .tick-hint.off { color: #8a5a00; }
+.timing .sep { width: 1px; height: 20px; background: var(--line); }
+.timing select { max-width: 220px; }
+.loop-warn { flex: 1 1 100%; margin: 0; padding: 4px 8px; border-radius: var(--r-s); background: #fdf1d3; box-shadow: inset 3px 0 0 var(--tape); font-size: var(--t-xs); color: var(--ink); }
+/* a frame whose ms is not a whole 60 Hz tick: a small tape-yellow corner */
+.fr .offtick { position: absolute; right: 3px; top: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--tape); box-shadow: 0 0 0 1px var(--ink); }
 
 /* tool options: a thin paper strip above the mat, showing only what the current tool uses */
 .opts { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); height: 44px; background: var(--paper); border-bottom: 1px solid var(--line); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; font-size: var(--t-s); white-space: nowrap; }
@@ -661,8 +671,22 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <ol class="frames" id="frameList" aria-label="Frames"></ol>
     <button class="btn" id="addFrame" title="Adds a copy of this frame after it">Add frame</button>
     <button class="btn" id="delFrame">Delete frame</button>
-    <label class="dur">Shows for <input type="number" id="frameDur" min="10" max="10000" step="10" inputmode="numeric"> ms</label>
     <label class="toggle"><input type="checkbox" id="onion"> Onion skin</label>
+    <div class="timing" role="group" aria-label="Timing">
+      <label class="dur">Shows for <input type="number" id="frameDur" min="10" max="10000" step="10" inputmode="numeric"> ms</label>
+      <label class="dur" title="Whole 60 Hz display ticks never stutter: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps"><span aria-hidden="true">=</span><input type="number" id="frameTicks" min="1" max="600" step="1" inputmode="numeric" aria-describedby="tickHint"> ticks</label>
+      <output class="tick-hint" id="tickHint" for="frameTicks"></output>
+      <button class="chip" id="ticksAll" title="Give every frame this many ticks">All frames</button>
+      <span class="sep" aria-hidden="true"></span>
+      <label class="dur" for="loopMode">Plays</label>
+      <select id="loopMode" aria-describedby="loopWarn" title="How the animation plays here and in the GIF, sheet data and Godot export. From the name: attack, hurt, death, jump … play once; the rest loop">
+        <option value="">From the name</option>
+        <option value="loop">Loop</option>
+        <option value="pingpong">Back and forth</option>
+        <option value="once">Once, hold the end</option>
+      </select>
+      <p class="loop-warn" id="loopWarn" role="status" hidden></p>
+    </div>
   </div>
   </div>
 
@@ -984,7 +1008,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const s = JSON.parse(e.data);
       const switched = !doc || doc.id !== s.id;
       const resized = switched || doc.width !== s.width || doc.height !== s.height;
-      doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
+      doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked, loop: s.loop, loopSource: s.loopSource, loopWarning: s.loopWarning || null };
       if (switched) { lintMarks = []; diffMarks = []; $('lintList').innerHTML = ''; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
       const keepId = !switched && frames[curFrame] ? frames[curFrame].id : null;
       W = s.width; H = s.height; layers = s.layers; frames = s.frames;
@@ -1379,12 +1403,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     frames.forEach((f, i) => {
       const li = document.createElement('li');
       const b = document.createElement('button'); b.className = 'fr'; b.setAttribute('aria-pressed', i === curFrame);
-      b.setAttribute('aria-label', `Frame ${i + 1}, ${f.duration} ms`);
+      const off = f.ticks == null;
+      b.setAttribute('aria-label', `Frame ${i + 1}, ${f.duration} ms${off ? ', not a whole tick' : `, ${f.ticks} ticks`}`);
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       const k = 44 / Math.max(W, H); c.style.width = Math.max(1, Math.round(W * k)) + 'px'; c.style.height = Math.max(1, Math.round(H * k)) + 'px';
       const n = document.createElement('b'); n.textContent = i + 1;
       b.append(c, n); b.onclick = () => goFrame(i);
-      b.title = 'Drag to reorder, or Alt + ← → to move it';
+      if (off) { const m = document.createElement('i'); m.className = 'offtick'; m.setAttribute('aria-hidden', 'true'); b.appendChild(m); }
+      b.title = `${f.duration} ms${off ? ': not a whole 60 Hz tick, so it can stutter. Set ticks to fix it.' : ` = ${f.ticks} ticks`}\nDrag to reorder, or Alt + ← → to move it`;
       b.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
       b.onkeydown = e => { if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); moveFrame(i, i + (e.key === 'ArrowLeft' ? -1 : 1), true); } };
       b.draggable = true; li.dataset.i = i;
@@ -1407,8 +1433,50 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('delFrame').disabled = frames.length <= 1;
     $('frameDur').value = frameAt(curFrame) ? frameAt(curFrame).duration : 100;
     ol.children[curFrame]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    updateWhere(); updateExports();
+    renderTiming(); updateWhere(); updateExports();
   }
+  // ---- timing: ms and whole 60 Hz ticks kept in step, and how the sprite plays ----
+  const TICK_HZ = 60;
+  const LOOP_WORDS = { loop: 'Loop', pingpong: 'Back and forth', once: 'Once' };
+  const fpsText = t => { const v = TICK_HZ / t; return `${Number.isInteger(v) ? v : v.toFixed(1)} fps`; };
+  function renderTiming() {
+    const f = frameAt(curFrame); if (!f || !doc) return;
+    const raw = (f.duration * TICK_HZ) / 1000, hint = $('tickHint');
+    if (document.activeElement !== $('frameTicks')) $('frameTicks').value = f.ticks ?? '';
+    $('frameTicks').placeholder = f.ticks == null ? String(Math.round(raw)) : '';
+    hint.textContent = f.ticks == null ? `${raw.toFixed(1)}: not whole` : fpsText(f.ticks);
+    hint.classList.toggle('off', f.ticks == null);
+    const sel = $('loopMode'), guess = doc.loopSource === 'set' ? null : doc.loop;
+    sel.options[0].textContent = `From the name${guess ? ` (${LOOP_WORDS[guess].toLowerCase()})` : ''}`;
+    sel.value = doc.loopSource === 'set' ? doc.loop : '';
+    $('loopWarn').textContent = doc.loopWarning || ''; $('loopWarn').hidden = !doc.loopWarning;
+  }
+  $('frameTicks').oninput = () => {
+    const t = Number($('frameTicks').value);
+    $('tickHint').classList.remove('off');
+    $('tickHint').textContent = Number.isInteger(t) && t >= 1 && t <= 600 ? fpsText(t) : '';
+  };
+  $('frameTicks').onchange = async () => {
+    const t = Number($('frameTicks').value);
+    if (!Number.isInteger(t) || t < 1 || t > 600) { note('Ticks are whole 60 Hz ticks from 1 to 600: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps.', true); renderTiming(); return; }
+    const j = await api('frames', { set: { index: curFrame, ticks: t } });
+    if (j) { $('frameDur').value = Math.round((t * 1000) / TICK_HZ); note(`Frame ${curFrame + 1} shows for ${t} ticks (${Math.round((t * 1000) / TICK_HZ)} ms, ${fpsText(t)}).`); }
+  };
+  $('ticksAll').onclick = async () => {
+    const f = frameAt(curFrame);
+    const t = Number($('frameTicks').value) || (f && f.ticks) || Math.max(1, Math.round((f.duration * TICK_HZ) / 1000));
+    if (!Number.isInteger(t) || t < 1 || t > 600) { note('Set a whole number of ticks first (1 to 600).', true); return; }
+    const n = frames.length;
+    for (let i = 0; i < n; i++) if (!(await api('frames', { set: { index: i, ticks: t } }))) return;
+    note(`All ${n} frames show for ${t} ticks (${Math.round((t * 1000) / TICK_HZ)} ms, ${fpsText(t)}).`);
+  };
+  $('loopMode').onchange = async e => {
+    const v = e.target.value || null;
+    const j = await api('settings', { loop: v });
+    if (!j) { renderTiming(); return; }
+    doc.loop = j.loop; doc.loopSource = j.loopSource; doc.loopWarning = j.warning || null; renderTiming();
+    note(j.warning ? j.warning : v ? `Plays: ${LOOP_WORDS[j.loop].toLowerCase()}. The GIF, sheet data and Godot export follow it.` : `Guessing from the name: ${LOOP_WORDS[j.loop].toLowerCase()}.`, !!j.warning);
+  };
   let dragFrom = null;
   const clearDrop = () => $('frameList').querySelectorAll('.drop-before, .drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
   async function moveFrame(from, to, refocus) {
@@ -1445,11 +1513,24 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('frameDur').onchange = e => { const v = Math.round(Number(e.target.value)); if (v >= 10 && v <= 10000) api('frames', { set: { index: curFrame, duration: v } }); else note('A frame shows for 10 to 10,000 ms.', true); };
   $('onion').checked = onion;
   $('onion').onchange = e => { onion = e.target.checked; store.set('tandem.onion', onion ? '1' : '0'); draw(); };
+  // Play follows the sprite's loop mode: loop wraps round, back and forth bounces off both ends
+  // without repeating them, once runs to the last frame and holds it (as the GIF and Godot do).
+  function stopPlay() { clearTimeout(playing); playing = null; $('play').textContent = 'Play'; $('play').setAttribute('aria-pressed', 'false'); draw(); }
   $('play').onclick = () => {
-    if (playing) { clearTimeout(playing); playing = null; $('play').textContent = 'Play'; $('play').setAttribute('aria-pressed', 'false'); draw(); return; }
+    if (playing) { stopPlay(); return; }
     if (frames.length < 2) { note('Add a second frame to play an animation.'); return; }
+    const mode = (doc && doc.loop) || 'loop', last = frames.length - 1;
+    if (mode === 'once' && curFrame === last) goFrame(0);
+    let dir = mode === 'pingpong' && curFrame === last ? -1 : 1;
     $('play').textContent = 'Stop'; $('play').setAttribute('aria-pressed', 'true');
-    const step = () => { goFrame(curFrame + 1); playing = setTimeout(step, frameAt(curFrame).duration); };
+    const step = () => {
+      const end = frames.length - 1;
+      if (mode === 'once' && curFrame >= end) { stopPlay(); return; }
+      if (mode === 'pingpong') { if (curFrame + dir > end || curFrame + dir < 0) dir = -dir; goFrame(curFrame + dir); }
+      else goFrame(curFrame + 1);
+      if (mode === 'once' && curFrame >= end) { playing = setTimeout(stopPlay, frameAt(curFrame).duration); return; }
+      playing = setTimeout(step, frameAt(curFrame).duration);
+    };
     playing = setTimeout(step, frameAt(curFrame).duration);
   };
   function updateWhere() {
