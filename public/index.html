@@ -595,9 +595,9 @@ dialog.picker { width: min(620px, calc(100vw - 32px)); padding: 0; overflow: hid
 .pick-sort { display: flex; gap: 4px; align-items: center; flex: none; }
 .pick-sort .chip { height: 38px; }
 .pick-top input { flex: 1; min-width: 0; height: 38px; font-size: var(--t-m); }
-.pick-groups { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px 0; }
+.pick-groups { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .pick-groups:empty { display: none; }
-.pick-list { list-style: none; margin: 0; padding: 8px; max-height: min(60vh, 520px); overflow: auto; overscroll-behavior: contain; }
+.pick-list { list-style: none; margin: 0; padding: 8px; max-height: min(60vh, 520px); overflow: auto; overscroll-behavior: contain; scroll-padding: 8px; }
 .pick-item { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 8px; border-radius: var(--r-m); cursor: pointer; }
 .pick-item[aria-selected="true"] { background: var(--ink); color: var(--paper); }
 .pick-item:hover:not([aria-selected="true"]) { background: var(--paper-2); }
@@ -607,8 +607,9 @@ dialog.picker { width: min(620px, calc(100vw - 32px)); padding: 0; overflow: hid
 .pick-item .nm mark { background: var(--tape); color: var(--ink); border-radius: 2px; }
 .pick-item .meta { font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .pick-item[aria-selected="true"] .meta { color: var(--mat-dim); }
-.pick-item .cur { font-size: var(--t-xs); font-weight: 700; color: var(--muted); }
-.pick-item[aria-selected="true"] .cur { color: var(--tape); }
+.pick-item .cur { font-size: var(--t-xs); font-weight: 700; color: var(--ink-2); }
+.pick-item .cur:not(:empty) { padding: 2px 8px; border-radius: 999px; background: var(--paper-2); }
+.pick-item[aria-selected="true"] .cur:not(:empty) { background: var(--tape); color: var(--ink); }
 .pick-empty { padding: 24px; text-align: center; color: var(--muted); font-size: var(--t-s); }
 .pick-foot { display: flex; justify-content: space-between; margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); font-size: var(--t-xs); color: var(--muted); }
 
@@ -1409,6 +1410,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const sort = pickSort;
     pickShown = docs.filter(d => (!pickGroup || groupOf(d) === pickGroup) && terms.every(t => d.name.toLowerCase().includes(t) || d.id.includes(t)))
       .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : sort === 'size' ? (a, b) => b.width * b.height - a.width * a.height || a.name.localeCompare(b.name) : (a, b) => b.updatedAt - a.updatedAt);
+    // the open sprite is pinned first while browsing, so the list starts at the top instead of scrolled to it
+    const here = !q && doc ? pickShown.findIndex(d => d.id === doc.id) : -1;
+    if (here > 0) pickShown.unshift(...pickShown.splice(here, 1));
     pickIndex = Math.max(0, Math.min(pickIndex, pickShown.length - 1));
     const ul = $('pickList'); ul.innerHTML = '';
     if (!pickShown.length) { const li = document.createElement('li'); li.className = 'pick-empty'; li.textContent = q ? `No sprite matches “${q}”. Clear the search or make a new sprite.` : 'No sprites in this group.'; ul.appendChild(li); }
@@ -1441,7 +1445,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function openPicker() {
     $('pickSearch').value = ''; pickIndex = 0;
     $('pickDialog').showModal(); renderPicker();
-    const i = pickShown.findIndex(d => doc && d.id === doc.id); if (i >= 0) { pickIndex = i; markPick(); }
+    // the open sprite is first; sorted by Recent, the one after it is the last sprite changed, so ⌘K then Enter goes back to it
+    if (pickSort === 'recent' && doc && pickShown[0]?.id === doc.id && pickShown.length > 1) { pickIndex = 1; markPick(); }
     $('pickSearch').focus();
   }
   function openPicked(d) { $('pickDialog').close(); if (!doc || d.id !== doc.id) connect(d.id); }
