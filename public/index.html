@@ -139,6 +139,12 @@ main > * { min-height: 0; }
 .rail { background: var(--paper); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s2) 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .rail .tool, .rail .rail-btn, .rail .sep { flex: none; }  /* never squashed: a short window scrolls the rail instead */
 .rail .sep { width: 24px; height: 1px; background: var(--line); margin: var(--s1) 0; }
+/* a short window keeps all 18 rail buttons in view: a touch smaller, a touch closer */
+@media (max-height: 860px) and (min-width: 961px) {
+  .rail { gap: 2px; padding: 6px 0; }
+  .rail .tool, .rail .rail-btn { width: 36px; height: 36px; }
+  .rail .sep { margin: 3px 0; }
+}
 .tool, .rail-btn {
   position: relative; width: 38px; height: 38px; display: grid; place-items: center; border-radius: var(--r-m);
   border: 1px solid transparent; background: transparent; color: var(--ink); padding: 0;
@@ -150,7 +156,9 @@ main > * { min-height: 0; }
 .tool[aria-pressed="true"] svg { --icon-hi: var(--tape); }
 .rail-btn[aria-pressed="true"] { background: var(--paper-2); border-color: var(--line); }
 /* a check view that is on is marked in tape yellow, like the badge on the mat that says so */
-#flipBtn[aria-pressed="true"], #greyBtn[aria-pressed="true"], #squintBtn[aria-pressed="true"] { background: var(--tape); border-color: #d9a630; }
+/* mirror is a drawing mode that stays on across tools, so it is marked the same way */
+#flipBtn[aria-pressed="true"], #greyBtn[aria-pressed="true"], #squintBtn[aria-pressed="true"],
+#mirX[aria-pressed="true"], #mirY[aria-pressed="true"] { background: var(--tape); border-color: #d9a630; }
 .tool svg, .rail-btn svg { width: 20px; height: 20px; shape-rendering: crispEdges; }
 /* a rail button's .tip is its tooltip text; one floating copy is shown beside the rail, so the tips never widen it */
 .tip { display: none; }
@@ -391,7 +399,6 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .opts > .hint { flex-shrink: 1; }
 .opts [hidden] { display: none !important; }
 .opts .hint { max-width: none; }
-.opts .spacer { flex: 1; }
 .opts .seg { display: inline-flex; align-items: center; gap: 4px; }
 .opts .seg label { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; }
 .opts .lbl { color: var(--muted); font-weight: 600; margin-right: 2px; }
@@ -678,6 +685,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       <button class="tool" data-tool="shade" data-icon="shade" aria-pressed="false" aria-label="Shade" aria-keyshortcuts="S" data-key="S"><span class="tip">Shade: steps each pixel to the next palette colour; right-click goes back</span></button>
     </div>
     <span class="sep" aria-hidden="true"></span>
+    <div role="group" aria-label="Mirror drawing" style="display:contents">
+      <button class="rail-btn" id="mirX" data-icon="mirrorx" aria-label="Mirror left and right" aria-pressed="false"><span class="tip">Mirror: paint both sides of the middle, left and right</span></button>
+      <button class="rail-btn" id="mirY" data-icon="mirrory" aria-label="Mirror top and bottom" aria-pressed="false"><span class="tip">Mirror: paint both halves, top and bottom</span></button>
+    </div>
+    <span class="sep" aria-hidden="true"></span>
     <button class="rail-btn" id="undo" data-icon="undo" data-key="⌘Z" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
     <button class="rail-btn" id="redo" data-icon="redo" data-key="⇧⌘Z" aria-label="Redo" aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z"><span class="tip">Redo</span></button>
     <button class="rail-btn" id="gridBtn" data-icon="grid" aria-label="Grid lines" aria-pressed="true" aria-keyshortcuts="#" data-key="#"><span class="tip">Grid lines</span></button>
@@ -890,12 +902,6 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       <button class="btn primary sel-done" id="selDone" aria-keyshortcuts="Enter" title="Drop the selection here (Enter)">Done</button>
     </span>
     <span class="hint" data-for="select" id="selHint">Drag to select. Drag inside it, or use the arrow keys, to move. ⌘A selects everything.</span>
-    <span class="spacer"></span>
-    <span class="seg" role="group" aria-label="Mirror drawing">
-      <span class="lbl">Mirror</span>
-      <button class="chip" id="mirX" aria-pressed="false" title="Mirror left and right">Left–right</button>
-      <button class="chip" id="mirY" aria-pressed="false" title="Mirror top and bottom">Top–bottom</button>
-    </span>
   </div>
   <div class="mat" id="mat">
     <div class="board" id="board">
@@ -3142,6 +3148,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     play:   ['............', '..##........', '..####......', '..######....', '..########..', '..#########.', '..#########.', '..########..', '..######....', '..####......', '..##........', '............'],
     pause:  ['............', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '............'],
     x:      ['............', '.##......##.', '..##....##..', '...##..##...', '....####....', '.....##.....', '.....##.....', '....####....', '...##..##...', '..##....##..', '.##......##.', '............'],
+    mirrorx: ['.....##.....', '#..........#', '##...##...##', '###......#.#', '####.##.#..#', '#####..#...#', '####.##.#..#', '###......#.#', '##...##...##', '#..........#', '.....##.....', '............'],
+    mirrory: ['.#########..', '..#######...', '...#####....', '....###.....', '.....#......', '#.#.#.#.#.#.', '#.#.#.#.#.#.', '.....#......', '....#.#.....', '...#...#....', '..#.....#...', '.#########..'],
     grid:   ['#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..'],
   };
   function iconSvg(rows) {
