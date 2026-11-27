@@ -3818,19 +3818,34 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     renderRefTools(); drawRef(); draw();
   }
   const saveCells = () => store.set('tandem.refcells', JSON.stringify(refCells));
-  // Crops used to live in this browser (refCells[name].crop). The first time a sprite loads here, an old
-  // crop for one of its references moves to the sprite on the server, unless it already has one there.
-  const migrated = new Set();
+  // Crops used to live in this browser, one per reference name for every sprite (refCells[name].crop).
+  // Once per load, each such crop moves to every sprite that has that reference attached and no crop of
+  // its own on the server. It leaves this browser only when every one of those saves succeeded; one whose
+  // image did not load, or that does not fit it, stays here to try again next time.
+  let migrating = false, migratedAll = false;
   async function migrateCrops() {
-    if (!doc || !libLoaded || migrated.has(doc.id)) return;
-    migrated.add(doc.id);
-    let changed = false;
-    for (const r of refs()) {
-      const old = refCells[r.name] && refCells[r.name].crop; if (!old) continue;
-      if (!(doc.refCrops || {})[r.name] && r.img && old.x + old.w <= r.img.width && old.y + old.h <= r.img.height) await api('refs', { crop: { name: r.name, ...old } });
-      delete refCells[r.name].crop; changed = true;
-    }
-    if (changed) saveCells();
+    if (migrating || migratedAll || !libLoaded || !docs.length) return;
+    const names = Object.keys(refCells).filter(n => refCells[n] && refCells[n].crop);
+    if (!names.length) { migratedAll = true; return; }
+    migrating = true;
+    try {
+      const of = new Map();
+      for (const d of docs) { const j = await fetch(`/api/d/${encodeURIComponent(d.id)}/refs`).then(r => (r.ok ? r.json() : null)).catch(() => null); if (j) of.set(d.id, j); else return; }
+      let changed = false;
+      for (const name of names) {
+        const old = refCells[name].crop, r = library.find(x => x.name === name);
+        if (!r || !r.img || !(old.x >= 0 && old.y >= 0 && old.x + old.w <= r.img.width && old.y + old.h <= r.img.height)) continue;
+        let ok = true;
+        for (const [id, j] of of) {
+          if (!(j.refs || []).includes(name) || (j.refCrops || {})[name]) continue;
+          const res = await post(`/api/d/${encodeURIComponent(id)}/refs`, { crop: { name, x: old.x, y: old.y, w: old.w, h: old.h } });
+          if (!res) ok = false;
+        }
+        if (ok) { delete refCells[name].crop; changed = true; }
+      }
+      if (changed) saveCells();
+      migratedAll = !Object.values(refCells).some(c => c && c.crop);
+    } finally { migrating = false; }
   }
   const measureOnly = r => !!(r && (r.measureOnly ?? r.meta?.measureOnly));
   const MEASURE_WHY = 'Measure only: this reference’s licence allows measuring and comparing, not tracing, onion-skinning or copying.';

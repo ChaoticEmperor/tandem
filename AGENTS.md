@@ -78,7 +78,7 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 | `canvas` | JSON: `width`, `height`, `version`, `palette`, `locked`, `layers`, `frames` (with each layer's cel), and `pixels` / `rows` for frame 0 flattened |
 | `presence` | Who is active and where |
 | `events` | Server-Sent Events: `reset`, `op`, `palette`, `presence`, `docs`, `refs`, `notes` |
-| `/api/refs` | The project's reference library: `[{name, url, bytes, measureOnly}]`. A sprite's own references are `refs` in `canvas` (and their crops `refCrops`); attach with `POST refs {"add": name}` |
+| `/api/refs` | The project's reference library: `[{name, url, bytes, measureOnly}]`. A sprite's own references are `refs` in `canvas` (and their crops `refCrops`), or `GET refs` for just `{refs, refCrops}`; attach with `POST refs {"add": name}` |
 | `/api/refs/<name>/palette?cell=&index=` | The reference's distinct colours (or one cell's), commonest first: `{colours: [{hex, count, share}], total, notes}` |
 | `activity` | This sprite's recent edits: who did what, and when |
 | `palette?ramps=0-4;7,8,9` | **Palette audit.** Every colour in OKLCH (`L` lightness 0..1, `C` chroma, `h` hue), and each ramp (found in palette order, or the ones you name) with its lightness `steps`, whether they are `even`, its `hueShift`, and `fixes`: a colour for each off-step slot that would make the ramp even |

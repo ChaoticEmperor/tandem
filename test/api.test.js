@@ -697,6 +697,7 @@ test('a reference crop is saved on the sprite, sent live, and used by diff unles
   assert.deepEqual(await live, { 'crop-sheet.png': { x: 0, y: 6, w: 6, h: 6 } });
   ac.abort();
   assert.deepEqual((await get(`/api/d/${id}/canvas`)).refCrops, { 'crop-sheet.png': { x: 0, y: 6, w: 6, h: 6 } });
+  assert.deepEqual(await get(`/api/d/${id}/refs`), { refs: ['crop-sheet.png'], refCrops: { 'crop-sheet.png': { x: 0, y: 6, w: 6, h: 6 } } }, 'GET refs: the same, without the pixels');
   // diff now measures the cropped part (frame 1), unless crop=none or another crop is named
   assert.equal((await get(`/api/d/${id}/diff?ref=crop-sheet.png&frame=1`)).exact, 1);
   assert.match((await get(`/api/d/${id}/diff?ref=crop-sheet.png&frame=1&crop=none`)).size.note, /Sizes differ/);

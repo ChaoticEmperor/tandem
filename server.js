@@ -1349,6 +1349,7 @@ async function docRoute(req, res, url, doc, route) {
       return send(res, 200, { locked: doc.locked, ...colour.audit(doc.palette, ramps) });
     }
     if (route === 'activity') return send(res, 200, doc.activity);
+    if (route === 'refs') return send(res, 200, { refs: doc.refs, refCrops: doc.refCrops }); // without the pixels canvas carries
     if (route === 'notes') return send(res, 200, { notes: notesOf(doc) });
     if (route === 'lint' || route === 'anim-lint') {
       const q = url.searchParams, num = k => (q.has(k) ? Number(q.get(k)) : undefined), eo = { ...engineer.optionsFrom(q), dark: darkArg(url) };
