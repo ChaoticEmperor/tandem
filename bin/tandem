@@ -7,7 +7,7 @@ const BASE = (process.env.TANDEM_URL || 'http://localhost:7480').replace(/\/$/, 
 const AUTHOR = process.env.TANDEM_AUTHOR || 'agent';
 const TOKEN_H = process.env.TANDEM_TOKEN ? { 'x-tandem-token': process.env.TANDEM_TOKEN } : {};
 const flags = {}, pos = [];
-const BOOL = new Set(['all', 'json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft', 'off', 'anim', 'insert', 'flat', 'painted']); // flags that take no value
+const BOOL = new Set(['all', 'json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft', 'off', 'anim', 'insert', 'flat', 'painted', 'vary', 'objects', 'redline']); // flags that take no value
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   if (argv[i].startsWith('--')) { const [k, v] = argv[i].slice(2).split('='); flags[k] = v ?? (!BOOL.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true); }
@@ -119,7 +119,157 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   refs                           the reference library (measure-only ones are marked)
   ref-tag <ref> [--off]          mark a reference measure-only (import refuses it), or clear the mark
 
-  colour: #rgb, #rrggbb, #rrggbbaa, a palette slot number, or none to clear`;
+  colour: #rgb, #rrggbb, #rrggbbaa, a palette slot number, or none to clear
+
+Tile maps (pick one with --map <id> or TANDEM_MAP; a tileset is a sprite, see AGENTS.md):
+  maps                           list the maps
+  map new <name> <W>x<H> --tileset <sprite> [--redline]   make a map; prints its id (--redline: REDLINE stamps)
+  map import <file.txt> [--name N] [--tileset sprite] [--into map --at x,y]
+                                 REDLINE ASCII -> a new map (or over one); prints its id. Without a tileset,
+                                 a placeholder one is made ('.' floor, '#' wall)
+  map read [--layer l] [--region x,y,w,h] [--plain]   the map as text, with its legend
+  map tiles                      the tileset's tiles: index, character, name, flags, group
+  map tile <index> [--name N] [--char C] [--flags solid,door] [--group floor]   describe a tile
+  map set <x> <y> <tile> [<x> <y> <tile> ...]     tile: index, character, name, or none to erase
+  map erase <x> <y> [<x> <y> ...]
+  map rect <x> <y> <w> <h> <tile> [--outline]
+  map fill <x> <y> <tile> [--all]
+  map paint <x> <y> -            rows of map.txt characters from stdin (' ' leaves, '_' empties);
+                                 --layer auto puts each character on its own layer
+  map move <x> <y> <w> <h> <dx> <dy> [--copy]   move (or copy) a block, markers too
+  map markers                    list the markers and stamps
+  map marker add <x> <y> <kind|stamp char> [--name N] [--char C] | move <id> <x> <y> | remove <id>
+  map stamp add <char> <kind> <name> | remove <char> | redline
+  map layers [add <name> [--objects] | rename <l> <name> | hide|show|lock|unlock|remove <l>]
+  map undo | map redo
+  map png <out.png> [--scale 2] [--region x,y,w,h] [--tile 4] [--grid]
+  map export redline <out.txt>   the REDLINE ASCII file, exactly as scripts/level.gd reads it
+  map export godot <dir> [--res res://levels]   tiles atlas, TileSet .tres and a .tscn with a TileMapLayer per
+                                 tiles layer and a Marker2D per marker (--res: where the folder sits in the project)
+  Map paint commands take --layer <i|id|name> (default: the top tiles layer) and --vary (pick a
+  random variant of the tile, never the same as the one to its left or above)`;
+
+// ---- tile maps ----
+const MAP = flags.map || process.env.TANDEM_MAP;
+const Mr = route => { if (!MAP) die('pick a map with --map <id> or TANDEM_MAP (tandem maps lists them)'); return `/api/m/${encodeURIComponent(MAP)}/${route}`; };
+const tileArg = s => (s === 'none' || s === 'clear' || s === 'null' ? null : /^\d+$/.test(s) ? Number(s) : s);
+const MTARGET = { ...(flags.layer !== undefined ? { layer: /^\d+$/.test(flags.layer) ? Number(flags.layer) : flags.layer } : {}), ...(flags.vary ? { vary: true } : {}) };
+const region = () => { if (!flags.region) return {}; const a = String(flags.region).split(',').map(Number); if (a.length !== 4 || !a.every(Number.isInteger)) die('--region takes x,y,w,h'); return { x: a[0], y: a[1], w: a[2], h: a[3] }; };
+async function mapCmd() {
+  const sub = pos.shift();
+  switch (sub) {
+    case 'new': {
+      const size = /^(\d+)x(\d+)$/.exec(pos[1] || '');
+      if (!pos[0] || !size) die('map new <name> <W>x<H> --tileset <sprite> [--redline]');
+      const j = await call('/api/maps', { name: pos[0], width: Number(size[1]), height: Number(size[2]), ...(flags.tileset ? { tileset: flags.tileset } : {}), ...(flags.redline ? { stamps: 'redline' } : {}) });
+      if (flags.json) console.log(JSON.stringify(j)); else console.log(j.id);
+      break;
+    }
+    case 'import': {
+      if (!pos[0] || !fs.existsSync(pos[0])) die('map import <file.txt> [--name N] [--tileset sprite] [--into map --at x,y]');
+      const at = flags.at ? String(flags.at).split(',') : [];
+      const qs = new URLSearchParams({ author: AUTHOR, name: flags.name || require('path').basename(pos[0]).replace(/\.\w+$/, '').replace(/[_-]+/g, ' '),
+        ...(flags.tileset ? { tileset: flags.tileset } : {}), ...(flags.into ? { into: flags.into } : {}), ...(at.length === 2 ? { x: at[0], y: at[1] } : {}) });
+      const r = await fetch(BASE + '/api/maps/import?' + qs, { method: 'POST', headers: TOKEN_H, body: fs.readFileSync(pos[0]) });
+      const j = await r.json(); if (!r.ok) die(j.error);
+      if (flags.json) console.log(JSON.stringify(j)); else { console.log(j.id); console.error(`${j.width}x${j.height}, ${j.changed} cells, ${j.markers} markers, tileset ${j.tileset}`); }
+      break;
+    }
+    case 'read': case undefined: {
+      const qs = new URLSearchParams({ ...region(), ...(flags.layer !== undefined ? { layer: flags.layer } : {}), ...(flags.plain ? { rulers: '0' } : {}) });
+      process.stdout.write(await (await get(Mr('map.txt') + '?' + qs)).text());
+      break;
+    }
+    case 'tiles': {
+      const s = await (await get(Mr('map'))).json();
+      if (!s.tiles) die('this map has no tileset yet');
+      console.log(`tileset ${s.tiles.sprite}: ${s.tiles.count} tiles of ${s.tiles.tileW}x${s.tiles.tileH}${s.tiles.sheet ? ' (cells of a sheet)' : ' (frames)'}`);
+      for (const t of s.tiles.tiles) console.log(`${String(t.index).padStart(4)} ${t.glyph || ' '}${t.char ? '' : ' (auto)'}  ${t.name || ''}${t.flags.length ? '  [' + t.flags.join(', ') + ']' : ''}${t.group ? '  {' + t.group + '}' : ''}`);
+      break;
+    }
+    case 'tile': {
+      const set = { tile: n(pos[0]) };
+      for (const k of ['name', 'char', 'flags', 'group']) if (flags[k] !== undefined) set[k] = flags[k] === true ? '' : String(flags[k]);
+      await post(Mr('tiles'), { set });
+      break;
+    }
+    case 'set': case 'erase': {
+      const cells = [];
+      const step = sub === 'set' ? 3 : 2;
+      for (let i = 0; i + step - 1 < pos.length; i += step) cells.push([n(pos[i]), n(pos[i + 1]), sub === 'set' ? tileArg(pos[i + 2]) : null]);
+      if (!cells.length) die(sub === 'set' ? 'map set <x> <y> <tile> [...]' : 'map erase <x> <y> [...]');
+      await post(Mr('cells'), { cells, ...MTARGET });
+      break;
+    }
+    case 'rect': await post(Mr('rect'), { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), tile: tileArg(pos[4]), outline: !!flags.outline, ...MTARGET }); break;
+    case 'fill': await post(Mr('fill'), { x: n(pos[0]), y: n(pos[1]), tile: tileArg(pos[2]), ...(flags.all ? { mode: 'all' } : {}), ...MTARGET }); break;
+    case 'paint': {
+      const text = fs.readFileSync(pos[2] === '-' || !pos[2] ? 0 : pos[2], 'utf8').replace(/\r/g, '');
+      await post(Mr('rows'), { x: n(pos[0] ?? 0), y: n(pos[1] ?? 0), rows: text.replace(/\n+$/, '').split('\n'), ...MTARGET });
+      break;
+    }
+    case 'move': await post(Mr('move'), { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), dx: n(pos[4]), dy: n(pos[5]), ...(flags.copy ? { copy: true } : {}), ...(flags.layer !== undefined ? { layer: MTARGET.layer } : {}) }); break;
+    case 'markers': {
+      const j = await (await get(Mr('markers'))).json();
+      for (const m of j.markers) console.log(`${m.id.padEnd(16)} ${String(m.x).padStart(4)},${String(m.y).padEnd(4)} ${m.char || ' '} ${m.kind}${m.name ? ' ' + m.name : ''}${m.props ? ' ' + JSON.stringify(m.props) : ''}`);
+      console.log(`stamps: ${j.stamps.map(s => `${s.char}=${s.kind} ${s.name}`).join(', ') || 'none'}`);
+      break;
+    }
+    case 'marker': {
+      const act = pos.shift();
+      if (act === 'add') {
+        const what = pos[2]; if (!what) die('map marker add <x> <y> <kind|stamp char> [--name N] [--char C]');
+        const s = await (await get(Mr('map'))).json(), stamp = s.stamps.find(st => st.char === what);
+        await post(Mr('markers'), { add: { x: n(pos[0]), y: n(pos[1]), ...(stamp ? { stamp: what } : { kind: what }), ...(flags.name ? { name: String(flags.name) } : {}), ...(flags.char ? { char: String(flags.char) } : {}), ...(flags.layer !== undefined ? { layer: MTARGET.layer } : {}) } });
+      } else if (act === 'move') await post(Mr('markers'), { move: { id: pos[0], x: n(pos[1]), y: n(pos[2]) } });
+      else if (act === 'remove') await post(Mr('markers'), { remove: pos[0] });
+      else die('map marker add <x> <y> <kind|stamp> | move <id> <x> <y> | remove <id>');
+      break;
+    }
+    case 'stamp': {
+      const act = pos.shift();
+      if (act === 'add') await post(Mr('stamps'), { add: { char: pos[0], kind: pos[1], name: pos[2] } });
+      else if (act === 'remove') await post(Mr('stamps'), { remove: pos[0] });
+      else if (act === 'redline') await post(Mr('stamps'), { preset: 'redline' });
+      else die('map stamp add <char> <kind> <name> | remove <char> | redline');
+      break;
+    }
+    case 'layers': {
+      const act = pos.shift(), l = pos[0] !== undefined && /^\d+$/.test(pos[0]) ? Number(pos[0]) : pos[0];
+      if (!act) { for (const [i, x] of (await (await get(Mr('map'))).json()).layers.entries()) console.log(`${i}: ${x.name} (${x.kind})${x.visible === false ? ' hidden' : ''}${x.locked ? ' locked' : ''}`); break; }
+      const body = act === 'add' ? { add: { name: pos[0], kind: flags.objects ? 'objects' : 'tiles' } } : act === 'rename' ? { set: { id: l, name: pos[1] } }
+        : act === 'hide' || act === 'show' ? { set: { id: l, visible: act === 'show' } } : act === 'lock' || act === 'unlock' ? { set: { id: l, locked: act === 'lock' } }
+        : act === 'remove' ? { remove: l } : die('map layers [add <name> [--objects] | rename <l> <name> | hide|show|lock|unlock|remove <l>]');
+      await post(Mr('layers'), body);
+      break;
+    }
+    case 'undo': await post(Mr('undo'), {}); break;
+    case 'redo': await post(Mr('redo'), {}); break;
+    case 'png': {
+      if (!pos[0]) die('map png <out.png> [--scale 2] [--region x,y,w,h] [--tile 4] [--grid]');
+      const qs = new URLSearchParams({ ...region(), ...(flags.scale ? { scale: flags.scale } : {}), ...(flags.tile ? { tile: flags.tile } : {}), ...(flags.grid ? { grid: '' } : {}), ...(flags.layer !== undefined ? { layer: flags.layer } : {}) });
+      const buf = Buffer.from(await (await get(Mr('map.png') + '?' + qs)).arrayBuffer());
+      fs.writeFileSync(pos[0], buf); console.log(`wrote ${pos[0]} (${buf.length} bytes)`);
+      break;
+    }
+    case 'export': {
+      const [kind, out] = pos;
+      if (kind === 'redline' && out) { fs.writeFileSync(out, await (await get(Mr('redline.txt'))).text()); console.log(`wrote ${out}`); break; }
+      if (kind === 'godot' && out) { // tiles atlas + TileSet + scene, with res:// paths for the folder they go in
+        const path = require('path'), id = MAP, res = String(flags.res || `res://${path.basename(path.resolve(out))}`).replace(/\/$/, '');
+        fs.mkdirSync(out, { recursive: true });
+        const files = { [`${id}-tiles.png`]: Mr('tiles.png'), [`${id}-tileset.tres`]: Mr('godot-tileset.tres') + '?' + new URLSearchParams({ texture: `${res}/${id}-tiles.png` }),
+          [`${id}.tscn`]: Mr('godot.tscn') + '?' + new URLSearchParams({ tileset: `${res}/${id}-tileset.tres` }), 'README-godot-map.txt': Mr('godot-readme') };
+        for (const [f, route] of Object.entries(files)) fs.writeFileSync(path.join(out, f), Buffer.from(await (await get(route)).arrayBuffer()));
+        console.log(`wrote ${Object.keys(files).map(f => path.join(out, f)).join(', ')} (paths under ${res})`);
+        break;
+      }
+      die('map export redline <out.txt> | godot <dir> [--res res://levels]');
+      break;
+    }
+    default: die(`no map command "${sub}" (tandem help lists them)`);
+  }
+}
 
 (async () => {
   switch (cmd) {
@@ -379,6 +529,11 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
       await post('/api/refs', { tag: { name: pos[0], measureOnly: !flags.off } });
       break;
     }
+    case 'maps': {
+      for (const m of await (await get('/api/maps')).json()) console.log(`${m.id.padEnd(20)} ${m.width}x${m.height}  ${m.tileW ?? '?'}px tiles  tileset ${m.tileset ?? '-'}  ${m.markers} markers  "${m.name}"`);
+      break;
+    }
+    case 'map': await mapCmd(); break;
     case 'watch': {
       const r = await get(D('events'));
       const dec = new TextDecoder(); let buf = '';

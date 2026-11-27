@@ -1403,6 +1403,18 @@ async function docRoute(req, res, url, doc, route) {
 const SHORT = new Set(['notes', 'batch', 'godot.tres', 'preview.png', 'variant', 'gradient', 'lint', 'anim-lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
+// Tile maps (lib/maps.js): /api/maps, /api/m/<id>/..., /api/tilesets/<sprite>. Tilesets are sprites.
+const maps = require('./lib/maps').create({
+  DATA, httpError, encodePng, send, readJson, readBody, authorOf, newId, sse, broadcastAll, allClients, rgbaFrame,
+  getSprite: id => docs.get(id),
+  createSprite(src, author) { // a tileset made for an imported map
+    const doc = makeDoc({ ...src, id: slug(src.name) });
+    record(doc, author, `made this as the tileset of an imported map`);
+    save(doc); broadcastAll('docs', docList());
+    return doc;
+  },
+});
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
@@ -1415,6 +1427,8 @@ const server = http.createServer(async (req, res) => {
     // a ?token= visit turns into a cookie, so the page, its live stream and downloads keep working
     const tokenCookie = TOKEN && url.searchParams.get('token') === TOKEN ? { 'set-cookie': `tandem_token=${encodeURIComponent(TOKEN)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000` } : {};
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'index.html')), 'text/html; charset=utf-8', tokenCookie);
+    if (req.method === 'GET' && p === '/maps.js') return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'maps.js')), 'text/javascript; charset=utf-8');
+    if (maps.handles(p)) return await maps.route(req, res, url);
     if (req.method === 'GET' && p === '/AGENTS.md') return send(res, 200, fs.readFileSync(path.join(__dirname, 'AGENTS.md')), 'text/markdown; charset=utf-8');
 
     // project
@@ -1570,6 +1584,7 @@ const server = http.createServer(async (req, res) => {
 // On stop or restart, write every sprite first, so no edit waiting for its save is lost.
 function shutdown(sig) {
   for (const d of docs.values()) { if (d.saveTimer) { try { writeNow(d); } catch (e) { console.error(`could not save ${d.id}: ${e.message}`); } } }
+  maps.flushAll();
   console.log(`saved, stopping (${sig})`);
   process.exit(0);
 }
@@ -1577,6 +1592,7 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 loadAll();
+maps.loadAll();
 server.listen(PORT, HOST, () => {
   const addr = server.address();
   console.log(`Tandem on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${addr.port}  (${docs.size} sprites, data ${DATA})`);

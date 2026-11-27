@@ -173,12 +173,92 @@ than painting marks on the art: pin each one to the pixel it is about, and resol
 Every change sends the SSE event `notes` (`{notes, author}`) and a line in `activity`. Notes are saved with
 the sprite and are not undo steps. A sprite keeps 300 notes; the oldest resolved one makes room.
 
+## Tile maps
+
+A project also holds **maps**: levels painted with tiles, far bigger than a sprite (up to 1024 × 1024
+cells). A map has **layers** (index 0 is the bottom; by default `floor`, `walls`, `objects`); each cell
+of a layer holds a tile or is empty. **Objects** layers also hold **markers**: a spawn, an enemy, a
+pickup, a door, at a cell (one per cell per layer), with a `kind`, a `name`, an optional character and
+`props`. Cells are stored and sent in 32 × 32 **chunks**, so a big map loads and syncs only what is used.
+
+**Tilesets are sprites.** A sprite one tile big gives one tile per frame; a sheet (a sprite larger than its
+tile grid, `settings {"grid": 32}`) gives each grid cell, left to right, then down, frame after frame. Each
+tile can carry a `name`, a `char` (one character, used by the text views and the REDLINE format), `flags`
+(`solid`, `door`, `floor`, any short words; `solid` tiles collide in the Godot export and go to the walls
+layer on import) and a `group`: tiles in one group are **variants** of each other.
+
+| Call | What it does |
+|---|---|
+| `GET /api/maps` | List maps: `id`, `name`, `width`, `height`, `tileset`, `tileW`, `tileH`, `layers`, `markers` |
+| `POST /api/maps` | `{"name", "width", "height", "tileset", "stamps"?: "redline"}` makes one; returns its `id`. `{"name", "ascii": "<map text>", "tileset"?}` imports an ASCII map instead |
+| `POST /api/maps/import?name=&tileset=&into=&x=&y=` | Body: a REDLINE ASCII file. A new map (or, with `into`, painted over that map at x, y) |
+| `POST /api/maps/rename`, `/api/maps/delete` | `{"id", "name"}`, `{"id"}` (moves it to the trash folder; ask first) |
+| `GET /api/tilesets/<sprite>` | Its tiles: `index`, `char`, `glyph` (the character the text views use; tiles without a `char` get a letter), `name`, `flags`, `group`, `frame`, `cell`; plus `tileW`, `tileH`, `count` |
+| `POST /api/tilesets/<sprite>` | `{"set": {"tile", "name"?, "char"?, "flags"?, "group"?}}` or a list of them. Two tiles never share a character |
+| `GET /api/tilesets/<sprite>/tiles.png` + `tiles.json` | Every tile in one atlas, 16 wide (`?columns=`), and where each one is |
+
+Per map: `/api/m/<id>/<route>`. A **tile** in a body is its index, its character, its name, or `null` to
+erase. Paint calls take `"layer"` (index, id or name; default the top tiles layer); a locked layer
+refuses edits (409). Each call is **one undo step**.
+
+| GET | Returns |
+|---|---|
+| `map.txt?x=&y=&w=&h=&layer=&rulers=0` | **Start here.** A legend (`char=index name [flags] {group}` for the tiles used, then the marker characters and the map's stamps), then one character per cell with rulers. Without `layer`, each cell shows its top marker, else its top tile; `' '` is empty. `legend=all` lists every tile |
+| `map` | JSON: size, `chunk` (32), `layers`, `markers`, `stamps`, `version`, and `tiles` (the tileset as above) |
+| `map.png?x=&y=&w=&h=&scale=&tile=&grid&layer=&bg=&markers=0` | A picture at full tile size (`scale` 1–8), or `tile=N` pixels per cell for a whole big map; markers are squares in their kind's colour |
+| `minimap.png` | One pixel per cell (the top tile's average colour) |
+| `chunks?x=&y=&w=&h=` | The chunks touching that region (default: all): `[{cx, cy, v, layers: {layerId: [tile, run, tile, run, ...]}}]` |
+| `markers`, `activity`, `presence`, `tiles.png`, `tiles.json` | |
+| `redline.txt` | The map as a REDLINE ASCII file (see below) |
+| `godot-tileset.tres?texture=res://…png` + `godot.tscn?tileset=res://…tres` | Godot 4: a TileSet over `tiles.png` (each tile's `name`, `char` and `flags` as custom data; `solid` tiles get a full-cell collision square) and a scene with one TileMapLayer per tiles layer and a Marker2D per marker (metadata `kind`, `name`, `char`, `cell` and its props). `bin/tandem map export godot <dir> --res res://levels` writes all three and a README |
+| `events` | Server-Sent Events: `reset` (no cells: fetch chunks), `op` (cells of one chunk, with its version `v`), `changed` (a chunk outside your view changed), `markers`, `tileset`, `presence`, `activity`, `maps`. Add `?client=<id>` and POST `view {"client", "x", "y", "w", "h"}` to get cells only for what you are looking at |
+
+| POST | Body |
+|---|---|
+| `cells` | `{"cells": [[x, y, tile], ...]}` |
+| `rect` | `{"x", "y", "w", "h", "tile", "outline"?: true}` |
+| `fill` | `{"x", "y", "tile", "mode"?: "all"}`: touching cells of the same tile on that layer (4-way), or every one |
+| `rows` | `{"x", "y", "rows": ["#..#", ...], "legend"?}`: characters as `map.txt` prints them. `' '` leaves a cell alone, `'_'` empties it; unknown characters are refused and nothing is painted. On an objects layer, stamp characters place markers. **`"layer": "auto"`** puts each character on its own layer: `solid` tiles on the walls layer, other tiles on the floor layer (clearing the other tiles layers there), stamp characters as markers standing on the `.` tile, `'_'` empties every layer |
+| `move` | `{"x", "y", "w", "h", "dx", "dy", "copy"?: true, "layer"?}`: moves (or copies) a block of cells, with its markers, on every visible layer or the one named |
+| `markers` | `{"add": {"x", "y", "kind", "name"?, "char"?, "props"?}}` or `{"add": {"x", "y", "stamp": "P"}}`, `{"move": {"id", "x", "y"}}`, `{"set": {"id", ...}}`, `{"remove": id}` or `{"remove": {"x", "y"}}`. Add and remove take lists. Kinds: `spawn`, `enemy`, `pickup`, `door`, `prop`, `exit`, `trigger`, `other` (or your own word) |
+| `stamps` | `{"add": {"char", "kind", "name"}}`, `{"remove": char}`, `{"preset": "redline"}`: the map's marker presets, each with a character for `rows` and ASCII import. Not undo steps |
+| `layers` | `{"add": {"name", "kind": "tiles" \| "objects", "above"?}}`, `{"set": {"id", "name"?, "visible"?, "locked"?}}`, `{"move": {"id", "to"}}`, `{"remove": l}`. Not undo steps |
+| `tiles` | The same as `POST /api/tilesets/<its tileset>` |
+| `settings` | `{"name"?, "tileset"?, "width"?, "height"?}`: a new tileset must have the same tile size; a resize keeps what fits and clears the undo history |
+| `import` | `{"ascii", "x"?, "y"?}`: an ASCII map painted over this one, as `rows` with `layer: "auto"` |
+| `undo` / `redo` | `{}`: your own last map edit. Cells and markers someone else changed since are left alone |
+| `presence` | `{"x", "y"}` shows your cursor on the map |
+
+**Auto-variation:** `cells`, `rect`, `fill` and `rows` take `"vary": true`: a tile with variants becomes a
+random one of its group, never the same variant as the cell to its left or above (the floor rule), so
+a floor does not show a grid of repeats. `"seed"` makes it repeatable.
+
+### REDLINE // 1989 maps
+
+`redline.txt` and import match REDLINE's loader (`scripts/level.gd`) exactly: one character per cell,
+rows split on newlines, a space is no cell, rows right-trimmed. `#` wall, `.` floor, `P` the player start
+and `l` `b` `i` `g` weapons (pipe, bat, pistol, shotgun), which stand on floor. On import, tiles are
+matched by their `char`; the stamp characters become markers with the `.` tile under them; without a
+tileset, a placeholder one is made with REDLINE's own code-drawn floor and wall. Export writes, per cell,
+the top marker's character (else its stamp's, else its kind's), else the top tile's `char` (a tile without
+one is `#` if `solid`, else `.`). An imported file comes back byte for byte (the M1 test room is a test).
+When M4 adds doors, glass, props and spawns, add a stamp for each new character before importing.
+
+```sh
+export TANDEM_MAP=$(bin/tandem map import floor1.txt --name "Club floor 1")   # placeholder tiles
+bin/tandem map read --region 0,0,40,20
+bin/tandem map rect 2 2 10 6 '#' --outline --layer walls
+bin/tandem map fill 5 5 . --layer floor --vary
+bin/tandem map marker add 6 4 P; bin/tandem map marker add 9 4 enemy --name guard
+bin/tandem map export redline floor1.txt
+```
+
 ## The MCP server
 
 `mcp/server.js` gives any MCP client Tandem as typed tools (`tandem_read`, `tandem_view` returns
 an image, `tandem_paint_rows`, `tandem_shape`, `tandem_palette`, `tandem_layers`, `tandem_frames`,
 `tandem_lint`, `tandem_compare`, `tandem_diff`, `tandem_ref_palette`, `tandem_view_reference`, `tandem_import`, `tandem_export`, `tandem_variant`,
-`tandem_notes` …; ramps, audit and swap are `tandem_palette` actions, dither fill, pattern fill and gradient are
+`tandem_notes`, and for tile maps `tandem_map_list`, `tandem_map_create`, `tandem_map_read`, `tandem_map_view`, `tandem_map_paint`, `tandem_map_markers`, `tandem_map_layers`, `tandem_map_tiles`, `tandem_map_undo`, `tandem_map_import`, `tandem_map_export` …; ramps, audit and swap are `tandem_palette` actions, dither fill, pattern fill and gradient are
 `tandem_shape` (every paint tool takes `onlyOver`), ticks and loop
 are `tandem_frames`, godot and preview are `tandem_export` kinds). It is registered for
 Claude at user level as `tandem`; elsewhere:

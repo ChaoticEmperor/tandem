@@ -189,6 +189,79 @@ const TOOLS = [
       fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, buf);
       return text(`Wrote ${out} (${buf.length} bytes).`);
     } },
+
+  // ---------- tile maps ----------
+  { name: 'tandem_map_list', description: 'List the tile maps: id, name, size in cells, tile size, tileset sprite, layers, markers.', inputSchema: { type: 'object', properties: {} },
+    run: async () => text(await http('GET', '/api/maps')) },
+  { name: 'tandem_map_create', description: 'Make a tile map: width x height cells (up to 1024 a side) with floor, walls and objects layers. tileset is a sprite id whose frames (or tile-grid cells) are the tiles. stamps "redline" gives the REDLINE // 1989 marker set (P player, l b i g weapons). Or pass ascii (a REDLINE map text) to import it: tiles are matched by their character, and without a tileset a placeholder one is made. Returns its id.',
+    inputSchema: { type: 'object', required: ['name'], properties: { name: S, width: N, height: N, tileset: S, stamps: { enum: ['redline', 'default'] }, ascii: { type: 'string', description: 'A REDLINE ASCII map to import instead of an empty map' }, author: S } },
+    run: async a => text(await http('POST', '/api/maps', { name: a.name, width: a.width, height: a.height, tileset: a.tileset, stamps: a.stamps, ascii: a.ascii, ...who(a) })) },
+  { name: 'tandem_map_read', description: "Read a map (or a region of it) as text: a legend (tile characters with names, flags and groups; marker characters), then one character per cell with rulers. ' ' is empty. Without layer, each cell shows its top marker or tile. Start here before painting a map; the same characters go back to tandem_map_paint mode rows.",
+    inputSchema: { type: 'object', required: ['map'], properties: { map: S, layer: { type: ['integer', 'string'] }, x: N, y: N, w: N, h: N, rulers: B } },
+    run: async a => text(await http('GET', `/api/m/${encodeURIComponent(a.map)}/map.txt` + q({ layer: a.layer, x: a.x, y: a.y, w: a.w, h: a.h, rulers: a.rulers === false ? '0' : undefined }))) },
+  { name: 'tandem_map_view', description: 'Look at a map (or a region) as a PNG of its tiles, markers drawn as squares in their kind colour. scale 1-8 at full tile size; tile=N draws each cell N pixels wide instead (for a whole big map).',
+    inputSchema: { type: 'object', required: ['map'], properties: { map: S, x: N, y: N, w: N, h: N, scale: N, tile: N, grid: B, layer: { type: ['integer', 'string'] } } },
+    run: async a => image(await http('GET', `/api/m/${encodeURIComponent(a.map)}/map.png` + q({ x: a.x, y: a.y, w: a.w, h: a.h, scale: a.scale, tile: a.tile, grid: a.grid, layer: a.layer }), null, true)) },
+  { name: 'tandem_map_paint', description: "Paint tiles on a map layer (default: the top tiles layer). A tile is its index, its character, its name, or null to erase. mode cells: cells [[x, y, tile], ...]. rect: x, y, w, h, tile, outline. fill: x, y, tile, all (every cell of that tile on the layer). rows: x, y, rows of characters as tandem_map_read prints them (' ' leaves a cell, '_' empties it; layer \"auto\" puts each character on its own layer and turns stamp characters into markers). move: x, y, w, h, dx, dy, copy (a block with its markers). vary: pick a random variant (tiles sharing the tile's group), never the same variant as the cell to its left or above. Each call is one undo step.",
+    inputSchema: { type: 'object', required: ['map', 'mode'], properties: { map: S, mode: { enum: ['cells', 'rect', 'fill', 'rows', 'move'] }, layer: { type: ['integer', 'string'] },
+      cells: { type: 'array', items: { type: 'array' } }, x: N, y: N, w: N, h: N, dx: N, dy: N, tile: { type: ['integer', 'string', 'null'] }, outline: B, all: B, copy: B,
+      rows: { type: 'array', items: S }, legend: { type: 'object' }, vary: B, seed: N, author: S } },
+    run: async a => {
+      const { map, mode, all, ...rest } = a;
+      return text(await http('POST', `/api/m/${encodeURIComponent(map)}/${mode}`, { ...rest, ...(all ? { mode: 'all' } : {}), ...who(a) }));
+    } },
+  { name: 'tandem_map_markers', description: 'Markers on a map\'s objects layer: spawns, enemies, pickups, doors, props (one per cell). Actions: list; add {x, y, kind, name?, char?, props?} or {x, y, stamp: "P"}; move {id, x, y}; set {id, kind?, name?, char?, props?}; remove {id}; stamp {char, kind, name} adds a stamp (a marker preset with a character, used by rows and ASCII import); stamps_redline uses the REDLINE set.',
+    inputSchema: { type: 'object', required: ['map', 'action'], properties: { map: S, action: { enum: ['list', 'add', 'move', 'set', 'remove', 'stamp', 'stamps_redline'] }, id: S, x: N, y: N, kind: S, name: S, char: S, stamp: S, props: { type: 'object' }, layer: { type: ['integer', 'string'] }, author: S } },
+    run: async a => {
+      const M = r => `/api/m/${encodeURIComponent(a.map)}/${r}`;
+      if (a.action === 'list') return text(await http('GET', M('markers')));
+      if (a.action === 'stamp') return text(await http('POST', M('stamps'), { add: { char: a.char, kind: a.kind, name: a.name }, ...who(a) }));
+      if (a.action === 'stamps_redline') return text(await http('POST', M('stamps'), { preset: 'redline', ...who(a) }));
+      const pick = ks => Object.fromEntries(ks.filter(k => a[k] !== undefined).map(k => [k, a[k]]));
+      const body = a.action === 'add' ? { add: pick(['x', 'y', 'kind', 'name', 'char', 'stamp', 'props', 'layer']) } : a.action === 'move' ? { move: pick(['id', 'x', 'y']) }
+        : a.action === 'set' ? { set: pick(['id', 'kind', 'name', 'char', 'props']) } : { remove: a.id };
+      return text(await http('POST', M('markers'), { ...body, ...who(a) }));
+    } },
+  { name: 'tandem_map_layers', description: "A map's layers (index 0 is the bottom). Actions: list; add {name, kind: tiles | objects, above?}; set {layer, name?, visible?, locked?}; move {layer, to}; remove {layer}. A locked layer refuses edits.",
+    inputSchema: { type: 'object', required: ['map', 'action'], properties: { map: S, action: { enum: ['list', 'add', 'set', 'move', 'remove'] }, layer: { type: ['integer', 'string'] }, name: S, kind: { enum: ['tiles', 'objects'] }, above: { type: ['integer', 'string'] }, visible: B, locked: B, to: N, author: S } },
+    run: async a => {
+      const M = r => `/api/m/${encodeURIComponent(a.map)}/${r}`;
+      if (a.action === 'list') return text((await http('GET', M('map'))).layers);
+      const body = a.action === 'add' ? { add: { name: a.name, kind: a.kind, above: a.above } } : a.action === 'set' ? { set: { id: a.layer, name: a.name, visible: a.visible, locked: a.locked } }
+        : a.action === 'move' ? { move: { id: a.layer, to: a.to } } : { remove: a.layer };
+      return text(await http('POST', M('layers'), { ...body, ...who(a) }));
+    } },
+  { name: 'tandem_map_tiles', description: "A tileset's tiles and what they mean. list: each tile's index, character (the ASCII views and REDLINE export use it), name, flags (solid, door, spawn …) and group (tiles in one group are variants of each other, for vary). set {tile, name?, char?, flags?, group?}: describe a tile. Give map (its tileset) or tileset (a sprite id).",
+    inputSchema: { type: 'object', required: ['action'], properties: { map: S, tileset: S, action: { enum: ['list', 'set'] }, tile: N, name: S, char: { type: ['string', 'null'] }, flags: { type: 'array', items: S }, group: S } },
+    run: async a => {
+      const ts = a.tileset || (await http('GET', `/api/m/${encodeURIComponent(a.map)}/map`)).tileset;
+      if (!ts) throw new Error('Give map or tileset.');
+      if (a.action === 'list') return text(await http('GET', `/api/tilesets/${encodeURIComponent(ts)}`));
+      const set = Object.fromEntries(['tile', 'name', 'char', 'flags', 'group'].filter(k => a[k] !== undefined).map(k => [k, a[k]]));
+      return text(await http('POST', `/api/tilesets/${encodeURIComponent(ts)}`, { set }));
+    } },
+  { name: 'tandem_map_undo', description: 'Undo (or redo) your own last map edit. Cells or markers someone else has changed since are left alone.',
+    inputSchema: { type: 'object', required: ['map'], properties: { map: S, redo: B, author: S } },
+    run: async a => text(await http('POST', `/api/m/${encodeURIComponent(a.map)}/${a.redo ? 'redo' : 'undo'}`, who(a))) },
+  { name: 'tandem_map_import', description: 'Paint a REDLINE ASCII map text over an existing map at x, y: each character goes to its own layer (solid tiles to walls, others to floor, stamp characters become markers standing on floor). One undo step. To make a new map from ASCII, use tandem_map_create with ascii.',
+    inputSchema: { type: 'object', required: ['map', 'ascii'], properties: { map: S, ascii: S, x: N, y: N, author: S } },
+    run: async a => text(await http('POST', `/api/m/${encodeURIComponent(a.map)}/import`, { ascii: a.ascii, x: a.x, y: a.y, ...who(a) })) },
+  { name: 'tandem_map_export', description: 'Save a map to a file. kind redline: the ASCII level file exactly as REDLINE\'s scripts/level.gd reads it (round-trips an imported file byte for byte). png: a picture (scale, or tile for pixels per cell). godot: out is a folder; writes the tiles atlas, a TileSet .tres (name, char, flags as custom data; solid tiles collide) and a .tscn with a TileMapLayer per tiles layer and a Marker2D per marker; res is that folder\'s res:// path (default res://<folder name>).',
+    inputSchema: { type: 'object', required: ['map', 'kind', 'out'], properties: { map: S, kind: { enum: ['redline', 'png', 'godot'] }, out: { type: 'string', description: 'Absolute path to write (a folder for godot)' }, res: S, scale: N, tile: N } },
+    run: async a => {
+      const M = r => `/api/m/${encodeURIComponent(a.map)}/${r}`;
+      if (a.kind === 'godot') {
+        const res = String(a.res || `res://${path.basename(path.resolve(a.out))}`).replace(/\/$/, ''), id = a.map;
+        fs.mkdirSync(a.out, { recursive: true });
+        const files = { [`${id}-tiles.png`]: M('tiles.png'), [`${id}-tileset.tres`]: M('godot-tileset.tres') + q({ texture: `${res}/${id}-tiles.png` }),
+          [`${id}.tscn`]: M('godot.tscn') + q({ tileset: `${res}/${id}-tileset.tres` }), 'README-godot-map.txt': M('godot-readme') };
+        for (const [f, route] of Object.entries(files)) fs.writeFileSync(path.join(a.out, f), await http('GET', route, null, true));
+        return text(`Wrote ${Object.keys(files).map(f => path.join(a.out, f)).join(', ')}. Paths inside point at ${res}.`);
+      }
+      const buf = await http('GET', a.kind === 'redline' ? M('redline.txt') : M('map.png') + q({ scale: a.scale, tile: a.tile }), null, true);
+      fs.mkdirSync(path.dirname(a.out), { recursive: true }); fs.writeFileSync(a.out, buf);
+      return text(`Wrote ${a.out} (${buf.length} bytes).`);
+    } },
 ];
 
 // ---------- MCP over stdio ----------
@@ -196,7 +269,7 @@ const send = msg => process.stdout.write(JSON.stringify(msg) + '\n');
 async function handle(m) {
   if (m.method === 'initialize') return { protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
     serverInfo: { name: 'tandem', version: '0.5.0' },
-    instructions: 'Tandem is a shared pixel editor: a person paints in the browser while you paint through these tools. Read a sprite (tandem_read) before painting, prefer drafts on sprites that are not yours, run tandem_lint after painting, and never clear or delete what you did not make.' };
+    instructions: 'Tandem is a shared pixel editor: a person paints in the browser while you paint through these tools. Read a sprite (tandem_read) before painting, prefer drafts on sprites that are not yours, run tandem_lint after painting, and never clear or delete what you did not make. Tile maps (levels) have their own tandem_map_* tools: read a map with tandem_map_read before painting it.' };
   if (m.method === 'ping') return {};
   if (m.method === 'tools/list') return { tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) };
   if (m.method === 'tools/call') {

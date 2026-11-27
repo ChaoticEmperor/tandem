@@ -632,6 +632,8 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
   background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 6px 6px; flex: none; }
 .sprite-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sprite-btn kbd { margin-left: auto; padding-left: 6px; }
+.pick-new { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-s); border: 1px dashed var(--field); color: var(--ink-2); }
+.pick-new svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
 dialog.picker { width: min(620px, calc(100vw - 32px)); padding: 0; overflow: hidden; }
 .pick-top { display: flex; gap: 8px; padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
 .pick-sort { display: flex; gap: 4px; align-items: center; flex: none; }
@@ -722,10 +724,13 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     <button class="btn sprite-btn" id="docButton" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" title="Switch sprite (⌘K)">
       <img id="docThumb" alt="" width="20" height="20"><span id="docLabel">Sprite</span><kbd>⌘K</kbd>
     </button>
-    <button class="btn quiet" id="addMenuBtn" data-icon="plus" aria-haspopup="menu" aria-expanded="false" aria-controls="addMenu" title="New sprite, or import a PNG">New</button>
-    <div class="menu" id="addMenu" role="menu" aria-label="New sprite" hidden>
+    <button class="btn quiet" id="addMenuBtn" data-icon="plus" aria-haspopup="menu" aria-expanded="false" aria-controls="addMenu" title="New sprite or map, or import one">New</button>
+    <div class="menu" id="addMenu" role="menu" aria-label="New" hidden>
       <button role="menuitem" id="newDoc">New sprite…</button>
       <button role="menuitem" id="importDoc" title="Open PNG files as a sprite">Import PNG…</button>
+      <hr>
+      <button role="menuitem" id="newMapItem" title="A tile map: a level painted with the tiles of a sprite">New map…</button>
+      <button role="menuitem" id="importMapItem" title="Open a REDLINE ASCII level file as a map">Import ASCII map…</button>
     </div>
     <input type="file" id="importFile" accept="image/png" multiple hidden>
   </div>
@@ -1176,8 +1181,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
 <dialog id="pickDialog" class="picker" aria-labelledby="pickHead">
   <div class="pick-top">
     <h2 id="pickHead" class="vh">Switch sprite</h2>
-    <label class="vh" for="pickSearch">Find a sprite</label>
-    <input type="text" id="pickSearch" placeholder="Find a sprite…" autocomplete="off" spellcheck="false" aria-controls="pickList">
+    <label class="vh" for="pickSearch">Find a sprite or map</label>
+    <input type="text" id="pickSearch" placeholder="Find a sprite or map…" autocomplete="off" spellcheck="false" aria-controls="pickList">
     <div class="pick-sort" id="pickSort" role="group" aria-label="Sort by">
       <button type="button" class="chip" data-sort="recent" aria-pressed="false" title="Most recently changed first">Recent</button>
       <button type="button" class="chip" data-sort="name" aria-pressed="false">Name</button>
@@ -1185,7 +1190,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     </div>
   </div>
   <div class="pick-groups" id="pickGroups" role="group" aria-label="Show a group"></div>
-  <ul class="pick-list" id="pickList" role="listbox" aria-label="Sprites"></ul>
+  <ul class="pick-list" id="pickList" role="listbox" aria-label="Sprites and maps"></ul>
   <p class="pick-foot"><span id="pickCount"></span><span>↑↓ move · Enter open · Esc close</span></p>
 </dialog>
 
@@ -1441,6 +1446,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       const list = await fetch('/api/docs').then(r => r.json()).catch(() => null);
       if (list && !list.some(d => d.id === id) && list.length) connect(list[0].id);
     });
+    es.addEventListener('maps', e => { if (window.TandemMaps) TandemMaps.setList(JSON.parse(e.data)); });
     es.addEventListener('reset', e => {
       const s = JSON.parse(e.data);
       const switched = !doc || doc.id !== s.id;
@@ -1463,7 +1469,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       if (switched) { mask = null; notePin = null; renderPin(); }
       notes = s.notes || []; renderNotes(); syncBrushOpts();
       renderPalette(); renderDocs(); layout();
-      document.title = `${doc.name} · Tandem`;
+      if (!(window.TandemMaps && TandemMaps.active)) document.title = `${doc.name} · Tandem`;
       // sub-groups remembered open fill themselves in once the sprite is here
       if (switched) for (const id of ['auditBox', 'swapBox', 'rampBox']) if ($(id).open) $(id).dispatchEvent(new Event('toggle'));
     });
@@ -1519,8 +1525,12 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
 
   // ---- sprites ----
   // A dialog with search, sort and groups: the header button shows the current sprite.
-  const thumb = d => `/api/d/${encodeURIComponent(d.id)}/canvas.png?v=${d.version}`;
-  const groupOf = d => (d.name.trim().split(/[\s_-]+/)[0] || '').toLowerCase();
+  const thumb = d => (d.isMap ? `/api/m/${encodeURIComponent(d.id)}/minimap.png?v=${d.version}` : `/api/d/${encodeURIComponent(d.id)}/canvas.png?v=${d.version}`);
+  const groupOf = d => (d.isMap ? 'maps' : (d.name.trim().split(/[\s_-]+/)[0] || '').toLowerCase());
+  // the picker lists tile maps too (public/maps.js keeps the list), and ends with "New map…"
+  const mapEntries = () => (window.TandemMaps ? TandemMaps.list() : []).map(m => ({ ...m, isMap: true, frames: 0 }));
+  const openId = () => (window.TandemMaps && TandemMaps.active ? `m:${TandemMaps.id}` : doc ? `d:${doc.id}` : null);
+  const keyOf = d => `${d.isMap ? 'm' : 'd'}:${d.id}`;
   const ago = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
   function since(t) {
     const s = (t - Date.now()) / 1000, a = Math.abs(s);
@@ -1531,33 +1541,45 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   const markSort = () => $('pickSort').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.sort === pickSort));
   markSort();
   function renderDocs() {
+    if (window.TandemMaps && TandemMaps.active) { if ($('pickDialog').open) renderPicker(); return; } // the header shows the open map
     const cur = doc && docs.find(d => d.id === doc.id);
     if (cur) { $('docLabel').textContent = `${cur.name} (${cur.width}×${cur.height})`; $('docThumb').src = thumb(cur); }
     if ($('pickDialog').open) renderPicker();
   }
   function renderPicker() {
     const q = $('pickSearch').value.trim().toLowerCase(), terms = q.split(/\s+/).filter(Boolean);
-    const counts = docs.reduce((m, d) => (m[groupOf(d)] = (m[groupOf(d)] || 0) + 1, m), {});
+    const all = [...docs, ...mapEntries()];
+    const counts = all.reduce((m, d) => (m[groupOf(d)] = (m[groupOf(d)] || 0) + 1, m), {});
     const groups = Object.entries(counts).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
     if (pickGroup && !counts[pickGroup]) pickGroup = '';
     const gbox = $('pickGroups'); gbox.innerHTML = '';
-    if (groups.length > 1) for (const [g, n] of [['', docs.length], ...groups]) {
+    if (groups.length > 1) for (const [g, n] of [['', all.length], ...groups]) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
       b.textContent = g ? `${g} ${n}` : `All ${n}`; b.setAttribute('aria-pressed', pickGroup === g);
       b.onclick = () => { pickGroup = g; store.set('tandem.pickGroup', g); pickIndex = 0; renderPicker(); $('pickSearch').focus(); };
       gbox.appendChild(b);
     }
     const sort = pickSort;
-    pickShown = docs.filter(d => (!pickGroup || groupOf(d) === pickGroup) && terms.every(t => d.name.toLowerCase().includes(t) || d.id.includes(t)))
+    pickShown = all.filter(d => (!pickGroup || groupOf(d) === pickGroup) && terms.every(t => d.name.toLowerCase().includes(t) || d.id.includes(t) || (d.isMap && 'map'.startsWith(t))))
       .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : sort === 'size' ? (a, b) => b.width * b.height - a.width * a.height || a.name.localeCompare(b.name) : (a, b) => b.updatedAt - a.updatedAt);
     // the open sprite is pinned first while browsing, so the list starts at the top instead of scrolled to it
-    const here = !q && doc ? pickShown.findIndex(d => d.id === doc.id) : -1;
+    const here = !q && openId() ? pickShown.findIndex(d => keyOf(d) === openId()) : -1;
     if (here > 0) pickShown.unshift(...pickShown.splice(here, 1));
+    if (!pickGroup || pickGroup === 'maps') pickShown.push({ isNew: true, id: 'new-map', name: 'New map…', updatedAt: 0 });
     pickIndex = Math.max(0, Math.min(pickIndex, pickShown.length - 1));
     const ul = $('pickList'); ul.innerHTML = '';
     if (!pickShown.length) { const li = document.createElement('li'); li.className = 'pick-empty'; li.textContent = q ? `No sprite matches “${q}”. Clear the search or make a new sprite.` : 'No sprites in this group.'; ul.appendChild(li); }
     pickShown.forEach((d, i) => {
-      const li = document.createElement('li'); li.className = 'pick-item'; li.id = `pick-${d.id}`; li.setAttribute('role', 'option');
+      const li = document.createElement('li'); li.className = 'pick-item'; li.id = `pick-${d.isNew ? 'new' : keyOf(d).replace(':', '-')}`; li.setAttribute('role', 'option');
+      if (d.isNew) {
+        li.setAttribute('aria-selected', i === pickIndex);
+        const plus = document.createElement('span'); plus.className = 'pick-new'; plus.innerHTML = iconSvg(ICONS.plus); plus.setAttribute('aria-hidden', 'true');
+        const t = document.createElement('div'); const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = 'New map…';
+        const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = 'A level painted with the tiles of a sprite'; t.append(nm, meta);
+        li.append(plus, t, document.createElement('span'));
+        li.onclick = () => openPicked(d); li.onmousemove = () => { if (pickIndex !== i) { pickIndex = i; markPick(); } };
+        ul.appendChild(li); return;
+      }
       li.setAttribute('aria-selected', i === pickIndex);
       const im = document.createElement('img'); im.src = thumb(d); im.alt = ''; im.loading = 'lazy'; im.width = 44; im.height = 44;
       const text = document.createElement('div');
@@ -1566,30 +1588,39 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       const t = terms[0], at = t ? d.name.toLowerCase().indexOf(t) : -1;
       if (at >= 0) { nm.append(d.name.slice(0, at)); const m = document.createElement('mark'); m.textContent = d.name.slice(at, at + t.length); nm.append(m, d.name.slice(at + t.length)); } else nm.textContent = d.name;
       const meta = document.createElement('div'); meta.className = 'meta';
-      meta.textContent = `${d.width}×${d.height} · ${d.frames} frame${d.frames === 1 ? '' : 's'} · ${d.layers} layer${d.layers === 1 ? '' : 's'} · changed ${since(d.updatedAt)}`;
+      meta.textContent = d.isMap ? `Map · ${d.width}×${d.height} cells${d.tileW ? ` of ${d.tileW}×${d.tileH}` : ''} · ${d.markers} marker${d.markers === 1 ? '' : 's'} · changed ${since(d.updatedAt)}`
+        : `${d.width}×${d.height} · ${d.frames} frame${d.frames === 1 ? '' : 's'} · ${d.layers} layer${d.layers === 1 ? '' : 's'} · changed ${since(d.updatedAt)}`;
       text.append(nm, meta);
-      const cur = document.createElement('span'); cur.className = 'cur'; cur.textContent = doc && d.id === doc.id ? 'Open' : '';
+      const cur = document.createElement('span'); cur.className = 'cur'; cur.textContent = keyOf(d) === openId() ? 'Open' : '';
       li.append(im, text, cur);
       li.onclick = () => openPicked(d);
       li.onmousemove = () => { if (pickIndex !== i) { pickIndex = i; markPick(); } };
       ul.appendChild(li);
     });
-    $('pickSearch').setAttribute('aria-activedescendant', pickShown[pickIndex] ? `pick-${pickShown[pickIndex].id}` : '');
-    $('pickCount').textContent = `${pickShown.length} of ${docs.length} sprites`;
+    $('pickSearch').setAttribute('aria-activedescendant', pickShown[pickIndex] ? ul.children[pickIndex]?.id || '' : '');
+    const nm = mapEntries().length;
+    const shownN = pickShown.filter(d => !d.isNew).length;
+    $('pickCount').textContent = `${shownN === all.length ? 'All' : `${shownN} of`} ${docs.length} sprite${docs.length === 1 ? '' : 's'}${nm ? ` and ${nm} map${nm === 1 ? '' : 's'}` : ''}`;
   }
   function markPick() {
     [...$('pickList').children].forEach((li, i) => li.setAttribute && li.setAttribute('aria-selected', i === pickIndex));
     const li = $('pickList').children[pickIndex]; if (li && li.scrollIntoView) li.scrollIntoView({ block: 'nearest' });
-    $('pickSearch').setAttribute('aria-activedescendant', pickShown[pickIndex] ? `pick-${pickShown[pickIndex].id}` : '');
+    $('pickSearch').setAttribute('aria-activedescendant', $('pickList').children[pickIndex]?.id || '');
   }
   function openPicker() {
     $('pickSearch').value = ''; pickIndex = 0;
     $('pickDialog').showModal(); renderPicker();
     // the open sprite is first; sorted by Recent, the one after it is the last sprite changed, so ⌘K then Enter goes back to it
-    if (pickSort === 'recent' && doc && pickShown[0]?.id === doc.id && pickShown.length > 1) { pickIndex = 1; markPick(); }
+    if (pickSort === 'recent' && openId() && pickShown[0] && keyOf(pickShown[0]) === openId() && pickShown.length > 1 && !pickShown[1].isNew) { pickIndex = 1; markPick(); }
     $('pickSearch').focus();
   }
-  function openPicked(d) { $('pickDialog').close(); if (!doc || d.id !== doc.id) connect(d.id); }
+  function openPicked(d) {
+    $('pickDialog').close();
+    if (d.isNew) { window.TandemMaps && TandemMaps.newMap(); return; }
+    if (d.isMap) { if (window.TandemMaps && TandemMaps.id !== d.id) TandemMaps.open(d.id); return; }
+    if (window.TandemMaps && TandemMaps.active) TandemMaps.close();
+    if (!doc || d.id !== doc.id) connect(d.id);
+  }
   $('docButton').onclick = openPicker;
   $('pickSearch').oninput = () => { pickIndex = 0; renderPicker(); };
   $('pickSort').onclick = e => {
@@ -2192,6 +2223,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     playing = setTimeout(step, frameAt(curFrame).duration);
   };
   function updateWhere() {
+    if (window.TandemMaps && TandemMaps.active) return; // the status bar speaks for the open map
     const l = activeLayer();
     $('where').textContent = l ? `Frame ${curFrame + 1}/${frames.length}, ${l.name}` : '';
   }
@@ -4091,6 +4123,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
 
   addEventListener('keydown', e => {
     if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p') && !$('pickDialog').open) { e.preventDefault(); openPicker(); return; }
+    if (window.TandemMaps && TandemMaps.active) return; // a map is open: public/maps.js has the keys
     if (e.target.matches('input, select, textarea') || dlg.open || $('pickDialog').open) return;
     if (e.key === 'Escape' && cropping) { cropping = null; cropDrag = null; note('Crop left as it was.'); renderRefTools(); drawRef(); return; }
     if (e.key === 'Escape' && following && !float && !sel) { following = null; note('Stopped following.'); renderPeople(); return; }
@@ -4134,7 +4167,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     if (e.key === '0') $('zoomFit').click();
     if (e.key === '1') $('zoomOne').click();
   });
-  addEventListener('resize', () => { if (!store.get('tandem.zoom') && doc) { cell = fitCell(); layout(); } });
+  addEventListener('resize', () => { if (window.TandemMaps && TandemMaps.active) return; if (!store.get('tandem.zoom') && doc) { cell = fitCell(); layout(); } });
 
   // ---- start ----
   setTool('pencil'); renderPeople(); loadRefs(); setPv(pvMode); applyView();
@@ -4142,8 +4175,14 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     docs = list;
     if (!list.some(d => d.id === docId)) docId = list[0]?.id;
     connect(docId);
+    if (params.get('map') && window.TandemMaps) TandemMaps.open(params.get('map'));
   }).catch(() => { $('conn').textContent = 'Offline. Retrying…'; $('conn').classList.add('off'); setTimeout(() => location.reload(), 3000); });
+  // ---- tile maps: public/maps.js builds the map workspace with these ----
+  window.Tandem = { iconSvg, ICONS, EYE, EYE_OFF, LOCK, UNLOCK, store, armed, menu, note, tagOf, me: () => me, sprites: () => docs,
+    mapsChanged: () => { if ($('pickDialog').open) renderPicker(); },
+    restore: () => { renderDocs(); if (doc) document.title = `${doc.name} · Tandem`; layout(); draw(); } };
 })();
 </script>
+<script src="/maps.js"></script>
 </body>
 </html>
