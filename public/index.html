@@ -178,6 +178,18 @@ main > * { min-height: 0; }
 .pal .top span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .pal .strip { display: flex; height: 12px; border-radius: 2px; overflow: hidden; }
 .pal .strip i { flex: 1; }
+/* export: whole-number scale, images, then the sheet with its pad and extrude */
+.exp-lbl, .exp-num { font-size: var(--t-s); font-weight: 600; }
+.exp-num { display: inline-flex; align-items: center; gap: 6px; }
+.exp-num input { width: 56px; }
+.exp-folder { display: flex; }
+.exp-folder .res { color: var(--muted); font-weight: 600; margin-right: -4px; }
+.exp-folder input[type=text] { width: auto; flex: 1; min-width: 0; }
+.exp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.exp-grid .btn { padding-inline: 8px; white-space: nowrap; text-decoration: none; }
+.exp-grid .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+.exp-sheet { display: flex; flex-direction: column; gap: var(--s2); border-top: 1px dashed var(--line); padding-top: var(--s3); }
+.exp-sheet h3 { margin: 0; font-size: var(--t-s); font-weight: 700; }
 /* palette audit: one card per ramp, its colours over the same ramp in grey */
 .audit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
 .audit > li { border: 1px solid var(--line); border-radius: var(--r-m); background: #fff; padding: 6px 8px; display: grid; gap: 4px; font-size: var(--t-xs); }
@@ -294,6 +306,7 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 /* timing: its own line under the frames, so the strip keeps its width at 1280 */
 .timing { flex: 1 1 100%; display: flex; align-items: center; gap: 6px var(--s2); flex-wrap: wrap; min-width: 0; }
 .timing #frameTicks { width: 56px; }
+.timing #frameTicks::placeholder { color: var(--muted); font-style: italic; }
 .timing .tick-hint { font-size: var(--t-xs); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; white-space: nowrap; }
 .timing .tick-hint.off { color: #8a5a00; }
 .timing .sep { width: 1px; height: 20px; background: var(--line); }
@@ -641,19 +654,38 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <button class="btn" id="deleteDoc">Delete sprite</button>
         </div>
         <p class="hint">Clear empties this sprite for everyone. A deleted sprite moves to the project's trash folder.</p>
-        <div class="sub" style="border-top:1px dashed var(--line);padding-top:12px">
-          <div class="row" style="margin-bottom:8px">
-            <label for="expScale" style="font-size:13px;font-weight:600">Export at</label>
-            <select id="expScale"><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select>
-          </div>
-          <div class="row">
-            <a class="btn" id="expPng" download>Frame PNG</a>
-            <a class="btn" id="expGif" download>GIF</a>
-            <a class="btn" id="expSheet" download>Sprite sheet</a>
-            <a class="btn" id="expJson" download>Sheet data</a>
-          </div>
-          <p class="hint" style="margin-top:8px">The sprite sheet puts every frame in a row; the sheet data is the frame positions and times, in the format Aseprite and most game engines read. Drafts are left out.</p>
+      </div>
+    </details>
+
+    <details class="group" id="exportGroup">
+      <summary>Export</summary>
+      <div class="body">
+        <div class="row">
+          <label for="expScale" class="exp-lbl">Scale</label>
+          <select id="expScale" aria-describedby="expScaleHint"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4" selected>4×</option><option value="6">6×</option><option value="8">8×</option><option value="12">12×</option><option value="16">16×</option></select>
+          <span class="hint" id="expScaleHint">whole pixels only</span>
         </div>
+        <div class="exp-grid" role="group" aria-label="Images">
+          <a class="btn" id="expPng" download>Frame PNG</a>
+          <a class="btn" id="expGif" download>GIF</a>
+          <a class="btn" id="expPreview" download title="This frame at the smallest whole scale that makes both sides at least 512 px, so a chat or social site cannot blur it">512 px preview</a>
+        </div>
+        <div class="exp-sheet" role="group" aria-labelledby="expSheetHead">
+          <h3 id="expSheetHead">Sprite sheet</h3>
+          <div class="row">
+            <label class="exp-num">Pad <input type="number" id="expPad" min="0" max="64" step="1" value="0" inputmode="numeric" aria-describedby="expErr"></label>
+            <label class="exp-num" title="Repeats each frame's border pixels outward, so engine filtering never samples a neighbour">Extrude <input type="number" id="expExtrude" min="0" max="8" step="1" value="0" inputmode="numeric" aria-describedby="expErr"></label>
+          </div>
+          <p class="err" id="expErr" aria-live="polite"></p>
+          <label class="exp-num exp-folder" for="expGodotDir">Godot folder <span class="res" aria-hidden="true">res://</span><input type="text" id="expGodotDir" placeholder="sprites" autocomplete="off" spellcheck="false" aria-describedby="expGodotHint"></label>
+          <div class="exp-grid">
+            <a class="btn" id="expSheet" download>Sheet PNG</a>
+            <a class="btn" id="expJson" download>Sheet JSON</a>
+            <button class="btn" id="expGodot" title="Downloads the Godot 4 SpriteFrames (.tres) and the sheet it points at">Godot</button>
+          </div>
+          <p class="hint" id="expGodotHint">Godot saves the SpriteFrames .tres and its sheet: put both in that folder of your project (blank is the project root). <a href="/api/godot-readme" download="README-godot.txt" id="expGodotNote">Import settings</a> (filter Nearest, mipmaps off).</p>
+        </div>
+        <p class="hint">Pad leaves empty pixels between cells; extrude 1 stops engines sampling a neighbour or a dark fringe. Sheet JSON is the Aseprite format most engines read, with each frame's ticks and the loop. Drafts are left out.</p>
       </div>
     </details>
   </aside>
@@ -1706,15 +1738,41 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('where').textContent = l ? `Frame ${curFrame + 1}/${frames.length}, ${l.name}` : '';
   }
   // ---- export ----
+  // Every export is a download at a whole-number scale; pad and extrude are whole numbers too
+  // (the server refuses 1.5 rather than quietly flooring it, so the page stops it first).
+  function expNum(id, max) { const v = $(id).value.trim(); return /^\d+$/.test(v) && Number(v) <= max ? Number(v) : null; }
   function updateExports() {
     if (!doc) return;
     const sc = $('expScale').value, b = `/api/d/${encodeURIComponent(doc.id)}`;
     $('expPng').href = `${b}/canvas.png?frame=${curFrame}&scale=${sc}&download`;
     $('expGif').href = `${b}/anim.gif?scale=${sc}&download`;
-    $('expSheet').href = `${b}/sheet.png?scale=${sc}&download`;
-    $('expJson').href = `${b}/sheet.json?scale=${sc}&download`;
+    $('expPreview').href = `${b}/preview.png?frame=${curFrame}&min=512&download`;
+    const pad = expNum('expPad', 64), ext = expNum('expExtrude', 8), ok = pad !== null && ext !== null;
+    $('expErr').textContent = ok ? '' : `${pad === null ? 'Pad is a whole number from 0 to 64' : 'Extrude is a whole number from 0 to 8'}.`;
+    $('expPad').setAttribute('aria-invalid', pad === null); $('expExtrude').setAttribute('aria-invalid', ext === null);
+    const q = `scale=${sc}&pad=${pad}&extrude=${ext}&download`;
+    for (const [id, route] of [['expSheet', 'sheet.png'], ['expJson', 'sheet.json']]) {
+      const a = $(id);
+      if (ok) { a.href = `${b}/${route}?${q}`; a.removeAttribute('aria-disabled'); }
+      else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
+    }
+    $('expGodot').disabled = !ok;
+    expQuery = ok ? q : null;
   }
+  let expQuery = null;
+  const download = url => { const a = document.createElement('a'); a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); };
   $('expScale').onchange = updateExports;
+  $('expPad').oninput = $('expExtrude').oninput = updateExports;
+  $('expGodot').onclick = () => {
+    if (!expQuery || !doc) return;
+    const b = `/api/d/${encodeURIComponent(doc.id)}`;
+    const dir = $('expGodotDir').value.trim().replace(/^res:\/\//, '').replace(/^\/+|\/+$/g, '');
+    if (dir && !/^[\w./ -]+$/.test(dir)) { note('The Godot folder can use letters, numbers, spaces, dots, dashes and slashes, like sprites/hero.', true); $('expGodotDir').focus(); return; }
+    const tex = `res://${dir ? dir + '/' : ''}${doc.id}-sheet.png`;
+    download(`${b}/godot.tres?${expQuery}&texture=${encodeURIComponent(tex)}`);
+    setTimeout(() => download(`${b}/sheet.png?${expQuery}`), 300); // the .tres points at the sheet by its own file name
+    note(`Saved ${doc.id}.tres and ${doc.id}-sheet.png: put both in ${tex.replace(/[^/]+$/, '')}.`);
+  };
 
   // ---- ramp maker: shades either side of the selected colour, hue-shifted like real light ----
   const toHsl = hex => {
