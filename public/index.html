@@ -351,7 +351,7 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .preview canvas { filter: var(--vf-small, var(--vf, none)); }
 .v-flip #cv { transform: scaleX(-1); }
 .v-flip .preview canvas { transform: scaleX(-1); }
-.viewbadge { position: absolute; left: var(--s3); top: calc(44px + var(--s3)); z-index: 4; display: flex; align-items: center; gap: 6px;
+.viewbadge { position: absolute; left: var(--s3); top: calc(var(--opts-h, 44px) + var(--s3)); z-index: 4; display: flex; align-items: center; gap: 6px;
   padding: 3px 3px 3px 10px; border-radius: var(--r-m); background: var(--tape); color: var(--ink); font-size: var(--t-xs); font-weight: 700;
   box-shadow: 0 6px 16px -6px rgba(0,0,0,.4); }
 .viewbadge[hidden] { display: none; }
@@ -399,14 +399,20 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .fr .offtick { position: absolute; right: 3px; top: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--tape); box-shadow: 0 0 0 1px var(--ink); }
 
 /* tool options: a thin paper strip above the mat, showing only what the current tool uses */
-.opts { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); height: 44px; background: var(--paper); border-bottom: 1px solid var(--line); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; font-size: var(--t-s); white-space: nowrap; }
+/* Tool options wrap onto a second row on a narrow stage (at 1000 px the brush and selection options
+   do not fit one), rather than scrolling sideways out of sight. Each control stays whole. */
+.opts { display: flex; align-items: center; gap: 6px var(--s3); padding: 4px var(--s3); min-height: 44px; box-sizing: border-box; background: var(--paper); border-bottom: 1px solid var(--line); flex-wrap: wrap; font-size: var(--t-s); white-space: nowrap; }
 /* one line, always the same height, so changing tools never moves the canvas */
 .opts .hint { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .opts > * { flex-shrink: 0; }
 .opts > .hint { flex-shrink: 1; }
 .opts [hidden] { display: none !important; }
 .opts .hint { max-width: none; }
-.opts .seg { display: inline-flex; align-items: center; gap: 4px; }
+.opts > .hint:not([hidden]) { flex: 1 1 auto; min-width: 12em; white-space: normal; }
+.opts .seg { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; row-gap: 6px; }
+.opts > .seg { flex-shrink: 1; min-width: 0; max-width: 100%; }
+/* where the strip can wrap, a separator could end a row on its own: keep its space, drop its line */
+@media (max-width: 1360px) { .opts .vsep { background: transparent; } }
 .opts .seg label { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; }
 .opts .lbl { color: var(--muted); font-weight: 600; margin-right: 2px; }
 .opts select { height: 28px; }
@@ -728,7 +734,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   .mat { min-height: 56vh; padding: 64px 16px 32px 36px; flex-wrap: wrap; align-content: safe center; }
   .minipal { display: flex; gap: 4px; overflow-x: auto; padding: var(--s2) var(--s3); background: var(--paper); border-top: 1px solid var(--line); scrollbar-width: thin; }
   .minipal .sw { flex: none; width: 32px; height: 32px; }
-  .zoombox { top: calc(44px + var(--s2)); bottom: auto; right: var(--s2); }
+  .zoombox { top: calc(var(--opts-h, 44px) + var(--s2)); bottom: auto; right: var(--s2); }
   .panel.left { order: 2; border: 0; } .panel.right { order: 3; border: 0; }
   .bar { position: sticky; bottom: 0; order: 4; height: 30px; gap: var(--s3); overflow: hidden; }
   .bar .coords { min-width: 0; }
@@ -806,8 +812,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     </div>
     <span class="sep" aria-hidden="true"></span>
     <div role="group" aria-label="Mirror drawing" style="display:contents">
-      <button class="rail-btn" id="mirX" data-icon="mirrorx" aria-label="Mirror left and right" aria-pressed="false"><span class="tip">Mirror: paint both sides of the middle, left and right</span></button>
-      <button class="rail-btn" id="mirY" data-icon="mirrory" aria-label="Mirror top and bottom" aria-pressed="false"><span class="tip">Mirror: paint both halves, top and bottom</span></button>
+      <button class="rail-btn" id="mirX" data-icon="mirrorx" aria-label="Mirror left and right" aria-pressed="false" aria-keyshortcuts="X" data-key="X"><span class="tip">Mirror: paint both sides of the middle, left and right</span></button>
+      <button class="rail-btn" id="mirY" data-icon="mirrory" aria-label="Mirror top and bottom" aria-pressed="false" aria-keyshortcuts="Y" data-key="Y"><span class="tip">Mirror: paint both halves, top and bottom</span></button>
     </div>
     <span class="sep" aria-hidden="true"></span>
     <button class="rail-btn" id="undo" data-icon="undo" data-key="⌘Z" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
@@ -1141,6 +1147,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
           <figure><canvas id="pv2" role="img" aria-label="Preview at double size"></canvas><figcaption>2×</figcaption></figure>
           <figure id="pvBigFig" hidden><canvas id="pvBig" role="img" aria-label="Preview, enlarged"></canvas><figcaption id="pvBigCap"></figcaption></figure>
         </div>
+        <label class="toggle" title="Ring each open note pinned on this frame, in its author's colour"><input type="checkbox" id="pvNotes" checked> Pinned notes</label>
         <div class="chips bg-row" role="group" aria-label="Backdrop, for the preview and the canvas" id="bgChips">
           <span class="ck-lab" aria-hidden="true">Backdrop</span>
           <button class="chip bgc" data-bg="checker" aria-pressed="true" title="Checkerboard: shows what is transparent (K cycles)" aria-label="Backdrop: checker"><i style="background:repeating-conic-gradient(#c9d0c8 0 25%,#fff 0 50%) 0 0/6px 6px"></i></button>
@@ -1558,8 +1565,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       recomposite(); renderLayers(); renderFrames();
       $('w').value = W; $('h').value = H; $('lock').checked = s.locked;
       if (slot >= doc.palette.length) slot = doc.palette.length ? 0 : EMPTY;
-      doc.refs = s.refs || []; doc.grid = s.grid || 0; $('tileGrid').value = String(doc.grid); if (![...$('tileGrid').options].some(o => o.value === String(doc.grid))) $('tileGrid').add(new Option(`${doc.grid} px`, String(doc.grid), true, true));
-      renderRefList(); drawRef(); draw();
+      doc.refs = s.refs || []; doc.refCrops = s.refCrops || {}; doc.grid = s.grid || 0; $('tileGrid').value = String(doc.grid); if (![...$('tileGrid').options].some(o => o.value === String(doc.grid))) $('tileGrid').add(new Option(`${doc.grid} px`, String(doc.grid), true, true));
+      renderRefList(); drawRef(); draw(); migrateCrops();
       if (resized) { kcur = null; kanchor = null; if (!store.get('tandem.zoom')) cell = fitCell(); }
       if (!cell) cell = fitCell();
       if (switched) { mask = null; notePin = null; renderPin(); }
@@ -2989,12 +2996,14 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   }
 
   // ---- preview ----
-  let pvMode = store.get('tandem.pvMode') || 'single', pvOffset = false, pvPending = false;
+  let pvMode = store.get('tandem.pvMode') || 'single', pvOffset = false, pvPending = false, pvNotes = store.get('tandem.pvNotes') !== '0';
   const off = document.createElement('canvas');
   function setPv(mode) { pvMode = mode; store.set('tandem.pvMode', mode); $('pvSingle').setAttribute('aria-pressed', mode === 'single'); $('pvTile').setAttribute('aria-pressed', mode === 'tile'); drawPreview(); }
   $('pvSingle').onclick = () => setPv('single');
   $('pvTile').onclick = () => setPv('tile');
   $('pvOffset').onclick = () => { pvOffset = !pvOffset; $('pvOffset').setAttribute('aria-pressed', pvOffset); drawPreview(); };
+  $('pvNotes').checked = pvNotes;
+  $('pvNotes').onchange = () => { pvNotes = $('pvNotes').checked; store.set('tandem.pvNotes', pvNotes ? '1' : '0'); drawPreview(); };
 
   // ---- check views (pixel-art-engineer §1: flip, greyscale, squint, neutral backdrops) ----
   // View only: nothing here changes a pixel. Remembered in this browser.
@@ -3051,6 +3060,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     }
     g.putImageData(img, 0, 0);
     const n = pvMode === 'tile' ? 3 : 1, ox = pvOffset ? Math.floor(W / 2) : 0, oy = pvOffset ? Math.floor(H / 2) : 0;
+    const pins = pvNotes ? notes.filter(p => !p.resolved && p.pin && p.pin.frame === curFrame && p.pin.x < W && p.pin.y < H) : [];
     // a third, larger figure fills the room a small sprite leaves in the box (3× or 4×)
     const room = $('preview').clientWidth - 24 - W * n * 3 - 24, big = Math.min(4, Math.floor(room / (W * n)));
     $('pvBigFig').hidden = big <= 2; $('pvBigCap').textContent = `${big}×`;
@@ -3063,6 +3073,20 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
         if (n === 1 && !pvOffset && (tx || ty)) continue;
         x.drawImage(off, tx * W - ox, ty * H - oy);
       }
+      // pinned notes on this frame: a ring in the author's colour round the pixel (on the middle copy
+      // in the 3×3 view), drawn in screen pixels so it reads at 1× too
+      if (pins.length) {
+        x.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const base = n === 3 ? 1 : 0;
+        for (const p of pins) {
+          const px = (((p.pin.x - ox) % W) + W) % W + base * W, py = (((p.pin.y - oy) % H) + H) % H + base * H;
+          const cx = (px + 0.5) * k, cy = (py + 0.5) * k, r = Math.max(3, k * 0.9);
+          x.beginPath(); x.arc(cx, cy, r, 0, 2 * Math.PI);
+          x.lineWidth = 3; x.strokeStyle = '#fff'; x.stroke();
+          x.lineWidth = 1.5; x.strokeStyle = tagOf(p.author); x.stroke();
+        }
+      }
+      c.setAttribute('aria-label', `${id === 'pv1' ? 'Preview at real size' : id === 'pv2' ? 'Preview at double size' : 'Preview, enlarged'}${pins.length ? `, ${pins.length} pinned note${pins.length === 1 ? '' : 's'} marked` : ''}`);
     }
   }
 
@@ -3569,6 +3593,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     note(`${n.author}'s note, at ${pinWords(n.pin)}: ${n.text}`); draw();
   }
   function renderNotes() {
+    schedulePreview(); // its note markers
     const list = $('noteList'), act = document.activeElement;
     const keep = act && list.contains(act) ? { id: act.closest('li')?.dataset.id, k: act.dataset.k } : null;
     const open = notes.filter(n => !n.resolved), done = notes.length - open.length;
@@ -3750,7 +3775,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
         const img = new Image(); img.onerror = () => res({ ...r, img: null }); img.src = r.url;
         img.onload = () => { const k = enlargement(img); res({ ...r, img: k > 1 ? shrink(img, k) : img, scale: k }); };
       })));
-      libLoaded = true; renderRefList(); draw(); drawRef();
+      libLoaded = true; renderRefList(); draw(); drawRef(); migrateCrops();
     } catch {}
   }
   // An enlarged reference (every pixel a k×k block) is measured at 1×, as the server's compare and diff do,
@@ -3779,6 +3804,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   }
   const refPost = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, ...body }) });
   // ---- reference cells: one frame of a sheet, chosen per reference (remembered in this browser) ----
+  // (The crop is not here: it is saved on the sprite, so every browser and agent sees it. See setCrop.)
   let refCells = {};
   try { refCells = JSON.parse(store.get('tandem.refcells') || '{}') || {}; } catch {}
   // With no choice saved, a sheet that divides into sprite-sized cells defaults to them, following the frame,
@@ -3787,14 +3813,30 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     return iw && W && iw % W === 0 && ih % H === 0 && (iw > W || ih > H) ? { w: W, h: H, index: 0, follow: true } : {}; };
   const refMeta = name => refCells[name] || defaultMeta(library.find(r => r.name === name));
   function setMeta(name, patch) {
-    refCells[name] = { ...refMeta(name), ...patch };  // the first change keeps the default's other fields store.set('tandem.refcells', JSON.stringify(refCells));
+    refCells[name] = { ...refMeta(name), ...patch };  // the first change keeps the default's other fields
+    saveCells();
     renderRefTools(); drawRef(); draw();
+  }
+  const saveCells = () => store.set('tandem.refcells', JSON.stringify(refCells));
+  // Crops used to live in this browser (refCells[name].crop). The first time a sprite loads here, an old
+  // crop for one of its references moves to the sprite on the server, unless it already has one there.
+  const migrated = new Set();
+  async function migrateCrops() {
+    if (!doc || !libLoaded || migrated.has(doc.id)) return;
+    migrated.add(doc.id);
+    let changed = false;
+    for (const r of refs()) {
+      const old = refCells[r.name] && refCells[r.name].crop; if (!old) continue;
+      if (!(doc.refCrops || {})[r.name] && r.img && old.x + old.w <= r.img.width && old.y + old.h <= r.img.height) await api('refs', { crop: { name: r.name, ...old } });
+      delete refCells[r.name].crop; changed = true;
+    }
+    if (changed) saveCells();
   }
   const measureOnly = r => !!(r && (r.measureOnly ?? r.meta?.measureOnly));
   const MEASURE_WHY = 'Measure only: this reference’s licence allows measuring and comparing, not tracing, onion-skinning or copying.';
   // The part of the image a reference stands for: its crop (a rect saved in its settings, at 1×), else
   // the whole image. Cells are counted inside it.
-  const refCrop = r => { const c = refMeta(r.name).crop, iw = r.img.width, ih = r.img.height;
+  const refCrop = r => { const c = doc && doc.refCrops ? doc.refCrops[r.name] : null, iw = r.img.width, ih = r.img.height;
     return c && c.x >= 0 && c.y >= 0 && c.w >= 1 && c.h >= 1 && c.x + c.w <= iw && c.y + c.h <= ih ? c : null; };
   // The crop of the image to use: its chosen cell (row by row, from 0), or the whole (cropped) image.
   function refCell(r) {
@@ -3973,7 +4015,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     const r = refs().find(x => x.name === name); if (!r || !r.img) return;
     const whole = !c || (c.x === 0 && c.y === 0 && c.w === r.img.width && c.h === r.img.height);
     cropping = null;
-    setMeta(name, { crop: whole ? null : c, w: 0, h: 0, index: 0, follow: false });
+    api('refs', { crop: whole ? { name } : { name, x: c.x, y: c.y, w: c.w, h: c.h } }).then(j => { if (j) { doc.refCrops = j.refCrops || {}; renderRefTools(); drawRef(); draw(); } });
+    setMeta(name, { w: 0, h: 0, index: 0, follow: false });
     note(whole ? `${name}: the whole image again.` : `${name}: cropped to ${c.w}×${c.h} at ${c.x}, ${c.y}. Show, Trace, Onion and Diff use that part.`);
   }
   $('rtCrop').onclick = () => {
@@ -4517,6 +4560,9 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     if (t) setTool(t);
     if (e.key === '#') $('gridBtn').click();
     if (k === 'f') $('flipBtn').click();
+    // X and Y: mirror drawing (as X and Y mirror a tile on a map); both on is a four-way mirror
+    if ((k === 'x' || k === 'y') && !e.shiftKey) { e.preventDefault(); $(k === 'x' ? 'mirX' : 'mirY').click();
+      note(mirX || mirY ? `Mirror drawing: ${mirX && mirY ? 'four ways' : mirX ? 'left and right' : 'top and bottom'}.` : 'Mirror drawing off.'); }
     if (k === 'v' && !e.shiftKey) $('greyBtn').click();
     if (k === 'q') $('squintBtn').click();
     if (k === 'k') cycleBg();
@@ -4532,6 +4578,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   addEventListener('resize', () => { if (window.TandemMaps && TandemMaps.active) return; if (!store.get('tandem.zoom') && doc) { cell = fitCell(); layout(); } });
 
   // ---- start ----
+  // the options strip wraps to two rows on a narrow stage: what sits just below it follows its height
+  try { new ResizeObserver(() => { const o = $('opts'); if (o.offsetHeight) o.parentElement.style.setProperty('--opts-h', o.offsetHeight + 'px'); }).observe($('opts')); } catch {}
   setTool('pencil'); renderPeople(); loadRefs(); setPv(pvMode); applyView();
   loadProjects();
   fetch('/api/docs').then(r => r.json()).then(list => {

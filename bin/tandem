@@ -144,6 +144,9 @@ Tile maps (pick one with --map <id> or TANDEM_MAP; a tileset is a sprite, see AG
   map erase <x> <y> [<x> <y> ...]
   map rect <x> <y> <w> <h> <tile> [--outline]
   map fill <x> <y> <tile> [--all]
+                                 set, rect and fill take --turn r90|r180|r270|h|v (the tile turned or flipped)
+  map turn <x> <y> [<w> <h>] <r90|r180|r270|h|v>   turn or flip the tiles already placed there
+  map tileset <sprite>           switch the map to another tileset of the same tile size
   map paint <x> <y> -            rows of map.txt characters from stdin (' ' leaves, '_' empties);
                                  --layer auto puts each character on its own layer
   map move <x> <y> <w> <h> <dx> <dy> [--copy]   move (or copy) a block, markers too
@@ -167,6 +170,7 @@ const MTARGET = { ...(flags.layer !== undefined ? { layer: /^\d+$/.test(flags.la
 const region = () => { if (!flags.region) return {}; const a = String(flags.region).split(',').map(Number); if (a.length !== 4 || !a.every(Number.isInteger)) die('--region takes x,y,w,h'); return { x: a[0], y: a[1], w: a[2], h: a[3] }; };
 async function mapCmd() {
   const sub = pos.shift();
+  const TURN = flags.turn ? { transform: String(flags.turn) } : {};
   switch (sub) {
     case 'new': {
       const size = /^(\d+)x(\d+)$/.exec(pos[1] || '');
@@ -208,11 +212,18 @@ async function mapCmd() {
       const step = sub === 'set' ? 3 : 2;
       for (let i = 0; i + step - 1 < pos.length; i += step) cells.push([n(pos[i]), n(pos[i + 1]), sub === 'set' ? tileArg(pos[i + 2]) : null]);
       if (!cells.length) die(sub === 'set' ? 'map set <x> <y> <tile> [...]' : 'map erase <x> <y> [...]');
-      await post(Mr('cells'), { cells, ...MTARGET });
+      await post(Mr('cells'), { cells, ...TURN, ...MTARGET });
       break;
     }
-    case 'rect': await post(Mr('rect'), { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), tile: tileArg(pos[4]), outline: !!flags.outline, ...MTARGET }); break;
-    case 'fill': await post(Mr('fill'), { x: n(pos[0]), y: n(pos[1]), tile: tileArg(pos[2]), ...(flags.all ? { mode: 'all' } : {}), ...MTARGET }); break;
+    case 'rect': await post(Mr('rect'), { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), tile: tileArg(pos[4]), outline: !!flags.outline, ...TURN, ...MTARGET }); break;
+    case 'fill': await post(Mr('fill'), { x: n(pos[0]), y: n(pos[1]), tile: tileArg(pos[2]), ...(flags.all ? { mode: 'all' } : {}), ...TURN, ...MTARGET }); break;
+    case 'turn': {
+      const xf = pos.pop();
+      if (!xf || (pos.length !== 2 && pos.length !== 4)) die('map turn <x> <y> [<w> <h>] <r90|r180|r270|h|v>');
+      await post(Mr('turn'), { x: n(pos[0]), y: n(pos[1]), ...(pos.length === 4 ? { w: n(pos[2]), h: n(pos[3]) } : {}), transform: xf, ...MTARGET });
+      break;
+    }
+    case 'tileset': if (!pos[0]) die('map tileset <sprite>'); await post(Mr('settings'), { tileset: pos[0] }); break;
     case 'paint': {
       const text = fs.readFileSync(pos[2] === '-' || !pos[2] ? 0 : pos[2], 'utf8').replace(/\r/g, '');
       await post(Mr('rows'), { x: n(pos[0] ?? 0), y: n(pos[1] ?? 0), rows: text.replace(/\n+$/, '').split('\n'), ...MTARGET });
