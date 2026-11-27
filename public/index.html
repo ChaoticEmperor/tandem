@@ -167,6 +167,15 @@ main > * { min-height: 0; }
 .body { padding: 0 var(--s4) var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
 .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .hint { font-size: var(--t-xs); color: var(--muted); margin: 0; line-height: 1.45; max-width: 60ch; }
+/* longer explanations wait behind a small "How this works" disclosure, so the controls lead */
+.help > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: var(--t-xs); font-weight: 600; color: var(--muted); cursor: pointer; border-radius: var(--r-s); }
+.help > summary::-webkit-details-marker { display: none; }
+.help > summary::before { content: "?"; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; font-size: 11px; font-weight: 800; }
+.help > summary:hover { color: var(--ink); }
+.help[open] > summary { color: var(--ink-2); margin-bottom: 4px; }
+.help > .hint + .hint { margin-top: 6px; }
+.hint a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--field); text-underline-offset: 2px; }
+.hint a:hover { text-decoration-color: var(--ink); }
 .toggle { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-s); min-height: 28px; }
 .err { color: var(--danger); font-size: var(--t-xs); font-weight: 600; margin: 0; }
 .err:empty { display: none; }
@@ -585,16 +594,16 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 <main>
   <nav class="rail" aria-label="Tools">
     <div role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" id="tools" style="display:contents">
-      <button class="tool" data-tool="select" data-icon="select" aria-pressed="false" aria-label="Select" aria-keyshortcuts="M"><span class="tip">Select and move</span><kbd>M</kbd></button>
-      <button class="tool" data-tool="pencil" data-icon="pencil" aria-pressed="true" aria-label="Pencil" aria-keyshortcuts="B"><span class="tip">Pencil</span><kbd>B</kbd></button>
+      <button class="tool" data-tool="select" data-icon="select" aria-pressed="false" aria-label="Select" aria-keyshortcuts="M"><span class="tip">Select and move: drag to select, drag inside to move, ⌘A for everything</span><kbd>M</kbd></button>
+      <button class="tool" data-tool="pencil" data-icon="pencil" aria-pressed="true" aria-label="Pencil" aria-keyshortcuts="B"><span class="tip">Pencil: pixel-perfect drops the doubled corner pixel</span><kbd>B</kbd></button>
       <button class="tool" data-tool="eraser" data-icon="eraser" aria-pressed="false" aria-label="Eraser" aria-keyshortcuts="E"><span class="tip">Eraser</span><kbd>E</kbd></button>
       <button class="tool" data-tool="fill" data-icon="fill" aria-pressed="false" aria-label="Fill" aria-keyshortcuts="G"><span class="tip">Fill an area</span><kbd>G</kbd></button>
-      <button class="tool" data-tool="picker" data-icon="picker" aria-pressed="false" aria-label="Pick a colour" aria-keyshortcuts="I"><span class="tip">Pick a colour</span><kbd>I</kbd></button>
-      <button class="tool" data-tool="line" data-icon="line" aria-pressed="false" aria-label="Line" aria-keyshortcuts="L"><span class="tip">Line</span><kbd>L</kbd></button>
-      <button class="tool" data-tool="rect" data-icon="rect" aria-pressed="false" aria-label="Box" aria-keyshortcuts="R"><span class="tip">Box</span><kbd>R</kbd></button>
-      <button class="tool" data-tool="ellipse" data-icon="ellipse" aria-pressed="false" aria-label="Ellipse" aria-keyshortcuts="O"><span class="tip">Ellipse</span><kbd>O</kbd></button>
-      <button class="tool" data-tool="dither" data-icon="dither" aria-pressed="false" aria-label="Dither brush" aria-keyshortcuts="D"><span class="tip">Dither brush</span><kbd>D</kbd></button>
-      <button class="tool" data-tool="shade" data-icon="shade" aria-pressed="false" aria-label="Shade" aria-keyshortcuts="S"><span class="tip">Shade along the palette</span><kbd>S</kbd></button>
+      <button class="tool" data-tool="picker" data-icon="picker" aria-pressed="false" aria-label="Pick a colour" aria-keyshortcuts="I"><span class="tip">Pick a colour from the canvas</span><kbd>I</kbd></button>
+      <button class="tool" data-tool="line" data-icon="line" aria-pressed="false" aria-label="Line" aria-keyshortcuts="L"><span class="tip">Line: Shift snaps to clean angles</span><kbd>L</kbd></button>
+      <button class="tool" data-tool="rect" data-icon="rect" aria-pressed="false" aria-label="Box" aria-keyshortcuts="R"><span class="tip">Box: Shift draws a square</span><kbd>R</kbd></button>
+      <button class="tool" data-tool="ellipse" data-icon="ellipse" aria-pressed="false" aria-label="Ellipse" aria-keyshortcuts="O"><span class="tip">Ellipse: Shift draws a circle</span><kbd>O</kbd></button>
+      <button class="tool" data-tool="dither" data-icon="dither" aria-pressed="false" aria-label="Dither brush" aria-keyshortcuts="D"><span class="tip">Dither brush: an ordered 4×4 Bayer pattern</span><kbd>D</kbd></button>
+      <button class="tool" data-tool="shade" data-icon="shade" aria-pressed="false" aria-label="Shade" aria-keyshortcuts="S"><span class="tip">Shade: steps each pixel to the next palette colour; right-click goes back</span><kbd>S</kbd></button>
     </div>
     <span class="sep" aria-hidden="true"></span>
     <button class="rail-btn" id="undo" data-icon="undo" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
@@ -614,10 +623,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       <div class="body">
         <div class="swatches" id="swatches" role="group" aria-label="Palette colours"></div>
         <div class="slot">
-          <input type="color" id="slotColor" aria-label="Change the selected colour everywhere it is used">
+          <input type="color" id="slotColor" aria-label="Change the selected colour everywhere it is used" title="Change this colour: every pixel that uses it changes too">
           <div class="meta"><b id="slotName">Colour 1</b><span id="slotHex" translate="no"></span></div>
         </div>
-        <p class="hint">Changing a palette colour recolours every pixel that uses it.</p>
         <div class="row">
           <button class="btn" id="addColour">Add colour</button>
           <button class="btn" id="removeColour">Remove</button>
@@ -638,12 +646,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <div class="pal" style="cursor:default" title="The same ramp in greyscale: even steps read as even here"><span class="strip" id="rampGrey" aria-hidden="true" style="height:10px"></span></div>
           <p class="hint" id="rampLs" aria-live="polite"></p>
           <button class="btn primary" id="rampAdd">Add these colours</button>
-          <p class="hint">Shadows lean toward blue and highlights toward yellow, the way light does. Even lightness makes every step look the same size whatever the hue; the grey strip shows it. The new colours sit next to this one, so the Shade tool steps through them in order.</p>
+          <details class="help"><summary>How this works</summary><p class="hint">Shadows lean toward blue and highlights toward yellow, the way light does. Even lightness makes every step look the same size whatever the hue; the grey strip shows it. The new colours sit next to this one, so the Shade tool steps through them in order.</p></details>
         </details>
         <details class="sub" id="auditBox">
           <summary>Check the ramps <span class="count" id="auditCount" style="margin-left:4px"></span></summary>
           <ul class="audit" id="auditList" aria-label="Ramps in this palette"></ul>
-          <p class="hint">A ramp is neighbouring colours of one hue, dark to light. Even steps read as even in the grey strip; a big jump reads as an edge. Apply moves one colour to the even step, keeping its hue, and recolours its pixels (undo puts it back).</p>
+          <details class="help"><summary>How this works</summary><p class="hint">A ramp is neighbouring colours of one hue, dark to light. Even steps read as even in the grey strip; a big jump reads as an edge. Apply moves one colour to the even step, keeping its hue, and recolours its pixels (undo puts it back).</p></details>
         </details>
         <details class="sub" id="swapBox">
           <summary>Recolour or make a variant</summary>
@@ -654,7 +662,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
             <button class="btn primary" id="swapHere">Recolour here</button>
             <button class="btn" id="swapCopy">Make a copy…</button>
           </div>
-          <p class="hint">Recolour here changes this sprite (one undo step). A copy keeps this one and opens a new sprite with the same frames and layers, for a faction, biome or time of day.</p>
+          <details class="help"><summary>How this works</summary><p class="hint">Recolour here changes this sprite (one undo step). A copy keeps this one and opens a new sprite with the same frames and layers, for a faction, biome or time of day.</p></details>
         </details>
         <details class="sub" id="lospecBox">
           <summary>Load a palette</summary>
@@ -719,7 +727,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
             </div>
             <button class="btn" id="moveTrace" aria-pressed="false" style="margin-top:8px">Move trace</button>
           </div>
-          <p class="hint">Trace and onion sit on top of your pixels. Drag them in Move mode, or nudge with Option and the arrow keys. Show puts the cell beside the canvas at the same pixel size.</p>
+          <details class="help"><summary>How this works</summary><p class="hint">Trace and onion sit on top of your pixels. Drag them in Move mode, or nudge with Option and the arrow keys. Show puts the cell beside the canvas at the same pixel size.</p></details>
         </div>
       </div>
     </details>
@@ -733,16 +741,15 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <span aria-hidden="true">×</span>
           <label class="vh" for="h">Height in pixels</label>
           <input type="number" id="h" name="height" min="1" max="256" inputmode="numeric" style="width:72px">
-          <button class="btn" id="resize">Resize</button>
+          <button class="btn" id="resize" title="Keeps the drawing, trimming or adding at the right and bottom">Resize</button>
         </div>
         <p class="err" id="sizeErr" aria-live="polite"></p>
-        <p class="hint" id="sizeHint">Resize keeps the drawing, trimming or adding at the right and bottom.</p>
         <div class="row">
           <label for="tileGrid" style="font-size:13px;font-weight:600">Tile grid</label>
           <select id="tileGrid"><option value="0">Off</option><option value="8">8 px</option><option value="16">16 px</option><option value="32">32 px</option><option value="64">64 px</option></select>
           <label class="toggle"><input type="checkbox" id="snapGrid"> Snap selections</label>
         </div>
-        <p class="hint">The tile grid is saved with the sprite, so agents see it too. Snap makes selections and moves land on its lines.</p>
+        <details class="help"><summary>How this works</summary><p class="hint">The tile grid is saved with the sprite, so agents see it too. Snap makes selections and moves land on its lines. Resize keeps the drawing, trimming or adding at the right and bottom.</p></details>
         <div class="row">
           <button class="btn" id="renameDoc">Rename sprite</button>
         </div>
@@ -779,9 +786,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
             <a class="btn" id="expJson" download>Sheet JSON</a>
             <button class="btn" id="expGodot" title="Downloads the Godot 4 SpriteFrames (.tres) and the sheet it points at">Godot</button>
           </div>
-          <p class="hint" id="expGodotHint">Godot saves the SpriteFrames .tres and its sheet: put both in that folder of your project (blank is the project root). <a href="/api/godot-readme" download="README-godot.txt" id="expGodotNote">Import settings</a> (filter Nearest, mipmaps off).</p>
         </div>
-        <p class="hint">Pad leaves empty pixels between cells; extrude 1 stops engines sampling a neighbour or a dark fringe. Sheet JSON is the Aseprite format most engines read, with each frame's ticks and the loop. Drafts are left out.</p>
+        <details class="help" id="expHelp"><summary>How this works</summary><p class="hint" id="expGodotHint">Godot saves the SpriteFrames .tres and its sheet: put both in that folder of your project (blank is the project root). <a href="/api/godot-readme" download="README-godot.txt" id="expGodotNote">Import settings</a> (filter Nearest, mipmaps off).</p><p class="hint">Pad leaves empty pixels between cells; extrude 1 stops engines sampling a neighbour or a dark fringe. Sheet JSON is the Aseprite format most engines read, with each frame's ticks and the loop. Drafts are left out.</p></details>
       </div>
     </details>
   </aside>
@@ -789,18 +795,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   <div class="stage">
   <div class="opts" id="opts" role="group" aria-label="Tool options">
     <label class="toggle" data-for="pencil eraser"><input type="checkbox" id="optPerfect" checked> Pixel-perfect</label>
-    <span class="hint" data-for="pencil eraser">Removes the doubled pixel at corners while you draw.</span>
     <label class="toggle" data-for="rect ellipse"><input type="checkbox" id="optFilled"> Filled</label>
-    <span class="hint" data-for="line">Hold Shift for clean angles: flat, 2:1, 45°, 1:2, upright.</span>
-    <span class="hint" data-for="rect ellipse">Hold Shift for a square or circle.</span>
     <label data-for="fill" class="toggle">Fill <select id="optFill"><option value="touching">touching pixels</option><option value="diagonal">touching, corners too</option><option value="all">every pixel of that colour</option></select></label>
     <span class="seg" data-for="shade" role="radiogroup" aria-label="Shade direction">
       <label><input type="radio" name="shadeDir" value="1" checked> Lighter</label>
       <label><input type="radio" name="shadeDir" value="-1"> Darker</label>
     </span>
-    <span class="hint" data-for="shade">Steps each pixel once per stroke to the next colour in palette order; right-click goes the other way. Keep ramps in order (Palette, Make a ramp).</span>
     <label data-for="dither" class="toggle">Pattern <select id="optDither"><option value="8" selected>checker, 50%</option><option value="4">light, 25%</option><option value="2">sparse, 12%</option><option value="12">heavy, 75%</option></select></label>
-    <span class="hint" data-for="dither">Paints an ordered (4×4 Bayer) pattern; checker is every other pixel. Lighter patterns make even fades between two colours.</span>
     <span class="seg" data-for="select" role="group" aria-label="Selection">
       <button class="chip" id="selCopy" aria-keyshortcuts="Meta+C Control+C">Copy</button>
       <button class="chip" id="selCut" aria-keyshortcuts="Meta+X Control+X">Cut</button>
@@ -812,7 +813,6 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       <button class="chip" id="selDone" aria-keyshortcuts="Enter">Done</button>
     </span>
     <span class="hint" data-for="select" id="selHint">Drag to select. Drag inside it, or use the arrow keys, to move. ⌘A selects everything.</span>
-    <span class="hint" data-for="picker">Click a pixel to make its colour the current one.</span>
     <span class="spacer"></span>
     <span class="seg" role="group" aria-label="Mirror drawing">
       <span class="lbl">Mirror</span>
@@ -1217,6 +1217,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (!cell) cell = fitCell();
       renderPalette(); renderDocs(); layout();
       document.title = `${doc.name} · Tandem`;
+      // sub-groups remembered open fill themselves in once the sprite is here
+      if (switched) for (const id of ['auditBox', 'swapBox', 'rampBox']) if ($(id).open) $(id).dispatchEvent(new Event('toggle'));
     });
     es.addEventListener('op', e => {
       const d = JSON.parse(e.data);
@@ -1623,7 +1625,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       ul.appendChild(li);
     }
   }
-  $('auditBox').addEventListener('toggle', () => { if ($('auditBox').open) loadAudit(); });
+  $('auditBox').addEventListener('toggle', () => { if ($('auditBox').open && doc) loadAudit(); });
 
   // ---- recolour: swap chosen slots in place, or as a named copy (a variant) ----
   let swapSel = new Map(), swapDoc = null; // slot -> new hex
@@ -1657,7 +1659,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('swapIntro').textContent = swapSel.size ? `${swapSel.size} colour${swapSel.size === 1 ? '' : 's'} picked${changed.length ? '' : '; choose a new colour for at least one'}.` : 'Pick the colours to change, then choose what each becomes.';
   }
   const swapChanges = () => [...swapSel].filter(([s, h]) => h.toLowerCase() !== doc.palette[s].slice(0, 7).toLowerCase());
-  $('swapBox').addEventListener('toggle', () => { if ($('swapBox').open) renderSwap(); });
+  $('swapBox').addEventListener('toggle', () => { if ($('swapBox').open && doc) renderSwap(); });
   $('swapHere').onclick = async () => {
     const ch = swapChanges(); if (!ch.length) return;
     const j = await api('palette', { swap: { from: ch.map(c => c[0]), to: ch.map(c => c[1]) } });
@@ -2002,7 +2004,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
     $('rampLs').textContent = 'Lightness ' + list.map(h => Math.round(oklabL(h) * 100)).join(' · ');
   }
-  $('rampBox').addEventListener('toggle', previewRamp);
+  $('rampBox').addEventListener('toggle', () => { if (doc) previewRamp(); });
   $('rampN').onchange = previewRamp; $('rampShift').onchange = previewRamp; $('rampMode').onchange = previewRamp;
   $('rampAdd').onclick = async () => {
     const c = colourOf(slot);
