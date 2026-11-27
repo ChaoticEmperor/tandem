@@ -419,7 +419,16 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .issues .note { background: var(--paper-2); padding: 6px 8px; border-radius: var(--r-s); line-height: 1.4; }
 
 /* check panel: kinds grouped with counts, warn before info */
-.ck-opts { display: flex; flex-direction: column; gap: var(--s2); }
+/* run: one segmented control, This frame | Animation, then the thresholds */
+.ck-run { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.segmented { display: inline-flex; }
+.segmented .btn { border-radius: 0; padding-inline: 10px; }
+.segmented .btn:first-child { border-radius: var(--r-m) 0 0 var(--r-m); }
+.segmented .btn:last-child { border-radius: 0 var(--r-m) var(--r-m) 0; margin-left: -1px; }
+.segmented .btn:hover { z-index: 1; }
+.segmented .btn.on { background: var(--paper-2); border-color: var(--ink); z-index: 1; }
+.ck-run .btn.quiet { padding-inline: 6px; color: var(--ink-2); }
+.tune-form .ck-grid { margin-top: 2px; }
 .ck-seg { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .ck-lab { font-size: var(--t-xs); font-weight: 600; color: var(--muted); margin-right: 2px; }
 .ck-tune { padding-top: var(--s2); }
@@ -428,8 +437,20 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .ck-grid label { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); min-width: 0; }
 .ck-grid input { width: 100%; min-width: 0; }
 .ck-grid .ck-anim { color: var(--muted); }
-.ck-sum { display: flex; align-items: center; gap: var(--s2); }
-.ck-sum p { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--t-s); font-weight: 700; }
+/* the result comes first, as a coloured row: green clean, tape for timing only, red for faults */
+.ck-sum { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 4px var(--s2); padding: 6px 4px 6px 10px; border-radius: var(--r-m); background: #e3f1e6; }
+.ck-sum > .icon-btn { grid-column: 3; grid-row: 1; }
+.ck-sum > .ck-light { grid-column: 2; grid-row: 2; justify-self: start; }
+.ck-sum.offtick { background: #fdf1d3; }
+.ck-sum.faults { background: #fbeae8; }
+.ck-sum.stale { background: var(--paper-2); }
+.ck-sum > .ck-dot { background: #2f7d4a; }
+.ck-sum.offtick > .ck-dot { background: var(--tape); box-shadow: 0 0 0 1px var(--ink); }
+.ck-sum.faults > .ck-dot { background: var(--danger); }
+.ck-sum.stale > .ck-dot { background: var(--muted); }
+.ck-sum p { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--t-s); font-weight: 700; line-height: 1.3; }
+.ck-sum .ck-light { background: rgba(255, 255, 255, .6); }
+.ck-sum .icon-btn:hover { background: rgba(22, 34, 30, .08); }
 .ck-light { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-xs); font-weight: 600; color: var(--muted); padding: 2px 6px; border-radius: var(--r-s); background: var(--paper-2); }
 .ck-light svg { color: #b8860b; }
 .ck-strip { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -437,6 +458,8 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .ck-strip button:hover { border-color: var(--ink); }
 .ck-strip button.warn { border-color: var(--danger); color: var(--danger); box-shadow: inset 0 -3px 0 var(--danger); }
 .ck-strip button.info { box-shadow: inset 0 -3px 0 var(--btn-line); }
+/* timing faults (off-tick frames) get their own tape-yellow dot, so they never turn a frame red */
+.ck-strip button.offtick::after { content: ""; position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--tape); box-shadow: 0 0 0 1px var(--ink); }
 .ck-strip button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .ck-list { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); }
 .ck-list:empty { display: none; }
@@ -453,6 +476,8 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .ck-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .ck-kind.warn .ck-dot { background: var(--danger); }
 .ck-kind.info .ck-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.ck-kind.offtick .ck-dot { background: var(--tape); box-shadow: 0 0 0 1px var(--ink); }
+.ck-kind.offtick .ck-at { color: #8a5a00; }
 .ck-body { padding: 0 6px 6px; display: flex; flex-direction: column; gap: 4px; }
 .ck-fixbtn { align-self: flex-start; border: 0; background: none; padding: 2px 2px; min-height: 24px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .ck-fix { margin: 0; padding: 4px 6px; border-left: 3px solid var(--tape); background: #fff; line-height: 1.4; }
@@ -937,27 +962,23 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <details class="group" id="checkGroup" open>
       <summary>Check</summary>
       <div class="body">
-        <div class="row">
-          <button class="btn" id="runLint" title="Hygiene and craft checks on the frame you are on">Check this frame</button>
-          <button class="btn" id="runAnim" title="Timing, duplicate frames, ground line, one-frame flashes and light across every frame">Check the animation</button>
-          <button class="btn quiet" id="clearLint" hidden>Clear</button>
-        </div>
-        <div class="ck-opts">
-          <div class="ck-seg" role="group" aria-labelledby="ckDblLab">
-            <span class="ck-lab" id="ckDblLab"><span aria-hidden="true">Doubles</span><span class="vh">Doubled corners</span></span>
-            <button class="chip" type="button" data-doubles="all" aria-pressed="true" title="Judge doubled corners everywhere: on the outline of outlined art, else on any thin line">All</button>
-            <button class="chip" type="button" data-doubles="edge" aria-pressed="false" title="Judge doubled corners only on the silhouette. Use it on art whose interior lines double on purpose (eyes, limb lines), such as the CC0 kobold">Outer edge</button>
+        <div class="ck-run">
+          <div class="segmented" role="group" aria-label="Run a check">
+            <button class="btn" id="runLint" aria-label="Check this frame" title="Hygiene and craft checks on the frame you are on">This frame</button>
+            <button class="btn" id="runAnim" aria-label="Check the animation" title="Timing, duplicate frames, ground line, one-frame flashes and light across every frame">Animation</button>
           </div>
-          <details class="sub ck-tune" id="ckTune">
-            <summary>Tune… <span class="ck-tuned" id="ckTuned"></span></summary>
-            <p class="hint">Loosen a check to match approved art. Empty uses the default. Remembered for this sprite.</p>
-            <div class="ck-grid" id="ckTuneGrid"></div>
-            <button class="btn quiet" type="button" id="ckTuneReset">Reset to defaults</button>
-          </details>
+          <button class="btn quiet" type="button" id="ckTuneBtn" aria-haspopup="dialog" title="Loosen a check to match approved art">Thresholds…<span class="ck-tuned" id="ckTuned"></span></button>
+        </div>
+        <div class="ck-seg" role="group" aria-labelledby="ckDblLab">
+          <span class="ck-lab" id="ckDblLab"><span aria-hidden="true">Corners</span><span class="vh">Doubled corners</span></span>
+          <button class="chip" type="button" data-doubles="all" aria-pressed="true" title="Judge doubled corners everywhere: on the outline of outlined art, else on any thin line">All</button>
+          <button class="chip" type="button" data-doubles="edge" aria-pressed="false" title="Judge doubled corners only on the silhouette. Use it on art whose interior lines double on purpose (eyes, limb lines), such as the CC0 kobold">Outer edge</button>
         </div>
         <div class="ck-sum" id="ckSumRow" hidden>
+          <span class="ck-dot" aria-hidden="true"></span>
           <p id="ckSum" role="status"></p>
           <span class="ck-light" id="ckLight" role="img" hidden><svg viewBox="-8 -8 16 16" width="16" height="16" aria-hidden="true"><g id="ckLightArrow"><path d="M0 -6 V5 M-3.5 1.5 L0 5.5 L3.5 1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g></svg><span id="ckLightTxt"></span></span>
+          <button class="icon-btn" id="clearLint" data-icon="x" aria-label="Clear the check results" title="Clear the results and the marks on the canvas"></button>
         </div>
         <p class="hint" id="ckApproval" hidden>Passing checks is not approval: look at it at 1×.</p>
         <div class="ck-strip" id="ckStrip" role="group" aria-label="Frames: go to one and mark what the animation check found there" hidden></div>
@@ -967,6 +988,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <select id="cmpRef" style="flex:1 1 100%;min-width:0"></select>
           <button class="btn" id="runCmp">Compare</button>
           <button class="btn" id="runDiff" title="Mark every pixel that differs from the reference (its chosen cell)">Diff</button>
+          <button class="btn quiet" id="clearCmp" hidden>Clear</button>
         </div>
         <ul class="issues" id="cmpList" aria-live="polite"></ul>
       </div>
@@ -1028,6 +1050,18 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <div class="row">
       <button class="btn primary" type="submit" id="docSubmit">Create sprite</button>
       <button class="btn" type="button" id="docCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="tuneDialog" aria-labelledby="tuneHead">
+  <form method="dialog" class="tune-form">
+    <h2 id="tuneHead">Check thresholds</h2>
+    <p class="hint">Loosen a check to match approved art. Empty uses the default. Remembered for this sprite; grey ones are used by the animation check.</p>
+    <div class="ck-grid" id="ckTuneGrid"></div>
+    <div class="row">
+      <button class="btn primary" value="done">Done</button>
+      <button class="btn quiet" type="button" id="ckTuneReset">Reset to defaults</button>
     </div>
   </form>
 </dialog>
@@ -1853,6 +1887,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('frameDur').value = frameAt(curFrame) ? frameAt(curFrame).duration : 100;
     ol.children[curFrame]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     renderTiming(); updateWhere(); updateExports();
+    if (typeof animStale === 'function') animStale();
   }
   // ---- timing: ms and whole 60 Hz ticks kept in step, and how the sprite plays ----
   const TICK_HZ = 60;
@@ -1922,7 +1957,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function goFrame(i) {
     if (!frames.length) return;
     dropFloat(); flush();
-    if (diffMarks.length) { diffMarks = []; $('cmpList').innerHTML = ''; }
+    if (diffMarks.length) { diffMarks = []; $('cmpList').innerHTML = ''; $('clearCmp').hidden = true; }
     curFrame = (i + frames.length) % frames.length;
     recomposite(); renderFrames(); checkFrameChanged(); draw();
     if (refs().some(r => refMeta(r.name).follow)) { drawRef(); renderRefTools(); }
@@ -2289,9 +2324,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     ckOpts = { doubles: ckOpts.doubles === 'edge' ? 'edge' : 'all', t: ckOpts.t && typeof ckOpts.t === 'object' ? ckOpts.t : {} };
     document.querySelectorAll('[data-doubles]').forEach(b => b.setAttribute('aria-pressed', b.dataset.doubles === ckOpts.doubles));
     for (const [k] of TUNE) { const el = $(`ckT_${k}`); if (el) el.value = ckOpts.t[k] ?? ''; }
-    const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? `(${n} changed)` : '';
+    const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? ` · ${n} changed` : '';
   }
-  const saveCheckOpts = () => { store.set(ckKey(), JSON.stringify(ckOpts)); const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? `(${n} changed)` : ''; };
+  const saveCheckOpts = () => { store.set(ckKey(), JSON.stringify(ckOpts)); const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? ` · ${n} changed` : ''; };
+  $('ckTuneBtn').onclick = () => $('tuneDialog').showModal();
+  $('tuneDialog').addEventListener('click', e => { if (e.target === $('tuneDialog')) $('tuneDialog').close(); });
   (function buildTune() {
     const grid = $('ckTuneGrid');
     for (const [k, label, def, step, anim] of TUNE) {
@@ -2324,8 +2361,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   const frameWords = m => m.replace(/\b([Ff]rame) (\d+)\b/g, (_, w, n) => `${w} ${Number(n) + 1}`);
   const pointsOf = i => (i.points && i.points.length ? i.points : i.x !== undefined ? [[i.x, i.y]] : []);
 
+  // Timing (off-tick durations) is its own class of fault: it is fixed in the timeline, not in the pixels,
+  // so it never turns a frame red. The timeline already marks those frames with a tape-yellow dot.
+  const isTiming = i => i.kind === 'ticks';
+  const framesSig = () => frames.map(f => `${f.id}:${f.duration}`).join();
+  let ckRerun = null;
   function clearCheck() {
-    ck = null; lintMarks = [];
+    ck = null; lintMarks = []; clearTimeout(ckRerun);
+    document.querySelectorAll('.segmented .btn').forEach(b => b.classList.remove('on'));
     $('lintList').innerHTML = ''; $('ckStrip').innerHTML = ''; $('ckStrip').hidden = true;
     $('ckSumRow').hidden = true; $('ckApproval').hidden = true;
     frameBadges();
@@ -2379,7 +2422,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const nm = document.createElement('span'); nm.className = 'ck-name'; nm.textContent = kindName(kind);
     const total = kind === 'speck' ? list.reduce((n, i) => n + (i.count || 1), 0) : list.length;
     const n = document.createElement('span'); n.className = 'ck-n'; n.textContent = total;
-    const vh = document.createElement('span'); vh.className = 'vh'; vh.textContent = sev === 'warn' ? ', fault' : ', worth a look';
+    const vh = document.createElement('span'); vh.className = 'vh'; vh.textContent = sev === 'warn' ? ', fault' : sev === 'offtick' ? ', timing' : ', worth a look';
     sm.append(dot, nm, vh, n); d.appendChild(sm);
     sm.title = `Open to mark every ${kindName(kind).toLowerCase()} on the canvas`;
     const body = document.createElement('div'); body.className = 'ck-body';
@@ -2420,16 +2463,21 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const box = $('lintList'); box.innerHTML = '';
     const r = ck.r, issues = r.issues;
     const groups = new Map();
-    for (const i of issues) { const k = `${i.kind}|${i.severity}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
-    const warn = [...groups].filter(([k]) => k.endsWith('|warn')), info = [...groups].filter(([k]) => !k.endsWith('|warn'));
-    const faults = issues.filter(i => i.severity === 'warn').length, look = issues.length - faults;
-    const words = `${faults ? `${faults} fault${faults === 1 ? '' : 's'}` : 'No faults'}, ${look} worth a look`;
+    const sevOf = i => (isTiming(i) ? 'offtick' : i.severity);
+    for (const i of issues) { const k = `${i.kind}|${sevOf(i)}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+    const warn = [...groups].filter(([k]) => k.endsWith('|warn')), timing = [...groups].filter(([k]) => k.endsWith('|offtick'));
+    const info = [...groups].filter(([k]) => !k.endsWith('|warn') && !k.endsWith('|offtick'));
+    const faults = issues.filter(i => sevOf(i) === 'warn').length, ticks = issues.filter(isTiming).length, look = issues.length - faults - ticks;
+    const words = `${faults ? `${faults} fault${faults === 1 ? '' : 's'}` : 'No faults'}${ticks ? `, ${ticks} off-tick` : ''}, ${look} worth a look`;
     $('ckSum').textContent = ck.mode === 'anim' ? `${words} (${r.frames} frames)` : `Frame ${r.frame + 1}: ${words}`;
-    $('ckSumRow').hidden = false;
+    $('ckSumRow').hidden = false; $('ckSumRow').className = `ck-sum${faults ? ' faults' : ticks ? ' offtick' : ''}`;
+    $('ckSumRow').title = 'Faults are mistakes worth fixing; off-tick frames stutter on a 60 Hz screen (set ticks in the timeline); worth a look are notes that may be on purpose.';
+    document.querySelectorAll('.segmented .btn').forEach(b => b.classList.toggle('on', b.id === (ck.mode === 'anim' ? 'runAnim' : 'runLint')));
     if (ck.mode === 'anim') setLight(animLight()); else setLight(r.light);
     if (!ckApprovalShown) { $('ckApproval').hidden = false; ckApprovalShown = true; } else $('ckApproval').hidden = true;
     if (!issues.length) { const p = document.createElement('p'); p.className = 'ok'; p.textContent = ck.mode === 'anim' ? 'Timing, frames, ground line, flashes and light all pass.' : `Nothing found. ${r.colours} colours in use.`; box.appendChild(p); }
     for (const [k, list] of warn) box.appendChild(kindGroup(k.split('|')[0], 'warn', list));
+    for (const [k, list] of timing) box.appendChild(kindGroup(k.split('|')[0], 'offtick', list));
     if (info.length) {
       const d = document.createElement('details'); d.className = 'sub ck-look';
       const sm = document.createElement('summary'); sm.textContent = `Worth a look (${look})`; d.appendChild(sm);
@@ -2438,13 +2486,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       d.appendChild(inner); box.appendChild(d);
     }
     renderStrip(); frameBadges(); setMarks(); draw();
-    $('clearLint').hidden = false;
     note(`${ck.mode === 'anim' ? 'Animation' : 'Check'}: ${words}.`);
   }
   // per frame: the worst severity the animation check found there
   function frameSev() {
     const m = new Map();
-    if (ck && ck.mode === 'anim') for (const i of ck.r.issues) if (i.frame !== undefined) { if (i.severity === 'warn' || !m.has(i.frame)) m.set(i.frame, i.severity); }
+    if (ck && ck.mode === 'anim') for (const i of ck.r.issues) if (i.frame !== undefined && !isTiming(i)) { if (i.severity === 'warn' || !m.has(i.frame)) m.set(i.frame, i.severity); }
     return m;
   }
   function renderStrip() {
@@ -2452,9 +2499,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (!ck || ck.mode !== 'anim') { s.hidden = true; return; }
     const sev = frameSev();
     for (let f = 0; f < ck.r.frames; f++) {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = f + 1; b.className = sev.get(f) || '';
-      const mine = ck.r.issues.filter(i => i.frame === f), w = mine.filter(i => i.severity === 'warn').length;
-      b.setAttribute('aria-label', `Frame ${f + 1}: ${mine.length ? `${w} fault${w === 1 ? '' : 's'}, ${mine.length - w} worth a look` : 'nothing found'}${ck.r.ground ? `, ground row ${ck.r.ground[f]}` : ''}`);
+      const mine = ck.r.issues.filter(i => i.frame === f), t = mine.filter(isTiming).length, w = mine.filter(i => i.severity === 'warn' && !isTiming(i)).length;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = f + 1; b.className = `${sev.get(f) || ''}${t ? ' offtick' : ''}`.trim();
+      const said = [w && `${w} fault${w === 1 ? '' : 's'}`, t && 'off-tick timing', mine.length - w - t && `${mine.length - w - t} worth a look`].filter(Boolean).join(', ');
+      b.setAttribute('aria-label', `Frame ${f + 1}: ${said || 'nothing found'}${ck.r.ground ? `, ground row ${ck.r.ground[f]}` : ''}`);
       b.title = b.getAttribute('aria-label'); b.setAttribute('aria-pressed', f === curFrame);
       b.onclick = () => { goFrame(f); ck.focus = mine.length ? mine : null; setMarks(); draw(); };
       s.appendChild(b);
@@ -2470,7 +2518,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (!v) { delete li.dataset.ck; if (dot) dot.remove(); return; }
       li.dataset.ck = v;
       if (!dot) { dot = document.createElement('span'); dot.className = 'ck-badge'; dot.setAttribute('aria-hidden', 'true'); li.appendChild(dot); }
-      const b = li.querySelector('.fr'); if (b && !/check/.test(b.getAttribute('aria-label') || '')) b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${v === 'warn' ? 'the animation check found faults' : 'the animation check has notes'}`);
+      const b = li.querySelector('.fr'), said = v === 'warn' ? 'the animation check found faults' : 'the animation check has notes worth a look';
+      if (b && !/check/.test(b.getAttribute('aria-label') || '')) { b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${said}`); b.title = `${b.title}\nCheck: ${v === 'warn' ? 'faults here' : 'worth a look'}`; }
     });
   }
   new MutationObserver(frameBadges).observe($('frameList'), { childList: true });
@@ -2493,13 +2542,24 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     ck = { mode: 'frame', r, focus: null }; renderCheck();
   }
   async function runAnim() {
-    const r = await fetchCheck('anim-lint', {});
+    const sig = framesSig(), r = await fetchCheck('anim-lint', {});
     if (!r) return;
-    ck = { mode: 'anim', r, focus: null }; renderCheck();
+    ck = { mode: 'anim', r, focus: null, sig }; renderCheck();
+  }
+  // Animation results name frames by position, so adding, removing, reordering or retiming frames makes
+  // them stale: say so at once, and check again once the frames settle.
+  function animStale() {
+    if (!ck || ck.mode !== 'anim' || ck.sig === framesSig()) return;
+    if (!ck.stale) {
+      ck.stale = true; $('ckSumRow').className = 'ck-sum stale'; $('ckSum').textContent = 'Frames changed: checking again…';
+      $('ckStrip').hidden = true; ck.r = { ...ck.r, issues: [] }; frameBadges(); setMarks(); draw();
+    }
+    clearTimeout(ckRerun); ckRerun = setTimeout(() => { if (ck && ck.mode === 'anim') runAnim(); }, 600);
   }
   $('runLint').onclick = runLint;
   $('runAnim').onclick = runAnim;
-  $('clearLint').onclick = () => { clearCheck(); diffMarks = []; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
+  $('clearLint').onclick = () => { clearCheck(); draw(); $('runLint').focus(); };
+  $('clearCmp').onclick = () => { diffMarks = []; $('cmpList').innerHTML = ''; $('clearCmp').hidden = true; draw(); $('runCmp').focus(); };
   function renderCmpRefs() {
     const pngs = refs().filter(r => /\.png$/i.test(r.name));
     $('cmpRow').hidden = !pngs.length;
@@ -2515,7 +2575,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     head.textContent = `Yours: ${m.box ? `${m.box.w}×${m.box.h}` : 'empty'}, ${m.colours} colours, ${Math.round(m.darkShare * 100)}% dark. Reference: ${t.box ? `${t.box.w}×${t.box.h}` : 'empty'}, ${t.colours} colours, ${Math.round(t.darkShare * 100)}% dark.`;
     ul.appendChild(head);
     for (const n of r.notes) { const li = document.createElement('li'); li.className = 'note'; li.textContent = n; ul.appendChild(li); }
-    $('clearLint').hidden = false;
+    $('clearCmp').hidden = false;
   };
 
   // ---- diff: pixel by pixel against the reference's chosen cell (needs the server's diff route) ----
@@ -2538,7 +2598,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     for (const t of (j.ref && j.ref.notes) || []) if (!/^Measured cell/.test(t)) add(t);
     const b = j.bestShift;
     if (b && (b.dx || b.dy)) add(`Moved ${shiftWords(b.dx, b.dy)}, yours would match ${pct(b.exact)} exactly: the shape may be right but misplaced.`);
-    $('clearLint').hidden = false;
+    $('clearCmp').hidden = false;
     note(`Diff: exact ${pct(j.exact)}, ${n} pixel${n === 1 ? '' : 's'} differ.`);
     draw();
   };
