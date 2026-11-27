@@ -370,6 +370,8 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .opts .seg label { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; }
 .opts .lbl { color: var(--muted); font-weight: 600; margin-right: 2px; }
 .opts select { height: 28px; }
+.opts .vsep { width: 1px; height: 20px; margin: 0 4px; background: var(--line); }
+.opts .sel-done { min-height: 28px; padding: 2px 12px; }
 
 /* zoom: a small paper tab on the mat's corner */
 .zoombox { position: absolute; right: var(--s3); bottom: calc(var(--tl-h, 72px) + var(--s3)); z-index: 4; display: flex; align-items: center; gap: 2px;
@@ -822,11 +824,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       <button class="chip" id="selCopy" aria-keyshortcuts="Meta+C Control+C">Copy</button>
       <button class="chip" id="selCut" aria-keyshortcuts="Meta+X Control+X">Cut</button>
       <button class="chip" id="selPaste" aria-keyshortcuts="Meta+V Control+V">Paste</button>
-      <button class="chip" id="selFlipH" aria-keyshortcuts="Shift+H">Flip ↔</button>
-      <button class="chip" id="selFlipV" aria-keyshortcuts="Shift+V">Flip ↕</button>
-      <button class="chip" id="selRot" aria-keyshortcuts="Shift+R">Rotate 90°</button>
-      <button class="chip" id="selDel" aria-keyshortcuts="Delete">Delete</button>
-      <button class="chip" id="selDone" aria-keyshortcuts="Enter">Done</button>
+      <span class="vsep" aria-hidden="true"></span>
+      <button class="chip" id="selFlipH" aria-keyshortcuts="Shift+H" title="Flip left to right (⇧H)">Flip ↔</button>
+      <button class="chip" id="selFlipV" aria-keyshortcuts="Shift+V" title="Flip top to bottom (⇧V)">Flip ↕</button>
+      <button class="chip" id="selRot" aria-keyshortcuts="Shift+R" title="Rotate 90° clockwise (⇧R)">Rotate</button>
+      <span class="vsep" aria-hidden="true"></span>
+      <button class="chip danger-quiet" id="selDel" aria-keyshortcuts="Delete" title="Clear the selected pixels (Delete)">Delete</button>
+      <span class="vsep" aria-hidden="true"></span>
+      <button class="btn primary sel-done" id="selDone" aria-keyshortcuts="Enter" title="Drop the selection here (Enter)">Done</button>
     </span>
     <span class="hint" data-for="select" id="selHint">Drag to select. Drag inside it, or use the arrow keys, to move. ⌘A selects everything.</span>
     <span class="spacer"></span>
