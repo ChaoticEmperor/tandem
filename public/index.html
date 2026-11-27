@@ -17,7 +17,10 @@
 :root {
   color-scheme: light;
   --mat: #2e5b4f; --mat-line: #3a6a5d; --mat-deep: #264d43; --mat-ink: #d3e6da; --mat-dim: #9dbcae;
-  --paper: #f1f3ee; --paper-2: #e3e8e1; --line: #cfd6cd; --field: #b8c2b9;
+  --paper: #f1f3ee; --paper-2: #e3e8e1; --line: #cfd6cd;
+  /* --field bounds inputs, selects and frames: 3:1 on paper and paper-2 (WCAG 1.4.11). Text buttons name
+     themselves, so they keep the softer --btn-line and read as raised paper by their shadow. */
+  --field: #7a877d; --btn-line: #b3beb5; --raise: 0 1px 0 rgba(22, 34, 30, .08);
   --ink: #16221e; --ink-2: #2a3a35; --muted: #59695f;
   --tape: #f2c14e; --trace: #e8618c; --danger: #b83a31;
   --r-s: 4px; --r-m: 7px; --r-l: 12px;
@@ -37,7 +40,9 @@ body {
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; opacity: .45; }
-:focus-visible { outline: 2px solid var(--tape); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(22, 34, 30, .9); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 2px var(--tape); }
+/* on the dark mat and status bar the ring is tape yellow, which reads there */
+.mat :focus-visible, .bar :focus-visible, .zoombox :focus-visible, .viewbadge :focus-visible { outline-color: var(--tape); box-shadow: 0 0 0 4px rgba(22, 34, 30, .9); }
 .skip { position: absolute; left: var(--s3); top: -48px; z-index: 20; background: var(--ink); color: var(--paper); padding: var(--s2) var(--s3); border-radius: var(--r-m); }
 .skip:focus { top: var(--s2); }
 .vh { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -46,7 +51,8 @@ button:disabled { cursor: default; opacity: .45; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 32px; padding: 4px 12px; border-radius: var(--r-m); font-size: var(--t-s); font-weight: 600;
-  border: 1px solid var(--field); background: #fff; color: var(--ink);
+  border: 1px solid var(--btn-line); background: #fff; color: var(--ink); box-shadow: var(--raise);
+  position: relative; overflow: hidden;
   transition: background-color .12s, border-color .12s, transform .08s;
 }
 .btn:hover { border-color: var(--ink); }
@@ -55,10 +61,28 @@ button:disabled { cursor: default; opacity: .45; }
 .btn.primary:hover { background: var(--ink-2); }
 .btn.danger, .btn.danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.btn.quiet { border-color: transparent; background: transparent; }
-.btn.quiet:hover { background: var(--paper-2); border-color: transparent; }
-.chip { min-height: 28px; min-width: 28px; padding: 2px 8px; font-size: var(--t-xs); font-weight: 600; border-radius: var(--r-s); border: 1px solid var(--field); background: #fff;
-  transition: border-color .12s, transform .08s; }
+.btn.quiet { border-color: transparent; background: transparent; box-shadow: none; }
+.btn.quiet:hover { background: var(--paper-2); border-color: transparent; text-decoration: underline; text-underline-offset: 2px; }
+/* destructive but not yet asked: red text, no box, until hovered; the armed state (.danger) is the filled one */
+.btn.danger-quiet, .chip.danger-quiet { color: var(--danger); border-color: transparent; background: transparent; box-shadow: none; }
+.btn.danger-quiet:hover, .chip.danger-quiet:hover { background: #f7e3e1; border-color: #e7b5b0; }
+.btn.danger-quiet.danger, .chip.danger-quiet.danger { color: #fff; }
+.chip.danger, .chip.danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+/* armed: a bar along the bottom runs down over the 4 seconds the second press is accepted */
+.armed::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, .75); transform-origin: left; animation: armdown 4s linear forwards; }
+@keyframes armdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+/* icon buttons: repeated row actions and toolbars. 28px square, quiet until hovered */
+.icon-btn { flex: none; width: 28px; height: 28px; display: inline-grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: var(--r-s);
+  background: transparent; color: var(--ink-2); position: relative; overflow: hidden; transition: background-color .12s, color .12s, transform .08s; }
+.icon-btn:hover { background: var(--paper-2); color: var(--ink); }
+.icon-btn:active { transform: translateY(1px); }
+.icon-btn svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
+.icon-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.icon-btn.danger-quiet { color: var(--danger); }
+.icon-btn.danger-quiet:hover { background: #f7e3e1; }
+.icon-btn.armed, .icon-btn.armed:hover { width: auto; padding: 0 8px; background: var(--danger); color: #fff; font-size: var(--t-xs); font-weight: 700; white-space: nowrap; }
+.chip { min-height: 28px; min-width: 28px; padding: 2px 8px; font-size: var(--t-xs); font-weight: 600; border-radius: var(--r-s); border: 1px solid var(--btn-line); background: #fff;
+  box-shadow: var(--raise); position: relative; overflow: hidden; transition: border-color .12s, transform .08s; }
 .chip:hover { border-color: var(--ink); }
 .chip:active { transform: translateY(1px); }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -73,7 +97,14 @@ select {
   background-repeat: no-repeat; background-position: right 12px center; background-size: 10px 6px; text-overflow: ellipsis;
 }
 input[type=number] { font-variant-numeric: tabular-nums; }
-input[type=range] { width: 100%; accent-color: var(--ink); }
+/* ranges: a thin track and an ink thumb ringed in paper, the same everywhere */
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: transparent; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--field); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 3px var(--paper); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--field); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 3px var(--paper); }
+input[type=range]:disabled { opacity: .45; cursor: default; }
+.toggle.range-lbl output { min-width: 0; text-align: right; margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 input[type=checkbox] { accent-color: var(--ink); width: 15px; height: 15px; }
 label { cursor: pointer; }
 kbd { font: inherit; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -88,8 +119,7 @@ kbd { font: inherit; font-size: 11px; color: var(--muted); font-variant-numeric:
 .sprites { display: flex; align-items: center; gap: var(--s2); padding-left: var(--s4); border-left: 1px solid var(--line); height: 28px; }
 .sprites select { max-width: 240px; font-weight: 600; }
 .who { margin-left: auto; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-.who label { color: var(--muted); font-size: var(--t-s); white-space: nowrap; }
-.who input { width: 116px; }
+.who input { width: 140px; }
 .people { display: flex; gap: var(--s1); list-style: none; margin: 0; padding: 0; min-width: 0; overflow: hidden; }
 .person { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 6px; border-radius: 999px; background: var(--paper-2); font-size: var(--t-xs); font-weight: 600; max-width: 150px; }
 .person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -97,6 +127,9 @@ kbd { font: inherit; font-size: 11px; color: var(--muted); font-variant-numeric:
 .person .follow { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
 .person:has(.follow):hover { background: #d3dbd2; }
 .person.following { background: var(--ink); color: var(--paper); }
+.person .me .pen { width: 12px; height: 12px; flex: none; opacity: 0; transition: opacity .12s; shape-rendering: crispEdges; }
+.person:hover .me .pen, .person .me:focus-visible .pen { opacity: .7; }
+#addMenuBtn svg { width: 14px; height: 14px; shape-rendering: crispEdges; }
 
 /* ---- workspace ---- */
 main { display: grid; grid-template-columns: 52px 252px minmax(0, 1fr) 240px; min-height: 0; overflow: hidden; }
@@ -118,20 +151,20 @@ main > * { min-height: 0; }
 .rail-btn[aria-pressed="true"] { background: var(--paper-2); border-color: var(--line); }
 /* a check view that is on is marked in tape yellow, like the badge on the mat that says so */
 #flipBtn[aria-pressed="true"], #greyBtn[aria-pressed="true"], #squintBtn[aria-pressed="true"] { background: var(--tape); border-color: #d9a630; }
-.tool kbd { position: absolute; right: 3px; bottom: 1px; font-size: 9px; line-height: 1; }
-.tool[aria-pressed="true"] kbd { color: var(--tape); }
 .tool svg, .rail-btn svg { width: 20px; height: 20px; shape-rendering: crispEdges; }
 /* a rail button's .tip is its tooltip text; one floating copy is shown beside the rail, so the tips never widen it */
 .tip { display: none; }
 .tip-float { position: fixed; z-index: 30; pointer-events: none; transform: translateY(-50%); opacity: 0;
   background: var(--ink); color: var(--paper); font-size: var(--t-xs); font-weight: 600; padding: 4px 8px; border-radius: var(--r-s); white-space: nowrap; transition: opacity .1s; }
 .tip-float.on { opacity: 1; }
+.tip-float::before { content: ""; position: absolute; left: -4px; top: 50%; margin-top: -4px; border: 4px solid transparent; border-left: 0; border-right-color: var(--ink); }
+.tip-float kbd { margin-left: 8px; padding: 0 5px; border-radius: 3px; background: rgba(255, 255, 255, .14); color: var(--paper); font-size: 11px; font-weight: 700; }
 
 /* panels */
 .panel { position: relative; background: var(--paper); overflow: auto; overscroll-behavior: contain; }
 .panel.left { border-right: 1px solid var(--line); }
 .panel.right { border-left: 1px solid var(--line); }
-.group { border-bottom: 1px solid var(--line); }
+.group { position: relative; border-bottom: 1px solid var(--line); }
 .group > summary, .group > h2 {
   list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
   margin: 0; padding: var(--s3) var(--s4); font-size: var(--t-s); font-weight: 700; color: var(--ink); cursor: pointer; user-select: none;
@@ -145,12 +178,23 @@ main > * { min-height: 0; }
 .body { padding: 0 var(--s4) var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
 .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .hint { font-size: var(--t-xs); color: var(--muted); margin: 0; line-height: 1.45; max-width: 60ch; }
+/* longer explanations wait behind a small "How this works" disclosure, so the controls lead */
+.help > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: var(--t-xs); font-weight: 600; color: var(--muted); cursor: pointer; border-radius: var(--r-s); }
+.help > summary::-webkit-details-marker { display: none; }
+.help > summary::before { content: "?"; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; font-size: 11px; font-weight: 800; }
+.help > summary:hover { color: var(--ink); }
+.help[open] > summary { color: var(--ink-2); margin-bottom: 4px; }
+.help > .hint + .hint { margin-top: 6px; }
+.hint a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--field); text-underline-offset: 2px; }
+.hint a:hover { text-decoration-color: var(--ink); }
 .toggle { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-s); min-height: 28px; }
 .err { color: var(--danger); font-size: var(--t-xs); font-weight: 600; margin: 0; }
 .err:empty { display: none; }
+.danger-row { border-top: 1px dashed var(--line); padding-top: var(--s3); }
 
 /* palette */
-.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(20px, 1fr)); gap: 3px; }
+.minipal { display: none; }
 .sw { aspect-ratio: 1; min-height: 24px; border: 0; border-radius: 3px; padding: 0; position: relative; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); transition: transform .08s; }
 .sw:hover { transform: scale(1.08); z-index: 1; }
 .sw[aria-pressed="true"] { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); z-index: 2; }
@@ -165,8 +209,10 @@ main > * { min-height: 0; }
 .sub { border-top: 1px dashed var(--line); padding-top: var(--s3); }
 .sub > summary { cursor: pointer; font-size: var(--t-s); font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; }
 .sub > summary::-webkit-details-marker { display: none; }
-.sub > summary::before { content: "+"; width: 14px; color: var(--muted); font-weight: 700; }
-.sub[open] > summary::before { content: "–"; }
+/* the same chevron as the groups, smaller and on the left, so there is one disclosure idiom */
+.sub > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 2px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.sub[open] > summary::before { transform: rotate(45deg) translate(-1px, -1px); }
+.sub > summary:hover { color: var(--ink-2); }
 .sub[open] > summary { margin-bottom: var(--s2); }
 .sub > *:not(summary) + * { margin-top: var(--s2); }
 .pals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow: auto; overscroll-behavior: contain; }
@@ -221,14 +267,19 @@ main > * { min-height: 0; }
 
 /* references */
 .refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
-.refs li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px var(--s2); align-items: center; font-size: var(--t-s); }
+.refs li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-rows: auto 28px; gap: 0 var(--s2); align-items: center; font-size: var(--t-s); padding: 4px 4px 2px 6px; border-radius: var(--r-m); }
+.refs li > .name { grid-column: 2 / 4; }
+.refs .meta { min-width: 0; font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refs li.focus { background: #fbe9ef; box-shadow: inset 3px 0 0 var(--trace); }
+.icon-btn.trace[aria-pressed="true"] { background: var(--trace); color: #fff; }
+.icon-btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .refs img { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; background: #fff; border: 1px solid var(--line); border-radius: var(--r-s); grid-row: span 2; }
 .refs .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.refs .acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.refs .acts { display: flex; gap: 2px; }
 .refs .name { border: 0; background: none; padding: 0; text-align: left; font: inherit; font-weight: 600; color: inherit; min-width: 0; border-radius: 2px; }
 .refs button.name { cursor: pointer; }
 .refs button.name:hover { text-decoration: underline; }
-.refs li.focus .name { color: var(--trace); }
+.refs li.focus .name { color: #a3264f; }
 .refs .chip[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .mtag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 700; letter-spacing: .02em; color: #7a1f40; background: #fbe9ef; box-shadow: inset 0 0 0 1px #f0b8ca; vertical-align: 1px; white-space: nowrap; }
 .ref-tools h3 { margin: 0; font-size: var(--t-s); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -243,9 +294,10 @@ main > * { min-height: 0; }
 
 /* activity */
 .feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: var(--t-s); }
-.feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: var(--s2); align-items: baseline; line-height: 1.35; overflow-wrap: anywhere; }
+.feed { max-height: 240px; overflow: auto; overscroll-behavior: contain; }
+.feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: var(--s2); align-items: baseline; line-height: 1.35; overflow-wrap: anywhere; }
 .feed li i { width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
-.feed time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--t-xs); margin-left: 4px; }
+.feed time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--t-xs); white-space: nowrap; }
 .feed .empty { display: block; color: var(--muted); font-size: var(--t-xs); }
 code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); padding: 1px 4px; border-radius: 3px; }
 
@@ -263,7 +315,8 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .board canvas#cv { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair;
   box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 10px 0 -3px rgba(0,0,0,.16), 0 18px 30px -12px rgba(0,0,0,.35); }
 .board canvas#cv.moving { cursor: move; }
-.board canvas#cv:focus-visible { outline-offset: 5px; }
+.board canvas#cv:focus-visible { outline: 2px solid var(--tape); outline-offset: 5px;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 10px 0 -3px rgba(0,0,0,.16), 0 18px 30px -12px rgba(0,0,0,.35); }
 /* rulers hug the canvas edges, like the inch marks on a mat */
 .ruler { position: absolute; pointer-events: none; }
 .ruler.x { left: 0; bottom: calc(100% + 4px); }
@@ -291,8 +344,21 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 /* ---- stage: the mat above, the frame timeline below ---- */
 .stage { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 .timeline { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); background: var(--paper); border-top: 1px solid var(--line); min-width: 0; flex-wrap: wrap; }
-.frames { list-style: none; margin: 0; padding: 2px; display: flex; gap: 6px; overflow-x: auto; flex: 1 1 200px; min-width: 0; overscroll-behavior: contain; }
-.fr { position: relative; flex: none; width: 52px; height: 52px; padding: 0; border-radius: var(--r-m); border: 1px solid var(--line); background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; display: grid; place-items: center; transition: border-color .12s, transform .08s; }
+.frames { list-style: none; margin: 0; padding: 2px; display: flex; gap: 6px; overflow-x: auto; flex: 0 1 auto; min-width: 0; overscroll-behavior: contain; }
+/* play is a square icon; it fills while playing */
+.btn.play { width: 36px; height: 36px; min-height: 36px; padding: 0; }
+.btn.play svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
+/* add frame: an empty dashed frame at the end of the strip */
+.add-frame { flex: none; width: 52px; height: 52px; display: grid; place-items: center; padding: 0; border: 1.5px dashed var(--field); border-radius: var(--r-m); background: transparent; color: var(--ink-2); transition: border-color .12s, background-color .12s, transform .08s; }
+.add-frame:hover { border-color: var(--ink); background: #fff; color: var(--ink); }
+.add-frame:active { transform: translateY(1px); }
+.add-frame svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
+.timeline .onion-t { margin-left: auto; white-space: nowrap; }
+/* the strip keeps one line: frames shrink and scroll rather than push play or add onto lines of their own */
+.tl-row { flex: 1 1 100%; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.tl-row > * { flex-shrink: 0; }
+.tl-row > .frames { flex-shrink: 1; }
+.fr { position: relative; flex: none; width: 52px; height: 52px; padding: 0; border-radius: var(--r-m); border: 1px solid #a9b5ab; background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; display: grid; place-items: center; transition: border-color .12s, transform .08s; }
 .fr:hover { border-color: var(--ink); }
 .fr:active { transform: translateY(1px); }
 .frames li.dragging { opacity: .4; }
@@ -328,6 +394,8 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .opts .seg label { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; }
 .opts .lbl { color: var(--muted); font-weight: 600; margin-right: 2px; }
 .opts select { height: 28px; }
+.opts .vsep { width: 1px; height: 20px; margin: 0 4px; background: var(--line); }
+.opts .sel-done { min-height: 28px; padding: 2px 12px; }
 
 /* zoom: a small paper tab on the mat's corner */
 .zoombox { position: absolute; right: var(--s3); bottom: calc(var(--tl-h, 72px) + var(--s3)); z-index: 4; display: flex; align-items: center; gap: 2px;
@@ -345,9 +413,11 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .preview[data-bg="grey"] { background: #808080; }
 .preview[data-bg="brown"] { background: #5b4a3a; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; }
-.chip.bgc { display: inline-flex; align-items: center; gap: 5px; }
-.chip.bgc i { width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.3); }
-.chip.bgc[aria-pressed="true"] i { box-shadow: 0 0 0 1px rgba(255,255,255,.55); }
+/* backdrops: four colour squares in one row, named in their titles */
+.bg-row { align-items: center; }
+.chip.bgc { display: inline-grid; place-items: center; width: 28px; padding: 0; }
+.chip.bgc i { width: 16px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.3); }
+.chip.bgc[aria-pressed="true"] { background: #fff; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .preview figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .preview canvas { image-rendering: pixelated; display: block; }
 .preview figcaption { font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -366,7 +436,16 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .issues .note { background: var(--paper-2); padding: 6px 8px; border-radius: var(--r-s); line-height: 1.4; }
 
 /* check panel: kinds grouped with counts, warn before info */
-.ck-opts { display: flex; flex-direction: column; gap: var(--s2); }
+/* run: one segmented control, This frame | Animation, then the thresholds */
+.ck-run { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.segmented { display: inline-flex; }
+.segmented .btn { border-radius: 0; padding-inline: 10px; }
+.segmented .btn:first-child { border-radius: var(--r-m) 0 0 var(--r-m); }
+.segmented .btn:last-child { border-radius: 0 var(--r-m) var(--r-m) 0; margin-left: -1px; }
+.segmented .btn:hover { z-index: 1; }
+.segmented .btn.on { background: var(--paper-2); border-color: var(--ink); z-index: 1; }
+.ck-run .btn.quiet { padding-inline: 6px; color: var(--ink-2); }
+.tune-form .ck-grid { margin-top: 2px; }
 .ck-seg { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .ck-lab { font-size: var(--t-xs); font-weight: 600; color: var(--muted); margin-right: 2px; }
 .ck-tune { padding-top: var(--s2); }
@@ -375,15 +454,29 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .ck-grid label { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); min-width: 0; }
 .ck-grid input { width: 100%; min-width: 0; }
 .ck-grid .ck-anim { color: var(--muted); }
-.ck-sum { display: flex; align-items: center; gap: var(--s2); }
-.ck-sum p { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--t-s); font-weight: 700; }
+/* the result comes first, as a coloured row: green clean, tape for timing only, red for faults */
+.ck-sum { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 4px var(--s2); padding: 6px 4px 6px 10px; border-radius: var(--r-m); background: #e3f1e6; }
+.ck-sum > .icon-btn { grid-column: 3; grid-row: 1; }
+.ck-sum > .ck-light { grid-column: 2; grid-row: 2; justify-self: start; }
+.ck-sum.offtick { background: #fdf1d3; }
+.ck-sum.faults { background: #fbeae8; }
+.ck-sum.stale { background: var(--paper-2); }
+.ck-sum > .ck-dot { background: #2f7d4a; }
+.ck-sum.offtick > .ck-dot { background: var(--tape); box-shadow: 0 0 0 1px var(--ink); }
+.ck-sum.faults > .ck-dot { background: var(--danger); }
+.ck-sum.stale > .ck-dot { background: var(--muted); }
+.ck-sum p { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--t-s); font-weight: 700; line-height: 1.3; }
+.ck-sum .ck-light { background: rgba(255, 255, 255, .6); }
+.ck-sum .icon-btn:hover { background: rgba(22, 34, 30, .08); }
 .ck-light { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-xs); font-weight: 600; color: var(--muted); padding: 2px 6px; border-radius: var(--r-s); background: var(--paper-2); }
 .ck-light svg { color: #b8860b; }
 .ck-strip { display: flex; flex-wrap: wrap; gap: 4px; }
-.ck-strip button { position: relative; min-width: 28px; min-height: 28px; padding: 0 4px; border-radius: var(--r-s); border: 1px solid var(--field); background: #fff; font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.ck-strip button { position: relative; min-width: 28px; min-height: 28px; padding: 0 4px; border-radius: var(--r-s); border: 1px solid var(--btn-line); background: #fff; font-size: var(--t-xs); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
 .ck-strip button:hover { border-color: var(--ink); }
 .ck-strip button.warn { border-color: var(--danger); color: var(--danger); box-shadow: inset 0 -3px 0 var(--danger); }
-.ck-strip button.info { box-shadow: inset 0 -3px 0 var(--field); }
+.ck-strip button.info { box-shadow: inset 0 -3px 0 var(--btn-line); }
+/* timing faults (off-tick frames) get their own tape-yellow dot, so they never turn a frame red */
+.ck-strip button.offtick::after { content: ""; position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--tape); box-shadow: 0 0 0 1px var(--ink); }
 .ck-strip button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .ck-list { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); }
 .ck-list:empty { display: none; }
@@ -400,6 +493,8 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .ck-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .ck-kind.warn .ck-dot { background: var(--danger); }
 .ck-kind.info .ck-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.ck-kind.offtick .ck-dot { background: var(--tape); box-shadow: 0 0 0 1px var(--ink); }
+.ck-kind.offtick .ck-at { color: #8a5a00; }
 .ck-body { padding: 0 6px 6px; display: flex; flex-direction: column; gap: 4px; }
 .ck-fixbtn { align-self: flex-start; border: 0; background: none; padding: 2px 2px; min-height: 24px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .ck-fix { margin: 0; padding: 4px 6px; border-left: 3px solid var(--tape); background: #fff; line-height: 1.4; }
@@ -436,8 +531,20 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .layer .nm:hover { background: rgba(0,0,0,.05); }
 .layer.hidden .nm { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(0,0,0,.25); }
 .layer .acts { grid-column: 3; display: flex; gap: 4px; padding: 0 0 4px 6px; }
-.icon-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
-.icon-row .btn { padding: 4px 6px; }
+/* a group's own toolbar sits in its header row, beside the count (shown only while the group is open) */
+.group.has-acts > summary .count { margin-left: 6px; margin-right: auto; }
+.hdr-acts { position: absolute; top: 7px; right: 36px; display: flex; gap: 2px; }
+/* menus: a small paper card under the button that opened it */
+.menu { position: fixed; z-index: 40; min-width: 168px; padding: 4px; display: flex; flex-direction: column; background: #fff; border-radius: var(--r-m);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 28px -8px rgba(0, 0, 0, .35); }
+.menu [role=menuitem] { position: relative; overflow: hidden; min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--r-s); background: none; text-align: left;
+  font-size: var(--t-s); font-weight: 600; color: var(--ink); white-space: nowrap; }
+.menu [role=menuitem]:hover, .menu [role=menuitem]:focus-visible { background: var(--paper-2); }
+.menu [role=menuitem]:focus-visible { outline-offset: -2px; box-shadow: none; }
+.menu [role=menuitem].danger-quiet { color: var(--danger); }
+.menu [role=menuitem].danger-quiet:hover { background: #f7e3e1; }
+.menu [role=menuitem].danger, .menu [role=menuitem].danger:hover { background: var(--danger); color: #fff; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 
 /* ---- status bar ---- */
 .bar {
@@ -448,6 +555,7 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .bar .cur i { width: 12px; height: 12px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
 .bar .cur i.clear { background: repeating-conic-gradient(#9fb3a9 0 25%, #d3e6da 0 50%) 0 0 / 6px 6px; }
 .bar .coords { min-width: 64px; color: #fff; font-weight: 700; }
+.bar .coords:empty { display: none; }
 .bar .zoom button { width: 22px; height: 22px; border-radius: var(--r-s); border: 0; background: transparent; color: var(--mat-ink); font-weight: 700; }
 .bar .zoom button:hover { background: rgba(255,255,255,.1); }
 .bar .zoom .fit { width: auto; padding: 0 6px; }
@@ -500,14 +608,19 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   body { height: auto; overflow: visible; grid-template-rows: auto auto auto; }
   .top { flex-wrap: wrap; padding: var(--s2) var(--s3); gap: var(--s2) var(--s3); }
   .sprites { border: 0; padding: 0; }
-  .who { margin-left: 0; width: 100%; flex-wrap: wrap; }
-  .who input { flex: 1; min-width: 0; }
+  .who { min-width: 0; }
   main { grid-template-columns: 1fr; overflow: visible; }
   .rail { flex-direction: row; justify-content: safe center; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); order: 0; padding: var(--s2); }
   .tool, .rail-btn { flex: none; }
   .rail .sep { width: 1px; height: 24px; margin: 0 var(--s1); }
   .tip { display: none; }
-  .mat { order: 1; min-height: 62vh; padding: 40px 16px 32px 36px; flex-wrap: wrap; align-content: safe center; }
+  .rail { flex-wrap: wrap; overflow: visible; }
+  /* the stage reads top to bottom: tool options, the mat, a quick palette strip, then the frames */
+  .stage > .opts { order: 0; } .mat { order: 1; } .minipal { order: 2; } .stage > .timeline { order: 3; }
+  .mat { min-height: 56vh; padding: 64px 16px 32px 36px; flex-wrap: wrap; align-content: safe center; }
+  .minipal { display: flex; gap: 4px; overflow-x: auto; padding: var(--s2) var(--s3); background: var(--paper); border-top: 1px solid var(--line); scrollbar-width: thin; }
+  .minipal .sw { flex: none; width: 32px; height: 32px; }
+  .zoombox { top: calc(44px + var(--s2)); bottom: auto; right: var(--s2); }
   .panel.left { order: 2; border: 0; } .panel.right { order: 3; border: 0; }
   .bar { position: sticky; bottom: 0; order: 4; height: 30px; gap: var(--s3); overflow: hidden; }
   .bar .coords { min-width: 0; }
@@ -523,7 +636,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   .tool, .rail-btn { width: 44px; height: 44px; }
   .sw { min-height: 32px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
@@ -534,53 +647,55 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <button class="btn sprite-btn" id="docButton" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" title="Switch sprite (⌘K)">
       <img id="docThumb" alt="" width="20" height="20"><span id="docLabel">Sprite</span><kbd>⌘K</kbd>
     </button>
-    <button class="btn" id="newDoc">New sprite</button>
-    <button class="btn" id="importDoc" title="Open PNG files as a sprite">Import…</button>
+    <button class="btn quiet" id="addMenuBtn" data-icon="plus" aria-haspopup="menu" aria-expanded="false" aria-controls="addMenu" title="New sprite, or import a PNG">New</button>
+    <div class="menu" id="addMenu" role="menu" aria-label="New sprite" hidden>
+      <button role="menuitem" id="newDoc">New sprite…</button>
+      <button role="menuitem" id="importDoc" title="Open PNG files as a sprite">Import PNG…</button>
+    </div>
     <input type="file" id="importFile" accept="image/png" multiple hidden>
   </div>
   <div class="who">
     <ul class="people" id="people" aria-label="People here"></ul>
-    <label for="name">You are</label>
-    <input type="text" id="name" name="nickname" maxlength="40" autocomplete="nickname" spellcheck="false">
+    <label for="name" class="vh">Your name, shown to others here</label>
+    <input type="text" id="name" name="nickname" maxlength="40" autocomplete="nickname" spellcheck="false" hidden>
   </div>
 </header>
 
 <main>
   <nav class="rail" aria-label="Tools">
     <div role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" id="tools" style="display:contents">
-      <button class="tool" data-tool="select" data-icon="select" aria-pressed="false" aria-label="Select" aria-keyshortcuts="M"><span class="tip">Select and move</span><kbd>M</kbd></button>
-      <button class="tool" data-tool="pencil" data-icon="pencil" aria-pressed="true" aria-label="Pencil" aria-keyshortcuts="B"><span class="tip">Pencil</span><kbd>B</kbd></button>
-      <button class="tool" data-tool="eraser" data-icon="eraser" aria-pressed="false" aria-label="Eraser" aria-keyshortcuts="E"><span class="tip">Eraser</span><kbd>E</kbd></button>
-      <button class="tool" data-tool="fill" data-icon="fill" aria-pressed="false" aria-label="Fill" aria-keyshortcuts="G"><span class="tip">Fill an area</span><kbd>G</kbd></button>
-      <button class="tool" data-tool="picker" data-icon="picker" aria-pressed="false" aria-label="Pick a colour" aria-keyshortcuts="I"><span class="tip">Pick a colour</span><kbd>I</kbd></button>
-      <button class="tool" data-tool="line" data-icon="line" aria-pressed="false" aria-label="Line" aria-keyshortcuts="L"><span class="tip">Line</span><kbd>L</kbd></button>
-      <button class="tool" data-tool="rect" data-icon="rect" aria-pressed="false" aria-label="Box" aria-keyshortcuts="R"><span class="tip">Box</span><kbd>R</kbd></button>
-      <button class="tool" data-tool="ellipse" data-icon="ellipse" aria-pressed="false" aria-label="Ellipse" aria-keyshortcuts="O"><span class="tip">Ellipse</span><kbd>O</kbd></button>
-      <button class="tool" data-tool="dither" data-icon="dither" aria-pressed="false" aria-label="Dither brush" aria-keyshortcuts="D"><span class="tip">Dither brush</span><kbd>D</kbd></button>
-      <button class="tool" data-tool="shade" data-icon="shade" aria-pressed="false" aria-label="Shade" aria-keyshortcuts="S"><span class="tip">Shade along the palette</span><kbd>S</kbd></button>
+      <button class="tool" data-tool="select" data-icon="select" aria-pressed="false" aria-label="Select" aria-keyshortcuts="M" data-key="M"><span class="tip">Select and move: drag to select, drag inside to move, ⌘A for everything</span></button>
+      <button class="tool" data-tool="pencil" data-icon="pencil" aria-pressed="true" aria-label="Pencil" aria-keyshortcuts="B" data-key="B"><span class="tip">Pencil: pixel-perfect drops the doubled corner pixel</span></button>
+      <button class="tool" data-tool="eraser" data-icon="eraser" aria-pressed="false" aria-label="Eraser" aria-keyshortcuts="E" data-key="E"><span class="tip">Eraser</span></button>
+      <button class="tool" data-tool="fill" data-icon="fill" aria-pressed="false" aria-label="Fill" aria-keyshortcuts="G" data-key="G"><span class="tip">Fill an area</span></button>
+      <button class="tool" data-tool="picker" data-icon="picker" aria-pressed="false" aria-label="Pick a colour" aria-keyshortcuts="I" data-key="I"><span class="tip">Pick a colour from the canvas</span></button>
+      <button class="tool" data-tool="line" data-icon="line" aria-pressed="false" aria-label="Line" aria-keyshortcuts="L" data-key="L"><span class="tip">Line: Shift snaps to clean angles</span></button>
+      <button class="tool" data-tool="rect" data-icon="rect" aria-pressed="false" aria-label="Box" aria-keyshortcuts="R" data-key="R"><span class="tip">Box: Shift draws a square</span></button>
+      <button class="tool" data-tool="ellipse" data-icon="ellipse" aria-pressed="false" aria-label="Ellipse" aria-keyshortcuts="O" data-key="O"><span class="tip">Ellipse: Shift draws a circle</span></button>
+      <button class="tool" data-tool="dither" data-icon="dither" aria-pressed="false" aria-label="Dither brush" aria-keyshortcuts="D" data-key="D"><span class="tip">Dither brush: an ordered 4×4 Bayer pattern</span></button>
+      <button class="tool" data-tool="shade" data-icon="shade" aria-pressed="false" aria-label="Shade" aria-keyshortcuts="S" data-key="S"><span class="tip">Shade: steps each pixel to the next palette colour; right-click goes back</span></button>
     </div>
     <span class="sep" aria-hidden="true"></span>
-    <button class="rail-btn" id="undo" data-icon="undo" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
-    <button class="rail-btn" id="redo" data-icon="redo" aria-label="Redo" aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z"><span class="tip">Redo</span></button>
-    <button class="rail-btn" id="gridBtn" data-icon="grid" aria-label="Grid lines" aria-pressed="true" aria-keyshortcuts="#"><span class="tip">Grid lines (#)</span></button>
+    <button class="rail-btn" id="undo" data-icon="undo" data-key="⌘Z" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
+    <button class="rail-btn" id="redo" data-icon="redo" data-key="⇧⌘Z" aria-label="Redo" aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z"><span class="tip">Redo</span></button>
+    <button class="rail-btn" id="gridBtn" data-icon="grid" aria-label="Grid lines" aria-pressed="true" aria-keyshortcuts="#" data-key="#"><span class="tip">Grid lines</span></button>
     <span class="sep" aria-hidden="true"></span>
     <div role="group" aria-label="Check views" style="display:contents">
-      <button class="rail-btn" id="flipBtn" data-icon="flip" aria-label="Flip the view left to right" aria-pressed="false" aria-keyshortcuts="F"><span class="tip">Flip the view, not the pixels (F)</span></button>
-      <button class="rail-btn" id="greyBtn" data-icon="grey" aria-label="Greyscale view" aria-pressed="false" aria-keyshortcuts="V"><span class="tip">Greyscale: check values (V)</span></button>
-      <button class="rail-btn" id="squintBtn" data-icon="squint" aria-label="Squint: blur the view" aria-pressed="false" aria-keyshortcuts="Q"><span class="tip">Squint: blur to catch banding (Q)</span></button>
+      <button class="rail-btn" id="flipBtn" data-icon="flip" aria-label="Flip the view left to right" aria-pressed="false" aria-keyshortcuts="F" data-key="F"><span class="tip">Flip the view, not the pixels</span></button>
+      <button class="rail-btn" id="greyBtn" data-icon="grey" aria-label="Greyscale view" aria-pressed="false" aria-keyshortcuts="V" data-key="V"><span class="tip">Greyscale: check values</span></button>
+      <button class="rail-btn" id="squintBtn" data-icon="squint" aria-label="Squint: blur the view" aria-pressed="false" aria-keyshortcuts="Q" data-key="Q"><span class="tip">Squint: blur to catch banding</span></button>
     </div>
   </nav>
 
   <aside class="panel left" aria-label="Sprite settings">
-    <details class="group" open>
+    <details class="group" id="paletteGroup" open>
       <summary>Palette <span class="count" id="palCount"></span></summary>
       <div class="body">
         <div class="swatches" id="swatches" role="group" aria-label="Palette colours"></div>
         <div class="slot">
-          <input type="color" id="slotColor" aria-label="Change the selected colour everywhere it is used">
+          <input type="color" id="slotColor" aria-label="Change the selected colour everywhere it is used" title="Change this colour: every pixel that uses it changes too">
           <div class="meta"><b id="slotName">Colour 1</b><span id="slotHex" translate="no"></span></div>
         </div>
-        <p class="hint">Changing a palette colour recolours every pixel that uses it.</p>
         <div class="row">
           <button class="btn" id="addColour">Add colour</button>
           <button class="btn" id="removeColour">Remove</button>
@@ -601,12 +716,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <div class="pal" style="cursor:default" title="The same ramp in greyscale: even steps read as even here"><span class="strip" id="rampGrey" aria-hidden="true" style="height:10px"></span></div>
           <p class="hint" id="rampLs" aria-live="polite"></p>
           <button class="btn primary" id="rampAdd">Add these colours</button>
-          <p class="hint">Shadows lean toward blue and highlights toward yellow, the way light does. Even lightness makes every step look the same size whatever the hue; the grey strip shows it. The new colours sit next to this one, so the Shade tool steps through them in order.</p>
+          <details class="help"><summary>How this works</summary><p class="hint">Shadows lean toward blue and highlights toward yellow, the way light does. Even lightness makes every step look the same size whatever the hue; the grey strip shows it. The new colours sit next to this one, so the Shade tool steps through them in order.</p></details>
         </details>
         <details class="sub" id="auditBox">
           <summary>Check the ramps <span class="count" id="auditCount" style="margin-left:4px"></span></summary>
           <ul class="audit" id="auditList" aria-label="Ramps in this palette"></ul>
-          <p class="hint">A ramp is neighbouring colours of one hue, dark to light. Even steps read as even in the grey strip; a big jump reads as an edge. Apply moves one colour to the even step, keeping its hue, and recolours its pixels (undo puts it back).</p>
+          <details class="help"><summary>How this works</summary><p class="hint">A ramp is neighbouring colours of one hue, dark to light. Even steps read as even in the grey strip; a big jump reads as an edge. Apply moves one colour to the even step, keeping its hue, and recolours its pixels (undo puts it back).</p></details>
         </details>
         <details class="sub" id="swapBox">
           <summary>Recolour or make a variant</summary>
@@ -617,7 +732,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
             <button class="btn primary" id="swapHere">Recolour here</button>
             <button class="btn" id="swapCopy">Make a copy…</button>
           </div>
-          <p class="hint">Recolour here changes this sprite (one undo step). A copy keeps this one and opens a new sprite with the same frames and layers, for a faction, biome or time of day.</p>
+          <details class="help"><summary>How this works</summary><p class="hint">Recolour here changes this sprite (one undo step). A copy keeps this one and opens a new sprite with the same frames and layers, for a faction, biome or time of day.</p></details>
         </details>
         <details class="sub" id="lospecBox">
           <summary>Load a palette</summary>
@@ -636,7 +751,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       </div>
     </details>
 
-    <details class="group" open>
+    <details class="group" id="refGroup" open>
       <summary>References <span class="count" id="refCount"></span></summary>
       <div class="body">
         <ul class="refs" id="refList"></ul>
@@ -670,11 +785,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <label class="toggle"><input type="checkbox" id="rtRuler" checked> Numbered pixel grid</label>
           <hr>
           <label class="toggle"><input type="checkbox" id="rtOnion"> Onion-skin over the frame</label>
-          <label class="vh" for="rtOnionOp">Onion opacity</label>
+          <label class="toggle range-lbl" for="rtOnionOp">Onion opacity <output id="rtOnionVal" for="rtOnionOp">35%</output></label>
           <input type="range" id="rtOnionOp" min="5" max="90" value="35">
           <div id="rtTrace">
             <hr>
-            <label class="toggle" for="refOpacity">Trace opacity</label>
+            <label class="toggle range-lbl" for="refOpacity">Trace opacity <output id="refOpVal" for="refOpacity">45%</output></label>
             <input type="range" id="refOpacity" min="10" max="100" value="45">
             <div class="row" style="margin-top:8px">
               <label for="refSize" style="font-size:13px;font-weight:600">Size</label>
@@ -682,12 +797,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
             </div>
             <button class="btn" id="moveTrace" aria-pressed="false" style="margin-top:8px">Move trace</button>
           </div>
-          <p class="hint">Trace and onion sit on top of your pixels. Drag them in Move mode, or nudge with Option and the arrow keys. Show puts the cell beside the canvas at the same pixel size.</p>
+          <details class="help"><summary>How this works</summary><p class="hint">Trace and onion sit on top of your pixels. Drag them in Move mode, or nudge with Option and the arrow keys. Show puts the cell beside the canvas at the same pixel size.</p></details>
         </div>
       </div>
     </details>
 
-    <details class="group">
+    <details class="group" id="canvasGroup">
       <summary>Canvas</summary>
       <div class="body">
         <div class="row">
@@ -696,22 +811,22 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <span aria-hidden="true">×</span>
           <label class="vh" for="h">Height in pixels</label>
           <input type="number" id="h" name="height" min="1" max="256" inputmode="numeric" style="width:72px">
-          <button class="btn" id="resize">Resize</button>
+          <button class="btn" id="resize" title="Keeps the drawing, trimming or adding at the right and bottom">Resize</button>
         </div>
         <p class="err" id="sizeErr" aria-live="polite"></p>
-        <p class="hint" id="sizeHint">Resize keeps the drawing, trimming or adding at the right and bottom.</p>
         <div class="row">
           <label for="tileGrid" style="font-size:13px;font-weight:600">Tile grid</label>
           <select id="tileGrid"><option value="0">Off</option><option value="8">8 px</option><option value="16">16 px</option><option value="32">32 px</option><option value="64">64 px</option></select>
           <label class="toggle"><input type="checkbox" id="snapGrid"> Snap selections</label>
         </div>
-        <p class="hint">The tile grid is saved with the sprite, so agents see it too. Snap makes selections and moves land on its lines.</p>
+        <details class="help"><summary>How this works</summary><p class="hint">The tile grid is saved with the sprite, so agents see it too. Snap makes selections and moves land on its lines. Resize keeps the drawing, trimming or adding at the right and bottom.</p></details>
         <div class="row">
           <button class="btn" id="renameDoc">Rename sprite</button>
-          <button class="btn" id="fresh">Clear sprite</button>
-          <button class="btn" id="deleteDoc">Delete sprite</button>
         </div>
-        <p class="hint">Clear empties this sprite for everyone. A deleted sprite moves to the project's trash folder.</p>
+        <div class="row danger-row" role="group" aria-label="Clear or delete this sprite">
+          <button class="btn danger-quiet" id="fresh" title="Empties every frame and layer of this sprite, for everyone">Clear sprite</button>
+          <button class="btn danger-quiet" id="deleteDoc" title="Moves this sprite to the project's trash folder">Delete sprite</button>
+        </div>
       </div>
     </details>
 
@@ -741,9 +856,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
             <a class="btn" id="expJson" download>Sheet JSON</a>
             <button class="btn" id="expGodot" title="Downloads the Godot 4 SpriteFrames (.tres) and the sheet it points at">Godot</button>
           </div>
-          <p class="hint" id="expGodotHint">Godot saves the SpriteFrames .tres and its sheet: put both in that folder of your project (blank is the project root). <a href="/api/godot-readme" download="README-godot.txt" id="expGodotNote">Import settings</a> (filter Nearest, mipmaps off).</p>
         </div>
-        <p class="hint">Pad leaves empty pixels between cells; extrude 1 stops engines sampling a neighbour or a dark fringe. Sheet JSON is the Aseprite format most engines read, with each frame's ticks and the loop. Drafts are left out.</p>
+        <details class="help" id="expHelp"><summary>How this works</summary><p class="hint" id="expGodotHint">Godot saves the SpriteFrames .tres and its sheet: put both in that folder of your project (blank is the project root). <a href="/api/godot-readme" download="README-godot.txt" id="expGodotNote">Import settings</a> (filter Nearest, mipmaps off).</p><p class="hint">Pad leaves empty pixels between cells; extrude 1 stops engines sampling a neighbour or a dark fringe. Sheet JSON is the Aseprite format most engines read, with each frame's ticks and the loop. Drafts are left out.</p></details>
       </div>
     </details>
   </aside>
@@ -751,30 +865,27 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   <div class="stage">
   <div class="opts" id="opts" role="group" aria-label="Tool options">
     <label class="toggle" data-for="pencil eraser"><input type="checkbox" id="optPerfect" checked> Pixel-perfect</label>
-    <span class="hint" data-for="pencil eraser">Removes the doubled pixel at corners while you draw.</span>
     <label class="toggle" data-for="rect ellipse"><input type="checkbox" id="optFilled"> Filled</label>
-    <span class="hint" data-for="line">Hold Shift for clean angles: flat, 2:1, 45°, 1:2, upright.</span>
-    <span class="hint" data-for="rect ellipse">Hold Shift for a square or circle.</span>
     <label data-for="fill" class="toggle">Fill <select id="optFill"><option value="touching">touching pixels</option><option value="diagonal">touching, corners too</option><option value="all">every pixel of that colour</option></select></label>
     <span class="seg" data-for="shade" role="radiogroup" aria-label="Shade direction">
       <label><input type="radio" name="shadeDir" value="1" checked> Lighter</label>
       <label><input type="radio" name="shadeDir" value="-1"> Darker</label>
     </span>
-    <span class="hint" data-for="shade">Steps each pixel once per stroke to the next colour in palette order; right-click goes the other way. Keep ramps in order (Palette, Make a ramp).</span>
     <label data-for="dither" class="toggle">Pattern <select id="optDither"><option value="8" selected>checker, 50%</option><option value="4">light, 25%</option><option value="2">sparse, 12%</option><option value="12">heavy, 75%</option></select></label>
-    <span class="hint" data-for="dither">Paints an ordered (4×4 Bayer) pattern; checker is every other pixel. Lighter patterns make even fades between two colours.</span>
     <span class="seg" data-for="select" role="group" aria-label="Selection">
       <button class="chip" id="selCopy" aria-keyshortcuts="Meta+C Control+C">Copy</button>
       <button class="chip" id="selCut" aria-keyshortcuts="Meta+X Control+X">Cut</button>
       <button class="chip" id="selPaste" aria-keyshortcuts="Meta+V Control+V">Paste</button>
-      <button class="chip" id="selFlipH" aria-keyshortcuts="Shift+H">Flip ↔</button>
-      <button class="chip" id="selFlipV" aria-keyshortcuts="Shift+V">Flip ↕</button>
-      <button class="chip" id="selRot" aria-keyshortcuts="Shift+R">Rotate 90°</button>
-      <button class="chip" id="selDel" aria-keyshortcuts="Delete">Delete</button>
-      <button class="chip" id="selDone" aria-keyshortcuts="Enter">Done</button>
+      <span class="vsep" aria-hidden="true"></span>
+      <button class="chip" id="selFlipH" aria-keyshortcuts="Shift+H" title="Flip left to right (⇧H)">Flip ↔</button>
+      <button class="chip" id="selFlipV" aria-keyshortcuts="Shift+V" title="Flip top to bottom (⇧V)">Flip ↕</button>
+      <button class="chip" id="selRot" aria-keyshortcuts="Shift+R" title="Rotate 90° clockwise (⇧R)">Rotate</button>
+      <span class="vsep" aria-hidden="true"></span>
+      <button class="chip danger-quiet" id="selDel" aria-keyshortcuts="Delete" title="Clear the selected pixels (Delete)">Delete</button>
+      <span class="vsep" aria-hidden="true"></span>
+      <button class="btn primary sel-done" id="selDone" aria-keyshortcuts="Enter" title="Drop the selection here (Enter)">Done</button>
     </span>
     <span class="hint" data-for="select" id="selHint">Drag to select. Drag inside it, or use the arrow keys, to move. ⌘A selects everything.</span>
-    <span class="hint" data-for="picker">Click a pixel to make its colour the current one.</span>
     <span class="spacer"></span>
     <span class="seg" role="group" aria-label="Mirror drawing">
       <span class="lbl">Mirror</span>
@@ -791,6 +902,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <p class="vh" id="cvHelp">Arrow keys move the cursor, Shift with an arrow moves 8 pixels. Space or Enter uses the current tool. For Line and Box, press Space at each end. Escape cancels.</p>
     <div class="refshelf" id="refShelf"></div>
   </div>
+  <div class="minipal swatches" id="miniPal" role="group" aria-label="Palette colours, quick pick"></div>
   <div class="viewbadge" id="viewBadge" hidden><span id="viewBadgeText" role="status"></span><button id="viewReset" title="Turn off flip, greyscale and squint">Reset view</button></div>
   <div class="zoombox" role="group" aria-label="Zoom">
     <button id="zoomOut" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−, or ⌘ scroll)">−</button>
@@ -801,11 +913,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <button id="zoomOne" class="txt" aria-keyshortcuts="1" title="Real size: one screen pixel per sprite pixel (1)">1:1</button>
   </div>
   <div class="timeline" role="group" aria-label="Frames">
-    <button class="btn" id="play" aria-pressed="false" aria-keyshortcuts="Enter">Play</button>
+    <div class="tl-row">
+    <button class="btn play" id="play" data-icon="play" aria-pressed="false" aria-label="Play" aria-keyshortcuts="Enter" title="Play (Enter)"></button>
     <ol class="frames" id="frameList" aria-label="Frames"></ol>
-    <button class="btn" id="addFrame" title="Adds a copy of this frame after it">Add frame</button>
-    <button class="btn" id="delFrame">Delete frame</button>
-    <label class="toggle"><input type="checkbox" id="onion"> Onion skin</label>
+    <button class="add-frame" id="addFrame" data-icon="plus" aria-label="Add frame, a copy of this one" title="Add a frame: a copy of this one, after it"></button>
+    <button class="icon-btn danger-quiet" id="delFrame" data-icon="trash" aria-label="Delete this frame" title="Delete this frame"></button>
+    <label class="toggle onion-t"><input type="checkbox" id="onion"> Onion skin</label>
+    </div>
     <div class="timing" role="group" aria-label="Timing">
       <label class="dur">Shows for <input type="number" id="frameDur" min="10" max="10000" step="10" inputmode="numeric"> ms</label>
       <label class="dur" title="Whole 60 Hz display ticks never stutter: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps"><span aria-hidden="true">=</span><input type="number" id="frameTicks" min="1" max="600" step="1" inputmode="numeric" aria-label="Shows for, in 60 Hz ticks" aria-describedby="tickHint"> ticks</label>
@@ -825,8 +939,28 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   </div>
 
   <aside class="panel right" aria-label="Preview, layers and activity">
-    <section class="group">
-      <h2>Preview</h2>
+    <details class="group has-acts" id="layersGroup" open>
+      <summary>Layers <span class="count" id="layerCount"></span></summary>
+      <div class="hdr-acts" role="toolbar" aria-label="Layer actions">
+        <button class="icon-btn" id="addLayer" data-icon="plus" aria-label="Add a layer" title="Add a layer"></button>
+        <button class="icon-btn" id="dupLayer" data-icon="dup" aria-label="Duplicate this layer" title="Duplicate this layer"></button>
+        <button class="icon-btn" id="upLayer" data-icon="up" aria-label="Move this layer up" title="Move this layer up"></button>
+        <button class="icon-btn" id="downLayer" data-icon="down" aria-label="Move this layer down" title="Move this layer down"></button>
+        <button class="icon-btn" id="layerMore" data-icon="more" aria-label="More layer actions" title="More layer actions" aria-haspopup="menu" aria-expanded="false" aria-controls="layerMenu"></button>
+        <div class="menu" id="layerMenu" role="menu" aria-label="Layer actions" hidden>
+          <button role="menuitem" id="renameLayer">Rename…</button>
+          <button role="menuitem" id="mergeLayer">Merge down</button>
+          <button role="menuitem" class="danger-quiet" id="delLayer">Delete layer</button>
+        </div>
+      </div>
+      <div class="body">
+        <ul class="layers" id="layerList" aria-label="Layers, top first"></ul>
+        <label class="toggle" for="layerOpacity">Opacity <output id="opVal" for="layerOpacity" style="margin-left:auto;font-variant-numeric:tabular-nums">100%</output></label>
+        <input type="range" id="layerOpacity" min="0" max="100" value="100">
+      </div>
+    </details>
+    <details class="group" id="previewGroup" open>
+      <summary>Preview</summary>
       <div class="body">
         <div class="seg" role="radiogroup" aria-label="Preview mode" style="display:flex;gap:4px">
           <button class="chip" id="pvSingle" aria-pressed="true">Sprite</button>
@@ -836,39 +970,37 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         <div class="preview" id="preview">
           <figure><canvas id="pv1" role="img" aria-label="Preview at real size"></canvas><figcaption>1×</figcaption></figure>
           <figure><canvas id="pv2" role="img" aria-label="Preview at double size"></canvas><figcaption>2×</figcaption></figure>
+          <figure id="pvBigFig" hidden><canvas id="pvBig" role="img" aria-label="Preview, enlarged"></canvas><figcaption id="pvBigCap"></figcaption></figure>
         </div>
-        <div class="chips" role="group" aria-label="Backdrop, for the preview and the canvas" id="bgChips">
-          <button class="chip bgc" data-bg="checker" aria-pressed="true" title="Checkerboard: shows what is transparent (K cycles)"><i style="background:repeating-conic-gradient(#c9d0c8 0 25%,#fff 0 50%) 0 0/6px 6px"></i>Checker</button>
-          <button class="chip bgc" data-bg="grey" aria-pressed="false" title="Neutral grey #808080: catches contrast drops (K cycles)"><i style="background:#808080"></i>Grey</button>
-          <button class="chip bgc" data-bg="brown" aria-pressed="false" title="Muddy brown #5b4a3a, like a game floor (K cycles)"><i style="background:#5b4a3a"></i>Brown</button>
-          <button class="chip bgc" data-bg="dark" aria-pressed="false" title="Dark #1b2420 (K cycles)"><i style="background:#1b2420"></i>Dark</button>
+        <div class="chips bg-row" role="group" aria-label="Backdrop, for the preview and the canvas" id="bgChips">
+          <span class="ck-lab" aria-hidden="true">Backdrop</span>
+          <button class="chip bgc" data-bg="checker" aria-pressed="true" title="Checkerboard: shows what is transparent (K cycles)" aria-label="Backdrop: checker"><i style="background:repeating-conic-gradient(#c9d0c8 0 25%,#fff 0 50%) 0 0/6px 6px"></i></button>
+          <button class="chip bgc" data-bg="grey" aria-pressed="false" title="Neutral grey #808080: catches contrast drops (K cycles)" aria-label="Backdrop: grey"><i style="background:#808080"></i></button>
+          <button class="chip bgc" data-bg="brown" aria-pressed="false" title="Muddy brown #5b4a3a, like a game floor (K cycles)" aria-label="Backdrop: brown"><i style="background:#5b4a3a"></i></button>
+          <button class="chip bgc" data-bg="dark" aria-pressed="false" title="Dark #1b2420 (K cycles)" aria-label="Backdrop: dark"><i style="background:#1b2420"></i></button>
         </div>
       </div>
-    </section>
-    <section class="group">
-      <h2>Check</h2>
+    </details>
+    <details class="group" id="checkGroup" open>
+      <summary>Check</summary>
       <div class="body">
-        <div class="row">
-          <button class="btn" id="runLint" title="Hygiene and craft checks on the frame you are on">Check this frame</button>
-          <button class="btn" id="runAnim" title="Timing, duplicate frames, ground line, one-frame flashes and light across every frame">Check the animation</button>
-          <button class="btn quiet" id="clearLint" hidden>Clear</button>
-        </div>
-        <div class="ck-opts">
-          <div class="ck-seg" role="group" aria-labelledby="ckDblLab">
-            <span class="ck-lab" id="ckDblLab"><span aria-hidden="true">Doubles</span><span class="vh">Doubled corners</span></span>
-            <button class="chip" type="button" data-doubles="all" aria-pressed="true" title="Judge doubled corners everywhere: on the outline of outlined art, else on any thin line">All</button>
-            <button class="chip" type="button" data-doubles="edge" aria-pressed="false" title="Judge doubled corners only on the silhouette. Use it on art whose interior lines double on purpose (eyes, limb lines), such as the CC0 kobold">Outer edge</button>
+        <div class="ck-run">
+          <div class="segmented" role="group" aria-label="Run a check">
+            <button class="btn" id="runLint" aria-label="Check this frame" title="Hygiene and craft checks on the frame you are on">This frame</button>
+            <button class="btn" id="runAnim" aria-label="Check the animation" title="Timing, duplicate frames, ground line, one-frame flashes and light across every frame">Animation</button>
           </div>
-          <details class="sub ck-tune" id="ckTune">
-            <summary>Tune… <span class="ck-tuned" id="ckTuned"></span></summary>
-            <p class="hint">Loosen a check to match approved art. Empty uses the default. Remembered for this sprite.</p>
-            <div class="ck-grid" id="ckTuneGrid"></div>
-            <button class="btn quiet" type="button" id="ckTuneReset">Reset to defaults</button>
-          </details>
+          <button class="btn quiet" type="button" id="ckTuneBtn" aria-haspopup="dialog" title="Loosen a check to match approved art">Thresholds…<span class="ck-tuned" id="ckTuned"></span></button>
+        </div>
+        <div class="ck-seg" role="group" aria-labelledby="ckDblLab">
+          <span class="ck-lab" id="ckDblLab"><span aria-hidden="true">Corners</span><span class="vh">Doubled corners</span></span>
+          <button class="chip" type="button" data-doubles="all" aria-pressed="true" title="Judge doubled corners everywhere: on the outline of outlined art, else on any thin line">All</button>
+          <button class="chip" type="button" data-doubles="edge" aria-pressed="false" title="Judge doubled corners only on the silhouette. Use it on art whose interior lines double on purpose (eyes, limb lines), such as the CC0 kobold">Outer edge</button>
         </div>
         <div class="ck-sum" id="ckSumRow" hidden>
+          <span class="ck-dot" aria-hidden="true"></span>
           <p id="ckSum" role="status"></p>
           <span class="ck-light" id="ckLight" role="img" hidden><svg viewBox="-8 -8 16 16" width="16" height="16" aria-hidden="true"><g id="ckLightArrow"><path d="M0 -6 V5 M-3.5 1.5 L0 5.5 L3.5 1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g></svg><span id="ckLightTxt"></span></span>
+          <button class="icon-btn" id="clearLint" data-icon="x" aria-label="Clear the check results" title="Clear the results and the marks on the canvas"></button>
         </div>
         <p class="hint" id="ckApproval" hidden>Passing checks is not approval: look at it at 1×.</p>
         <div class="ck-strip" id="ckStrip" role="group" aria-label="Frames: go to one and mark what the animation check found there" hidden></div>
@@ -878,42 +1010,24 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <select id="cmpRef" style="flex:1 1 100%;min-width:0"></select>
           <button class="btn" id="runCmp">Compare</button>
           <button class="btn" id="runDiff" title="Mark every pixel that differs from the reference (its chosen cell)">Diff</button>
+          <button class="btn quiet" id="clearCmp" hidden>Clear</button>
         </div>
         <ul class="issues" id="cmpList" aria-live="polite"></ul>
       </div>
-    </section>
-    <section class="group">
-      <h2>Layers <span class="count" id="layerCount"></span></h2>
-      <div class="body">
-        <ul class="layers" id="layerList" aria-label="Layers, top first"></ul>
-        <div class="icon-row">
-          <button class="btn" id="addLayer">Add</button>
-          <button class="btn" id="dupLayer">Duplicate</button>
-          <button class="btn" id="upLayer" aria-label="Move layer up">Up</button>
-          <button class="btn" id="downLayer" aria-label="Move layer down">Down</button>
-        </div>
-        <div class="icon-row">
-          <button class="btn" id="renameLayer">Rename</button>
-          <button class="btn" id="mergeLayer">Merge down</button>
-          <button class="btn" id="delLayer">Delete</button>
-        </div>
-        <label class="toggle" for="layerOpacity">Opacity <output id="opVal" style="margin-left:auto;font-variant-numeric:tabular-nums">100%</output></label>
-        <input type="range" id="layerOpacity" min="0" max="100" value="100">
-      </div>
-    </section>
-    <section class="group">
-      <h2 id="feedHead">Activity</h2>
+    </details>
+    <details class="group" id="feedGroup" open>
+      <summary id="feedHead">Activity</summary>
       <div class="body"><ul class="feed" id="feed" role="log" aria-labelledby="feedHead"><li class="empty">Edits from you, other people and agents appear here.</li></ul></div>
-    </section>
-    <section class="group">
-      <h2>Agents</h2>
+    </details>
+    <details class="group" id="agentsGroup">
+      <summary>Agents</summary>
       <div class="body"><p class="hint">Agents paint through the same API. Point one at <code id="agentsLink" translate="no">/AGENTS.md</code>, or use the <code translate="no">bin/tandem</code> CLI.</p></div>
-    </section>
+    </details>
   </aside>
 </main>
 
 <footer class="bar" aria-label="Status">
-  <span class="coords" id="coords" aria-hidden="true">–</span>
+  <span class="coords" id="coords" aria-hidden="true"></span>
   <span class="cur" id="cur" aria-hidden="true"><i id="curSwatch"></i><span id="curHex" translate="no"></span></span>
   <span class="where" id="where"></span>
   <span class="msg" id="status" role="status" aria-live="polite"></span>
@@ -958,6 +1072,18 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <div class="row">
       <button class="btn primary" type="submit" id="docSubmit">Create sprite</button>
       <button class="btn" type="button" id="docCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="tuneDialog" aria-labelledby="tuneHead">
+  <form method="dialog" class="tune-form">
+    <h2 id="tuneHead">Check thresholds</h2>
+    <p class="hint">Loosen a check to match approved art. Empty uses the default. Remembered for this sprite; grey ones are used by the animation check.</p>
+    <div class="ck-grid" id="ckTuneGrid"></div>
+    <div class="row">
+      <button class="btn primary" value="done">Done</button>
+      <button class="btn quiet" type="button" id="ckTuneReset">Reset to defaults</button>
     </div>
   </form>
 </dialog>
@@ -1178,6 +1304,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (!cell) cell = fitCell();
       renderPalette(); renderDocs(); layout();
       document.title = `${doc.name} · Tandem`;
+      // sub-groups remembered open fill themselves in once the sprite is here
+      if (switched) for (const id of ['auditBox', 'swapBox', 'rampBox']) if ($(id).open) $(id).dispatchEvent(new Event('toggle'));
     });
     es.addEventListener('op', e => {
       const d = JSON.parse(e.data);
@@ -1309,11 +1437,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   });
   $('pickDialog').addEventListener('click', e => { if (e.target === $('pickDialog')) $('pickDialog').close(); });  // a click on the backdrop closes it
   const dlg = $('docDialog');
+  $('docForm').noValidate = true; $('importForm').noValidate = true;  // their own messages, not the browser's bubble
   let dlgMode = 'new';
   $('newDoc').onclick = () => {
     dlgMode = 'new'; $('docDialogHead').textContent = 'New sprite'; $('docSubmit').textContent = 'Create sprite';
     $('docName').value = ''; $('docW').value = W || 32; $('docH').value = H || 32; $('docErr').textContent = '';
-    $('docSize').hidden = false; dlg.showModal(); $('docName').focus();
+    $('docSize').hidden = false; markSizes(); dlg.showModal(); $('docName').focus();
   };
   // import: one PNG (a single image or a sheet split into frames), or several PNGs as frames in name order
   let importFiles = [], importSize = null;
@@ -1365,7 +1494,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('docSize').hidden = true; dlg.showModal(); $('docName').select();
   };
   $('docCancel').onclick = () => dlg.close();
-  document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { $('docW').value = $('docH').value = b.dataset.size; });
+  const markSizes = () => document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', $('docW').value === b.dataset.size && $('docH').value === b.dataset.size));
+  document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { $('docW').value = $('docH').value = b.dataset.size; markSizes(); });
+  $('docW').addEventListener('input', markSizes); $('docH').addEventListener('input', markSizes);
   $('docForm').onsubmit = async e => {
     e.preventDefault();
     const name = $('docName').value.trim();
@@ -1393,34 +1524,56 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('docSubmit').disabled = false;
     if (j) { dlg.close(); doc = null; connect(j.id); }
   };
-  armed($('deleteDoc'), 'Delete for everyone?', async () => {
+  armed($('deleteDoc'), () => `Delete “${doc.name}” for everyone?`, async () => {
     const gone = doc.id, next = docs.find(d => d.id !== gone);
     if (!next) { note('This is the only sprite. Make another before deleting it.', true); return; }
     if (await post('/api/docs/delete', { id: gone })) connect(next.id);
   });
 
-  // A destructive button asks once more in place, then acts on the second press within 4 seconds.
+  // A destructive button asks once more in place, naming what it will delete, then acts on the second
+  // press within 4 seconds. Its width is pinned while armed so the controls beside it never move.
   function armed(btn, question, act) {
-    const label = btn.textContent; let t = null;
-    btn.addEventListener('click', () => {
-      if (!t) { btn.textContent = question; btn.classList.add('danger'); t = setTimeout(reset, 4000); return; }
+    let t = null, html = '', aria = null;
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (!t) {
+        const q = typeof question === 'function' ? question() : question;
+        html = btn.innerHTML; aria = btn.getAttribute('aria-label');
+        btn.style.minWidth = btn.offsetWidth + 'px';
+        btn.textContent = q; btn.setAttribute('aria-label', `${q} Press again to confirm.`);
+        btn.classList.add('danger', 'armed'); t = setTimeout(reset, 4000);
+        note(`${q} Press again within 4 seconds to confirm.`);
+        return;
+      }
       reset(); act();
     });
-    function reset() { clearTimeout(t); t = null; btn.textContent = label; btn.classList.remove('danger'); }
+    btn.addEventListener('blur', () => { if (t) setTimeout(() => { if (t && document.activeElement !== btn) reset(); }, 150); });
+    function reset() {
+      if (!t) return;
+      clearTimeout(t); t = null; btn.innerHTML = html; btn.style.minWidth = '';
+      if (aria === null) btn.removeAttribute('aria-label'); else btn.setAttribute('aria-label', aria);
+      btn.classList.remove('danger', 'armed');
+    }
   }
 
   // ---- palette ----
   function renderPalette() {
-    const box = $('swatches'); box.innerHTML = '';
-    const mk = (s, colour, label) => {
-      const b = document.createElement('button');
-      b.className = 'sw' + (s === EMPTY ? ' clear' : ''); if (colour) b.style.background = colour;
-      b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', s === slot); b.title = label;
-      b.onclick = () => selectSlot(s);
-      box.appendChild(b);
-    };
-    doc.palette.forEach((c, i) => mk(i, c, `Colour ${i + 1}, ${c}`));
-    mk(EMPTY, null, 'Transparent');
+    // the panel's swatches, and the quick-pick strip under the mat on small screens
+    const had = document.activeElement && document.activeElement.classList.contains('sw') ? document.activeElement : null;
+    const refocus = had ? { box: had.parentElement.id, s: Number(had.dataset.s) } : null;
+    for (const box of [$('swatches'), $('miniPal')]) {
+      box.innerHTML = '';
+      const mk = (s, colour, label) => {
+        const b = document.createElement('button');
+        b.className = 'sw' + (s === EMPTY ? ' clear' : ''); if (colour) b.style.background = colour;
+        b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', s === slot); b.title = label; b.dataset.s = s;
+        b.onclick = () => selectSlot(s);
+        box.appendChild(b);
+      };
+      mk(EMPTY, null, 'Transparent (paints nothing, like the eraser)');  // first, so it never wraps alone onto a row
+      doc.palette.forEach((c, i) => mk(i, c, `Colour ${i + 1}, ${c}`));
+    }
+    if (refocus) $(refocus.box)?.querySelector(`[data-s="${refocus.s}"]`)?.focus();
     const c = colourOf(slot);
     $('slotName').textContent = slot === EMPTY ? 'Transparent' : `Colour ${slot + 1} of ${doc.palette.length}`;
     $('slotHex').textContent = c || 'Paints nothing';
@@ -1568,7 +1721,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       ul.appendChild(li);
     }
   }
-  $('auditBox').addEventListener('toggle', () => { if ($('auditBox').open) loadAudit(); });
+  $('auditBox').addEventListener('toggle', () => { if ($('auditBox').open && doc) loadAudit(); });
 
   // ---- recolour: swap chosen slots in place, or as a named copy (a variant) ----
   let swapSel = new Map(), swapDoc = null; // slot -> new hex
@@ -1602,7 +1755,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('swapIntro').textContent = swapSel.size ? `${swapSel.size} colour${swapSel.size === 1 ? '' : 's'} picked${changed.length ? '' : '; choose a new colour for at least one'}.` : 'Pick the colours to change, then choose what each becomes.';
   }
   const swapChanges = () => [...swapSel].filter(([s, h]) => h.toLowerCase() !== doc.palette[s].slice(0, 7).toLowerCase());
-  $('swapBox').addEventListener('toggle', () => { if ($('swapBox').open) renderSwap(); });
+  $('swapBox').addEventListener('toggle', () => { if ($('swapBox').open && doc) renderSwap(); });
   $('swapHere').onclick = async () => {
     const ch = swapChanges(); if (!ch.length) return;
     const j = await api('palette', { swap: { from: ch.map(c => c[0]), to: ch.map(c => c[1]) } });
@@ -1623,7 +1776,48 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return true;
   }
 
+  // ---- menus: a button with aria-haspopup opens a role=menu card under it ----
+  // Arrow keys, Home and End move through the items, Escape closes and returns focus to the button,
+  // Tab or a click anywhere else closes it. An armed (confirm-twice) item keeps the menu open.
+  const openMenus = new Set();
+  function closeMenus(except) { for (const m of [...openMenus]) if (m.box !== except) m.close(); }
+  function menu(btn, box) {
+    const items = () => [...box.querySelectorAll('[role=menuitem]')].filter(b => !b.disabled && !b.hidden);
+    const m = { box, close(refocus) { if (box.hidden) return; box.hidden = true; btn.setAttribute('aria-expanded', 'false'); openMenus.delete(m); if (refocus) btn.focus(); } };
+    const place = () => {
+      const r = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+      box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+      box.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - 4 - h) : r.bottom + 4) + 'px';
+    };
+    const open = first => { closeMenus(box); box.hidden = false; btn.setAttribute('aria-expanded', 'true'); openMenus.add(m); place(); const it = items(); (first === 'last' ? it[it.length - 1] : it[0])?.focus(); };
+    btn.addEventListener('click', e => { e.stopPropagation(); box.hidden ? open() : m.close(); });
+    btn.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(e.key === 'ArrowUp' ? 'last' : 'first'); } });
+    box.addEventListener('keydown', e => {
+      const it = items(), i = it.indexOf(document.activeElement);
+      const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: it.length - 1 }[e.key];
+      if (go !== undefined) { e.preventDefault(); it[(go + it.length) % it.length]?.focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.close(true); }
+      else if (e.key === 'Tab') m.close();
+    });
+    box.addEventListener('click', e => { if (e.target.closest('[role=menuitem]')) m.close(true); });
+    return m;
+  }
+  document.addEventListener('click', () => closeMenus());
+  document.addEventListener('scroll', e => { if (!(e.target instanceof Node && [...openMenus].some(m => m.box.contains(e.target)))) closeMenus(); }, true);
+  addEventListener('resize', () => closeMenus());
+
+  // ---- disclosure: every group and sub-group remembers whether it was left open ----
+  {
+    let openState = {};
+    try { openState = JSON.parse(store.get('tandem.open') || '{}') || {}; } catch {}
+    for (const d of document.querySelectorAll('details.group[id], details.sub[id]')) {
+      if (typeof openState[d.id] === 'boolean') d.open = openState[d.id];
+      d.addEventListener('toggle', () => { openState[d.id] = d.open; store.set('tandem.open', JSON.stringify(openState)); });
+    }
+  }
+
   // ---- layers ----
+  menu($('layerMore'), $('layerMenu'));
   const EYE = ['............', '....####....', '..##....##..', '.#...##...#.', '#...####...#', '#...####...#', '.#...##...#.', '..##....##..', '....####....', '............'];
   const EYE_OFF = ['#...........', '.#..####....', '..##....##..', '.#.#.##...#.', '#...####...#', '#...####...#', '.#...###..#.', '..##....##..', '....####.#..', '..........#.'];
   const LOCK = ['....####....', '...#....#...', '...#....#...', '..########..', '..#......#..', '..#..##..#..', '..#..##..#..', '..#......#..', '..########..', '............'];
@@ -1641,6 +1835,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const nm = document.createElement('button'); nm.className = 'nm'; nm.textContent = l.name; nm.title = l.name;
       nm.setAttribute('aria-pressed', l.id === curLayer); nm.setAttribute('aria-label', `Paint on ${l.name}`);
       nm.onclick = () => { dropFloat(); sel = null; flush(); curLayer = l.id; renderLayers(); };
+      nm.title = `${l.name}: double-click or F2 to rename`; nm.setAttribute('aria-keyshortcuts', 'F2');
+      nm.ondblclick = () => { curLayer = l.id; renameLayer(); };
+      nm.onkeydown = e => { if (e.key === 'F2') { e.preventDefault(); curLayer = l.id; renameLayer(); } };
       li.appendChild(nm);
       if (l.draft) {
         const acts = document.createElement('div'); acts.className = 'acts';
@@ -1648,13 +1845,15 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         const ok = document.createElement('button'); ok.className = 'chip'; ok.textContent = 'Accept'; ok.setAttribute('aria-label', `Accept ${l.name} into ${target ? target.name : 'its layer'}`);
         ok.onclick = () => layerApi({ accept: l.id });
         const no = document.createElement('button'); no.className = 'chip'; no.textContent = 'Reject';
-        armed(no, 'Sure?', () => layerApi({ reject: l.id }));
+        armed(no, 'Reject it?', () => layerApi({ reject: l.id }));
         acts.append(ok, no); li.appendChild(acts);
       }
       ul.appendChild(li);
     }
     const a = activeLayer(), idx = layers.indexOf(a), real = layers.filter(l => !l.draft).length;
     $('layerCount').textContent = layers.length;
+    // with one layer, Up and Down do nothing, so they are not shown at all
+    $('upLayer').hidden = $('downLayer').hidden = layers.length <= 1;
     $('upLayer').disabled = idx >= layers.length - 1; $('downLayer').disabled = idx <= 0;
     $('mergeLayer').disabled = idx <= 0 || !!(a && a.draft);
     $('delLayer').disabled = real <= 1 && !(a && a.draft);
@@ -1666,13 +1865,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('upLayer').onclick = () => layerApi({ move: { id: curLayer, to: layers.indexOf(activeLayer()) + 1 } });
   $('downLayer').onclick = () => layerApi({ move: { id: curLayer, to: layers.indexOf(activeLayer()) - 1 } });
   $('mergeLayer').onclick = async () => { const j = await layerApi({ merge: curLayer }); if (j && j.layer) { curLayer = j.layer; renderLayers(); } };
-  armed($('delLayer'), 'Delete it?', () => layerApi({ remove: curLayer }));
+  armed($('delLayer'), () => `Delete “${activeLayer() ? activeLayer().name : 'this layer'}”?`, () => { closeMenus(); layerApi({ remove: curLayer }); });
   $('layerOpacity').oninput = e => { const l = activeLayer(); if (l) { l.opacity = e.target.value / 100; $('opVal').textContent = `${e.target.value}%`; draw(); } };
   $('layerOpacity').onchange = e => layerApi({ set: { id: curLayer, opacity: e.target.value / 100 } });
-  $('renameLayer').onclick = () => {
+  $('renameLayer').onclick = () => renameLayer();
+  function renameLayer() {
     dlgMode = 'layer'; $('docDialogHead').textContent = 'Rename layer'; $('docSubmit').textContent = 'Rename layer';
     $('docName').value = activeLayer().name; $('docErr').textContent = ''; $('docSize').hidden = true; dlg.showModal(); $('docName').select();
-  };
+  }
 
   // ---- frames ----
   const thumbs = [];
@@ -1712,6 +1912,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('frameDur').value = frameAt(curFrame) ? frameAt(curFrame).duration : 100;
     ol.children[curFrame]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     renderTiming(); updateWhere(); updateExports();
+    if (typeof animStale === 'function') animStale();
   }
   // ---- timing: ms and whole 60 Hz ticks kept in step, and how the sprite plays ----
   const TICK_HZ = 60;
@@ -1781,26 +1982,27 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function goFrame(i) {
     if (!frames.length) return;
     dropFloat(); flush();
-    if (diffMarks.length) { diffMarks = []; $('cmpList').innerHTML = ''; }
+    if (diffMarks.length) { diffMarks = []; $('cmpList').innerHTML = ''; $('clearCmp').hidden = true; }
     curFrame = (i + frames.length) % frames.length;
     recomposite(); renderFrames(); checkFrameChanged(); draw();
     if (refs().some(r => refMeta(r.name).follow)) { drawRef(); renderRefTools(); }
   }
   $('addFrame').onclick = async () => { const j = await api('frames', { add: { after: curFrame, copy: true } }); if (j && j.frame !== undefined) { curFrame = j.frame; recomposite(); renderFrames(); draw(); } };
-  armed($('delFrame'), 'Delete it?', () => api('frames', { remove: curFrame }));
+  armed($('delFrame'), () => `Delete frame ${curFrame + 1}?`, () => api('frames', { remove: curFrame }));
   $('frameDur').onchange = e => { const v = Math.round(Number(e.target.value)); if (v >= 10 && v <= 10000) api('frames', { set: { index: curFrame, duration: v } }); else note('A frame shows for 10 to 10,000 ms.', true); };
   $('onion').checked = onion;
   $('onion').onchange = e => { onion = e.target.checked; store.set('tandem.onion', onion ? '1' : '0'); draw(); };
   // Play follows the sprite's loop mode: loop wraps round, back and forth bounces off both ends
   // without repeating them, once runs to the last frame and holds it (as the GIF and Godot do).
-  function stopPlay() { clearTimeout(playing); playing = null; $('play').textContent = 'Play'; $('play').setAttribute('aria-pressed', 'false'); draw(); }
+  const playIcon = on => { const b = $('play'); b.innerHTML = iconSvg(ICONS[on ? 'pause' : 'play']); b.setAttribute('aria-label', on ? 'Stop' : 'Play'); b.title = on ? 'Stop (Enter)' : 'Play (Enter)'; b.setAttribute('aria-pressed', on); };
+  function stopPlay() { clearTimeout(playing); playing = null; playIcon(false); draw(); }
   $('play').onclick = () => {
     if (playing) { stopPlay(); return; }
     if (frames.length < 2) { note('Add a second frame to play an animation.'); return; }
     const mode = (doc && doc.loop) || 'loop', last = frames.length - 1;
     if (mode === 'once' && curFrame === last) goFrame(0);
     let dir = mode === 'pingpong' && curFrame === last ? -1 : 1;
-    $('play').textContent = 'Stop'; $('play').setAttribute('aria-pressed', 'true');
+    playIcon(true);
     const step = () => {
       const end = frames.length - 1;
       if (mode === 'once' && curFrame >= end) { stopPlay(); return; }
@@ -1900,7 +2102,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
     $('rampLs').textContent = 'Lightness ' + list.map(h => Math.round(oklabL(h) * 100)).join(' · ');
   }
-  $('rampBox').addEventListener('toggle', previewRamp);
+  $('rampBox').addEventListener('toggle', () => { if (doc) previewRamp(); });
   $('rampN').onchange = previewRamp; $('rampShift').onchange = previewRamp; $('rampMode').onchange = previewRamp;
   $('rampAdd').onclick = async () => {
     const c = colourOf(slot);
@@ -2069,7 +2271,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
     g.putImageData(img, 0, 0);
     const n = pvMode === 'tile' ? 3 : 1, ox = pvOffset ? Math.floor(W / 2) : 0, oy = pvOffset ? Math.floor(H / 2) : 0;
-    for (const [id, k] of [['pv1', 1], ['pv2', 2]]) {
+    // a third, larger figure fills the room a small sprite leaves in the box (3× or 4×)
+    const room = $('preview').clientWidth - 24 - W * n * 3 - 24, big = Math.min(4, Math.floor(room / (W * n)));
+    $('pvBigFig').hidden = big <= 2; $('pvBigCap').textContent = `${big}×`;
+    for (const [id, k] of [['pv1', 1], ['pv2', 2], ...(big > 2 ? [['pvBig', big]] : [])]) {
       const c = $(id), dpr = window.devicePixelRatio || 1, cw = W * n * k, ch = H * n * k;
       c.width = cw * dpr; c.height = ch * dpr; c.style.width = cw + 'px'; c.style.height = ch + 'px';
       const x = c.getContext('2d'); x.setTransform(dpr * k, 0, 0, dpr * k, 0, 0); x.imageSmoothingEnabled = false;
@@ -2147,9 +2352,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     ckOpts = { doubles: ckOpts.doubles === 'edge' ? 'edge' : 'all', t: ckOpts.t && typeof ckOpts.t === 'object' ? ckOpts.t : {} };
     document.querySelectorAll('[data-doubles]').forEach(b => b.setAttribute('aria-pressed', b.dataset.doubles === ckOpts.doubles));
     for (const [k] of TUNE) { const el = $(`ckT_${k}`); if (el) el.value = ckOpts.t[k] ?? ''; }
-    const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? `(${n} changed)` : '';
+    const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? ` · ${n} changed` : '';
   }
-  const saveCheckOpts = () => { store.set(ckKey(), JSON.stringify(ckOpts)); const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? `(${n} changed)` : ''; };
+  const saveCheckOpts = () => { store.set(ckKey(), JSON.stringify(ckOpts)); const n = Object.keys(ckOpts.t).length; $('ckTuned').textContent = n ? ` · ${n} changed` : ''; };
+  $('ckTuneBtn').onclick = () => $('tuneDialog').showModal();
+  $('tuneDialog').addEventListener('click', e => { if (e.target === $('tuneDialog')) $('tuneDialog').close(); });
   (function buildTune() {
     const grid = $('ckTuneGrid');
     for (const [k, label, def, step, anim] of TUNE) {
@@ -2182,8 +2389,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   const frameWords = m => m.replace(/\b([Ff]rame) (\d+)\b/g, (_, w, n) => `${w} ${Number(n) + 1}`);
   const pointsOf = i => (i.points && i.points.length ? i.points : i.x !== undefined ? [[i.x, i.y]] : []);
 
+  // Timing (off-tick durations) is its own class of fault: it is fixed in the timeline, not in the pixels,
+  // so it never turns a frame red. The timeline already marks those frames with a tape-yellow dot.
+  const isTiming = i => i.kind === 'ticks';
+  const framesSig = () => frames.map(f => `${f.id}:${f.duration}`).join();
+  let ckRerun = null;
   function clearCheck() {
-    ck = null; lintMarks = [];
+    ck = null; lintMarks = []; clearTimeout(ckRerun);
+    document.querySelectorAll('.segmented .btn').forEach(b => b.classList.remove('on'));
     $('lintList').innerHTML = ''; $('ckStrip').innerHTML = ''; $('ckStrip').hidden = true;
     $('ckSumRow').hidden = true; $('ckApproval').hidden = true;
     frameBadges();
@@ -2237,7 +2450,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const nm = document.createElement('span'); nm.className = 'ck-name'; nm.textContent = kindName(kind);
     const total = kind === 'speck' ? list.reduce((n, i) => n + (i.count || 1), 0) : list.length;
     const n = document.createElement('span'); n.className = 'ck-n'; n.textContent = total;
-    const vh = document.createElement('span'); vh.className = 'vh'; vh.textContent = sev === 'warn' ? ', fault' : ', worth a look';
+    const vh = document.createElement('span'); vh.className = 'vh'; vh.textContent = sev === 'warn' ? ', fault' : sev === 'offtick' ? ', timing' : ', worth a look';
     sm.append(dot, nm, vh, n); d.appendChild(sm);
     sm.title = `Open to mark every ${kindName(kind).toLowerCase()} on the canvas`;
     const body = document.createElement('div'); body.className = 'ck-body';
@@ -2278,16 +2491,21 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const box = $('lintList'); box.innerHTML = '';
     const r = ck.r, issues = r.issues;
     const groups = new Map();
-    for (const i of issues) { const k = `${i.kind}|${i.severity}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
-    const warn = [...groups].filter(([k]) => k.endsWith('|warn')), info = [...groups].filter(([k]) => !k.endsWith('|warn'));
-    const faults = issues.filter(i => i.severity === 'warn').length, look = issues.length - faults;
-    const words = `${faults ? `${faults} fault${faults === 1 ? '' : 's'}` : 'No faults'}, ${look} worth a look`;
+    const sevOf = i => (isTiming(i) ? 'offtick' : i.severity);
+    for (const i of issues) { const k = `${i.kind}|${sevOf(i)}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+    const warn = [...groups].filter(([k]) => k.endsWith('|warn')), timing = [...groups].filter(([k]) => k.endsWith('|offtick'));
+    const info = [...groups].filter(([k]) => !k.endsWith('|warn') && !k.endsWith('|offtick'));
+    const faults = issues.filter(i => sevOf(i) === 'warn').length, ticks = issues.filter(isTiming).length, look = issues.length - faults - ticks;
+    const words = `${faults ? `${faults} fault${faults === 1 ? '' : 's'}` : 'No faults'}${ticks ? `, ${ticks} off-tick` : ''}, ${look} worth a look`;
     $('ckSum').textContent = ck.mode === 'anim' ? `${words} (${r.frames} frames)` : `Frame ${r.frame + 1}: ${words}`;
-    $('ckSumRow').hidden = false;
+    $('ckSumRow').hidden = false; $('ckSumRow').className = `ck-sum${faults ? ' faults' : ticks ? ' offtick' : ''}`;
+    $('ckSumRow').title = 'Faults are mistakes worth fixing; off-tick frames stutter on a 60 Hz screen (set ticks in the timeline); worth a look are notes that may be on purpose.';
+    document.querySelectorAll('.segmented .btn').forEach(b => b.classList.toggle('on', b.id === (ck.mode === 'anim' ? 'runAnim' : 'runLint')));
     if (ck.mode === 'anim') setLight(animLight()); else setLight(r.light);
     if (!ckApprovalShown) { $('ckApproval').hidden = false; ckApprovalShown = true; } else $('ckApproval').hidden = true;
     if (!issues.length) { const p = document.createElement('p'); p.className = 'ok'; p.textContent = ck.mode === 'anim' ? 'Timing, frames, ground line, flashes and light all pass.' : `Nothing found. ${r.colours} colours in use.`; box.appendChild(p); }
     for (const [k, list] of warn) box.appendChild(kindGroup(k.split('|')[0], 'warn', list));
+    for (const [k, list] of timing) box.appendChild(kindGroup(k.split('|')[0], 'offtick', list));
     if (info.length) {
       const d = document.createElement('details'); d.className = 'sub ck-look';
       const sm = document.createElement('summary'); sm.textContent = `Worth a look (${look})`; d.appendChild(sm);
@@ -2296,13 +2514,12 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       d.appendChild(inner); box.appendChild(d);
     }
     renderStrip(); frameBadges(); setMarks(); draw();
-    $('clearLint').hidden = false;
     note(`${ck.mode === 'anim' ? 'Animation' : 'Check'}: ${words}.`);
   }
   // per frame: the worst severity the animation check found there
   function frameSev() {
     const m = new Map();
-    if (ck && ck.mode === 'anim') for (const i of ck.r.issues) if (i.frame !== undefined) { if (i.severity === 'warn' || !m.has(i.frame)) m.set(i.frame, i.severity); }
+    if (ck && ck.mode === 'anim') for (const i of ck.r.issues) if (i.frame !== undefined && !isTiming(i)) { if (i.severity === 'warn' || !m.has(i.frame)) m.set(i.frame, i.severity); }
     return m;
   }
   function renderStrip() {
@@ -2310,9 +2527,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (!ck || ck.mode !== 'anim') { s.hidden = true; return; }
     const sev = frameSev();
     for (let f = 0; f < ck.r.frames; f++) {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = f + 1; b.className = sev.get(f) || '';
-      const mine = ck.r.issues.filter(i => i.frame === f), w = mine.filter(i => i.severity === 'warn').length;
-      b.setAttribute('aria-label', `Frame ${f + 1}: ${mine.length ? `${w} fault${w === 1 ? '' : 's'}, ${mine.length - w} worth a look` : 'nothing found'}${ck.r.ground ? `, ground row ${ck.r.ground[f]}` : ''}`);
+      const mine = ck.r.issues.filter(i => i.frame === f), t = mine.filter(isTiming).length, w = mine.filter(i => i.severity === 'warn' && !isTiming(i)).length;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = f + 1; b.className = `${sev.get(f) || ''}${t ? ' offtick' : ''}`.trim();
+      const said = [w && `${w} fault${w === 1 ? '' : 's'}`, t && 'off-tick timing', mine.length - w - t && `${mine.length - w - t} worth a look`].filter(Boolean).join(', ');
+      b.setAttribute('aria-label', `Frame ${f + 1}: ${said || 'nothing found'}${ck.r.ground ? `, ground row ${ck.r.ground[f]}` : ''}`);
       b.title = b.getAttribute('aria-label'); b.setAttribute('aria-pressed', f === curFrame);
       b.onclick = () => { goFrame(f); ck.focus = mine.length ? mine : null; setMarks(); draw(); };
       s.appendChild(b);
@@ -2328,7 +2546,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (!v) { delete li.dataset.ck; if (dot) dot.remove(); return; }
       li.dataset.ck = v;
       if (!dot) { dot = document.createElement('span'); dot.className = 'ck-badge'; dot.setAttribute('aria-hidden', 'true'); li.appendChild(dot); }
-      const b = li.querySelector('.fr'); if (b && !/check/.test(b.getAttribute('aria-label') || '')) b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${v === 'warn' ? 'the animation check found faults' : 'the animation check has notes'}`);
+      const b = li.querySelector('.fr'), said = v === 'warn' ? 'the animation check found faults' : 'the animation check has notes worth a look';
+      if (b && !/check/.test(b.getAttribute('aria-label') || '')) { b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${said}`); b.title = `${b.title}\nCheck: ${v === 'warn' ? 'faults here' : 'worth a look'}`; }
     });
   }
   new MutationObserver(frameBadges).observe($('frameList'), { childList: true });
@@ -2351,13 +2570,24 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     ck = { mode: 'frame', r, focus: null }; renderCheck();
   }
   async function runAnim() {
-    const r = await fetchCheck('anim-lint', {});
+    const sig = framesSig(), r = await fetchCheck('anim-lint', {});
     if (!r) return;
-    ck = { mode: 'anim', r, focus: null }; renderCheck();
+    ck = { mode: 'anim', r, focus: null, sig }; renderCheck();
+  }
+  // Animation results name frames by position, so adding, removing, reordering or retiming frames makes
+  // them stale: say so at once, and check again once the frames settle.
+  function animStale() {
+    if (!ck || ck.mode !== 'anim' || ck.sig === framesSig()) return;
+    if (!ck.stale) {
+      ck.stale = true; $('ckSumRow').className = 'ck-sum stale'; $('ckSum').textContent = 'Frames changed: checking again…';
+      $('ckStrip').hidden = true; ck.r = { ...ck.r, issues: [] }; frameBadges(); setMarks(); draw();
+    }
+    clearTimeout(ckRerun); ckRerun = setTimeout(() => { if (ck && ck.mode === 'anim') runAnim(); }, 600);
   }
   $('runLint').onclick = runLint;
   $('runAnim').onclick = runAnim;
-  $('clearLint').onclick = () => { clearCheck(); diffMarks = []; $('cmpList').innerHTML = ''; $('clearLint').hidden = true; draw(); };
+  $('clearLint').onclick = () => { clearCheck(); draw(); $('runLint').focus(); };
+  $('clearCmp').onclick = () => { diffMarks = []; $('cmpList').innerHTML = ''; $('clearCmp').hidden = true; draw(); $('runCmp').focus(); };
   function renderCmpRefs() {
     const pngs = refs().filter(r => /\.png$/i.test(r.name));
     $('cmpRow').hidden = !pngs.length;
@@ -2373,7 +2603,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     head.textContent = `Yours: ${m.box ? `${m.box.w}×${m.box.h}` : 'empty'}, ${m.colours} colours, ${Math.round(m.darkShare * 100)}% dark. Reference: ${t.box ? `${t.box.w}×${t.box.h}` : 'empty'}, ${t.colours} colours, ${Math.round(t.darkShare * 100)}% dark.`;
     ul.appendChild(head);
     for (const n of r.notes) { const li = document.createElement('li'); li.className = 'note'; li.textContent = n; ul.appendChild(li); }
-    $('clearLint').hidden = false;
+    $('clearCmp').hidden = false;
   };
 
   // ---- diff: pixel by pixel against the reference's chosen cell (needs the server's diff route) ----
@@ -2396,7 +2626,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     for (const t of (j.ref && j.ref.notes) || []) if (!/^Measured cell/.test(t)) add(t);
     const b = j.bestShift;
     if (b && (b.dx || b.dy)) add(`Moved ${shiftWords(b.dx, b.dy)}, yours would match ${pct(b.exact)} exactly: the shape may be right but misplaced.`);
-    $('clearLint').hidden = false;
+    $('clearCmp').hidden = false;
     note(`Diff: exact ${pct(j.exact)}, ${n} pixel${n === 1 ? '' : 's'} differ.`);
     draw();
   };
@@ -2424,6 +2654,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 
   $('name').value = me;
   $('name').addEventListener('change', e => { me = e.target.value.trim() || 'Paul'; store.set('tandem.name', me); renderPeople(); });
+  function editName() { $('name').value = me; $('name').hidden = false; renderPeople(); $('name').focus(); $('name').select(); }
+  function doneName() { if ($('name').hidden) return; $('name').hidden = true; renderPeople(); $('people').querySelector('.me')?.focus(); }
+  $('name').addEventListener('blur', () => { $('name').dispatchEvent(new Event('change')); doneName(); });
+  $('name').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); $('name').blur(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('name').value = me; $('name').blur(); }
+  });
+  menu($('addMenuBtn'), $('addMenu'));
   $('agentsLink').textContent = location.origin + '/AGENTS.md';
   $('gridBtn').setAttribute('aria-pressed', showGrid);
   $('gridBtn').onclick = () => { showGrid = !showGrid; $('gridBtn').setAttribute('aria-pressed', showGrid); store.set('tandem.grid', showGrid ? '1' : '0'); draw(); drawRef(); };
@@ -2469,7 +2707,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return ok ? [w, h] : null;
   }
   $('resize').onclick = () => { const s = sizeInputs(); if (s) api('canvas', { width: s[0], height: s[1], keep: true }); };
-  armed($('fresh'), 'Clear for everyone?', () => api('canvas', { width: W, height: H }));
+  armed($('fresh'), () => `Clear “${doc.name}” for everyone?`, () => api('canvas', { width: W, height: H }));
 
   // ---- people + feed ----
   function renderPeople() {
@@ -2484,19 +2722,42 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         b.setAttribute('aria-label', following === n ? `Stop following ${n}` : `Follow ${n}`);
         b.onclick = () => { following = following === n ? null : n; note(following ? `Following ${n}. Press Escape or click again to stop.` : 'Stopped following.'); renderPeople(); };
         b.append(dot, s); li.appendChild(b);
-      } else li.append(dot, s);
+      } else {
+        // your own name: click to change it in place
+        const b = document.createElement('button'); b.className = 'follow me'; b.setAttribute('aria-label', `Your name is ${n}. Change it`); s.title = 'Change your name';
+        b.innerHTML = ''; b.append(dot, s); b.insertAdjacentHTML('beforeend', iconSvg(ICONS.pencil).replace('<svg', '<svg class="pen"'));
+        b.onclick = editName; li.hidden = !$('name').hidden; li.appendChild(b);
+      }
       box.appendChild(li);
     }
   }
-  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  // Relative time ("2 min") with the clock time in the title; refreshed while the page is open.
+  const relTime = t => { const s = (Date.now() - t) / 1000; return s < 45 ? 'now' : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+  const dayFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+  setInterval(() => document.querySelectorAll('#feed time[data-at]').forEach(tm => { tm.textContent = relTime(Number(tm.dataset.at)); }), 30000);
+  // One line per run: the same person doing the same thing within 10 s collapses into "painted ×6, 764 px".
   function log(author, text, at) {
-    const li = document.createElement('li');
-    const dot = document.createElement('i'); dot.style.background = tagOf(author);
-    const span = document.createElement('span'); span.append(`${author === me ? 'You' : author} ${text} `);
-    const tm = document.createElement('time'); tm.textContent = timeFmt.format(new Date(at || Date.now())); span.append(tm);
-    li.append(dot, span);
-    const feed = $('feed'); feed.querySelector('.empty')?.remove(); feed.prepend(li);
-    while (feed.children.length > 40) feed.lastChild.remove();
+    at = at || Date.now();
+    const feed = $('feed'); feed.querySelector('.empty')?.remove();
+    const m = /^(.*?), (\d+) px$/.exec(text), verb = m ? m[1] : text, px = m ? Number(m[2]) : 0;
+    const who = author === me ? 'You' : author;
+    const words = (n, sum) => `${who} ${verb}${n > 1 ? ` ×${n}` : ''}${m ? `, ${sum} px` : ''}`;
+    const top = feed.firstElementChild;
+    let li = top && top.dataset.author === author && top.dataset.verb === verb && Math.abs(at - Number(top.dataset.at)) < 10000 ? top : null;
+    if (li) {
+      const n = Number(li.dataset.n) + 1, sum = Number(li.dataset.px) + px;
+      Object.assign(li.dataset, { n, px: sum, at: Math.max(at, Number(li.dataset.at)) });
+      li.querySelector('.what').textContent = words(n, sum);
+    } else {
+      li = document.createElement('li'); Object.assign(li.dataset, { author, verb, n: 1, px, at });
+      const dot = document.createElement('i'); dot.style.background = tagOf(author);
+      const what = document.createElement('span'); what.className = 'what'; what.textContent = words(1, px);
+      li.append(dot, what, document.createElement('time'));
+      feed.prepend(li);
+      while (feed.children.length > 40) feed.lastChild.remove();
+    }
+    const tm = li.querySelector('time'), when = new Date(Number(li.dataset.at));
+    tm.dataset.at = li.dataset.at; tm.dateTime = when.toISOString(); tm.textContent = relTime(when.getTime()); tm.title = dayFmt.format(when);
   }
   function note(text, bad) { const s = $('status'); s.textContent = text; s.classList.toggle('bad', !!bad); }
 
@@ -2592,29 +2853,46 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     // forget a detached reference, but only once the library has loaded (before that every name looks detached)
     if (libLoaded) for (const k of ['trace', 'onion', 'focus']) if (refView[k] && !refs().some(r => r.name === refView[k])) refView[k] = null;
     if (!refView.focus && refView.trace) refView.focus = refView.trace;
+    closeMenus();
+    // a rebuild keeps the keyboard where it was: the same action on the same row
+    const ae = document.activeElement, keep = ae && ae.closest && ae.closest('#refList, #libList') ? ae.getAttribute('aria-label') : null;
     const ul = $('refList'); ul.innerHTML = '';
+    // a row: thumbnail, the name (opens its settings), then size and the row's icon actions
+    const icon = (name, label, pressed) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn'; b.innerHTML = iconSvg(ICONS[name]);
+      b.setAttribute('aria-label', label); b.title = label; if (pressed !== undefined) b.setAttribute('aria-pressed', pressed); return b; };
+    const rowMenu = (label, items) => {
+      const wrap = document.createElement('span'), b = icon('more', label), box = document.createElement('div');
+      box.className = 'menu'; box.setAttribute('role', 'menu'); box.setAttribute('aria-label', label); box.hidden = true;
+      box.id = `m${Math.random().toString(36).slice(2, 9)}`; b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', box.id);
+      for (const it of items) box.appendChild(it);
+      wrap.append(b, box); menu(b, box); return wrap;
+    };
+    const item = (text, cls) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.textContent = text; if (cls) b.className = cls; return b; };
+    const metaOf = r => { if (!r.img) return 'loading…'; const c = refCell(r); return c.whole ? `${r.img.width}×${r.img.height}` : `${c.count} cells`; };
     for (const r of refs()) {
-      const mo = measureOnly(r);
+      const mo = measureOnly(r), shown = refView.shown.includes(r.name), traced = refView.trace === r.name && !mo;
       const li = document.createElement('li'); if (refView.focus === r.name) li.className = 'focus';
       const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 36; im.height = 36;
-      const head = document.createElement('span'); head.style.cssText = 'display:flex;align-items:center;min-width:0';
       const name = document.createElement('button'); name.className = 'name'; name.textContent = r.name;
-      name.title = `${r.name}${r.img ? ` (${r.img.width}×${r.img.height})` : ''}: cell, grid and onion settings`;
+      name.title = `${r.name}: cell, grid and onion settings`;
       name.setAttribute('aria-pressed', refView.focus === r.name); name.setAttribute('aria-label', `Settings for ${r.name}`);
       name.onclick = () => focusRef(refView.focus === r.name ? null : r.name);
-      head.appendChild(name);
-      if (mo) { const t = document.createElement('span'); t.className = 'mtag'; t.textContent = 'measure only'; t.title = MEASURE_WHY; head.appendChild(t); }
+      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = metaOf(r); if (r.img) meta.title = `${r.img.width}×${r.img.height}`;
+      if (mo) { const t = document.createElement('span'); t.className = 'mtag'; t.textContent = 'measure only'; t.title = MEASURE_WHY; meta.appendChild(t); }
       const acts = document.createElement('span'); acts.className = 'acts';
-      const btn = (label, pressed, fn, aria) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; if (pressed !== null) b.setAttribute('aria-pressed', pressed); b.setAttribute('aria-label', `${aria} ${r.name}`); b.onclick = fn; acts.appendChild(b); return b; };
-      btn('Show', refView.shown.includes(r.name), () => { toggle(refView.shown, r.name); if (refView.shown.includes(r.name)) refView.focus = r.name; saveView(); focusRef(refView.focus); }, 'Show beside the canvas:');
-      const tb = btn('Trace', refView.trace === r.name && !mo, () => {
+      const eye = icon('eye', `Show ${r.name} beside the canvas`, shown);
+      eye.onclick = () => { toggle(refView.shown, r.name); if (refView.shown.includes(r.name)) refView.focus = r.name; saveView(); focusRef(refView.focus); };
+      const tb = icon('trace', `Trace ${r.name} over the canvas`, traced); tb.classList.add('trace');
+      tb.onclick = () => {
         if (mo) { note(MEASURE_WHY, true); return; }
         refView.trace = refView.trace === r.name ? null : r.name; if (!refView.trace) setMove(false); else refView.focus = r.name;
         saveView(); focusRef(refView.focus);
-      }, 'Trace over the canvas:');
+      };
       if (mo) { tb.setAttribute('aria-disabled', 'true'); tb.title = MEASURE_WHY; tb.setAttribute('aria-describedby', 'rtMeasure'); }
-      armed(btn('Detach', null, () => {}, 'Detach from this sprite:'), 'Sure?', () => api('refs', { remove: r.name }));
-      li.append(im, head, acts); ul.appendChild(li);
+      const det = item('Detach from this sprite', 'danger-quiet');
+      armed(det, `Detach ${r.name}?`, () => { closeMenus(); api('refs', { remove: r.name }); });
+      acts.append(eye, tb, rowMenu(`More for ${r.name}`, [det]));
+      li.append(im, name, meta, acts); ul.appendChild(li);
     }
     if (!refs().length) { const li = document.createElement('li'); li.className = 'hint empty'; li.textContent = 'No references on this sprite. Add images, drop them on the mat, or use one from the library.'; ul.appendChild(li); }
     // the rest of the library, ready to attach here
@@ -2625,13 +2903,17 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const li = document.createElement('li');
       const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 36; im.height = 36;
       const name = document.createElement('span'); name.className = 'name'; name.textContent = r.name; name.title = r.name;
+      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = r.img ? `${r.img.width}×${r.img.height}` : '';
       const acts = document.createElement('span'); acts.className = 'acts';
-      const use = document.createElement('button'); use.className = 'chip'; use.textContent = 'Use here'; use.setAttribute('aria-label', `Use ${r.name} on this sprite`);
+      const use = icon('plus', `Use ${r.name} on this sprite`);
       use.onclick = async () => { if (await api('refs', { add: r.name })) { if (!refView.shown.includes(r.name)) refView.shown.push(r.name); saveView(); } };
-      const del = document.createElement('button'); del.className = 'chip'; del.textContent = 'Delete'; del.setAttribute('aria-label', `Delete ${r.name} from the library`);
-      armed(del, 'Sure?', () => refPost('/api/refs/delete', { name: r.name }));
-      acts.append(use, del); li.append(im, name, acts); ll.appendChild(li);
+      // deleting from the library reaches every sprite in the project, so it waits behind the row menu
+      const del = item('Delete from the library…', 'danger-quiet');
+      armed(del, `Delete ${r.name} from the library?`, () => { closeMenus(); refPost('/api/refs/delete', { name: r.name }); });
+      acts.append(use, rowMenu(`More for ${r.name}`, [del]));
+      li.append(im, name, meta, acts); ll.appendChild(li);
     }
+    if (keep) [...document.querySelectorAll('#refList button, #libList button')].find(b => b.getAttribute('aria-label') === keep)?.focus();
     $('refCount').textContent = refs().length || '';
     renderCmpRefs(); renderRefTools();
   }
@@ -2650,7 +2932,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('rtFollow').checked = !!m.follow; $('rtPrev').disabled = $('rtNext').disabled = !!m.follow;
     $('rtRuler').checked = refRuler(r.name);
     $('rtOnion').checked = refView.onion === r.name && !mo; $('rtOnion').disabled = mo;
-    $('rtOnionOp').value = refView.onionOp ?? 35; $('rtOnionOp').disabled = mo || refView.onion !== r.name;
+    $('rtOnionOp').value = refView.onionOp ?? 35; $('rtOnionOp').disabled = mo || refView.onion !== r.name; $('rtOnionVal').textContent = `${$('rtOnionOp').value}%`;
     $('rtTrace').hidden = refView.trace !== r.name || mo;
     $('refSize').value = (refView.size || {})[r.name] ?? '1';
   }
@@ -2687,7 +2969,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('rtRuler').onchange = e => { const r = focused(); if (r) setMeta(r.name, { ruler: e.target.checked }); };
   $('rtOnion').onchange = e => { const r = focused(); if (!r) return; if (measureOnly(r)) { e.target.checked = false; note(MEASURE_WHY, true); return; }
     refView.onion = e.target.checked ? r.name : null; if (!movingRef()) setMove(false); saveView(); renderRefTools(); draw(); };
-  $('rtOnionOp').oninput = e => { refView.onionOp = Number(e.target.value); saveView(); draw(); };
+  $('rtOnionOp').oninput = e => { refView.onionOp = Number(e.target.value); $('rtOnionVal').textContent = `${e.target.value}%`; saveView(); draw(); };
   const toggle = (arr, v) => { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); };
   async function addRefs(files) {
     for (const f of files) {
@@ -2771,7 +3053,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function setMove(on) { moveMode = on && !!traceImg(); $('moveTrace').setAttribute('aria-pressed', moveMode); cv.classList.toggle('moving', moveMode); }
   $('moveTrace').onclick = () => { setMove(!moveMode); cv.focus(); };
   $('refFile').onchange = e => { addRefs([...e.target.files]); e.target.value = ''; };
-  $('refOpacity').oninput = () => draw();
+  $('refOpacity').oninput = () => { $('refOpVal').textContent = `${$('refOpacity').value}%`; draw(); };
   $('mat').addEventListener('dragover', e => e.preventDefault());
   $('mat').addEventListener('drop', e => { e.preventDefault(); addRefs([...e.dataTransfer.files]); });
 
@@ -2840,6 +3122,17 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     flip:   ['.....#......', '..#..#..#...', '.##..#..##..', '###..#..#+#.', '###..#..#.+#', '###..#..#..#', '###..#..#.+#', '###..#..#+#.', '.##..#..##..', '..#..#..#...', '.....#......', '............'],
     grey:   ['############', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '############'],
     squint: ['............', '............', '............', '.##########.', '#..........#', '#.+.####.+.#', '#..######..#', '.##########.', '............', '............', '............', '............'],
+    plus:   ['............', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.##########.', '.##########.', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '............'],
+    dup:    ['............', '.#######....', '.#.....#....', '.#.....#....', '.#..#######.', '.#..#..#..#.', '.#######..#.', '....#.....#.', '....#.....#.', '....#######.', '............', '............'],
+    up:     ['.....##.....', '....####....', '...######...', '..##.##.##..', '.##..##..##.', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '............'],
+    down:   ['............', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.##..##..##.', '..##.##.##..', '...######...', '....####....', '.....##.....'],
+    more:   ['............', '............', '............', '............', '............', '.##..##..##.', '.##..##..##.', '............', '............', '............', '............', '............'],
+    trash:  ['....####....', '.##########.', '............', '..########..', '..#.#..#.#..', '..#.#..#.#..', '..#.#..#.#..', '..#.#..#.#..', '..#.#..#.#..', '..#......#..', '..########..', '............'],
+    eye:    ['............', '............', '....####....', '..##....##..', '.#...##...#.', '#...####...#', '#...####...#', '.#...##...#.', '..##....##..', '....####....', '............', '............'],
+    trace:  ['#.#.#.#.#.#.', '............', '#..........#', '....####....', '#..#....#..#', '...#....#...', '#..#....#..#', '...#....#...', '#...####...#', '............', '#.#.#.#.#.#.', '............'],
+    play:   ['............', '..##........', '..####......', '..######....', '..########..', '..#########.', '..#########.', '..########..', '..######....', '..####......', '..##........', '............'],
+    pause:  ['............', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '............'],
+    x:      ['............', '.##......##.', '..##....##..', '...##..##...', '....####....', '.....##.....', '.....##.....', '....####....', '...##..##...', '..##....##..', '.##......##.', '............'],
     grid:   ['#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..'],
   };
   function iconSvg(rows) {
@@ -2854,18 +3147,21 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   // One tooltip, fixed beside the rail: tips inside the rail used to widen it (scrollWidth 205 against 51)
   // and would be clipped now that a short window lets the rail scroll.
   {
-    const tip = $('tipFloat'); let t = null;
+    // the first tooltip waits a moment; moving along the rail then shows each neighbour's at once
+    const tip = $('tipFloat'); let t = null, warm = false, cool = null;
     const show = (b, delay) => {
       clearTimeout(t);
       t = setTimeout(() => {
         const text = b.querySelector('.tip')?.textContent; if (!text || matchMedia('(max-width: 960px)').matches) return;
         const r = b.getBoundingClientRect(); tip.textContent = text;
+        if (b.dataset.key) tip.appendChild(Object.assign(document.createElement('kbd'), { textContent: b.dataset.key }));
+        warm = true;
         tip.style.left = r.right + 8 + 'px'; tip.style.top = r.top + r.height / 2 + 'px'; tip.classList.add('on');
       }, delay);
     };
-    const hide = () => { clearTimeout(t); tip.classList.remove('on'); };
+    const hide = () => { clearTimeout(t); tip.classList.remove('on'); clearTimeout(cool); cool = setTimeout(() => { warm = false; }, 500); };
     for (const b of document.querySelectorAll('.rail .tool, .rail .rail-btn')) {
-      b.addEventListener('pointerenter', () => show(b, 250));
+      b.addEventListener('pointerenter', () => { clearTimeout(cool); show(b, warm ? 0 : 350); });
       b.addEventListener('pointerleave', hide);
       b.addEventListener('focus', () => { if (b.matches(':focus-visible')) show(b, 0); });
       b.addEventListener('blur', hide);
@@ -3081,7 +3377,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (drag && isShape() && preview) commitShape(drag.x0, drag.y0, drag.x, drag.y, drag.erase);
     drag = null; preview = null; stroke = null; flush(); draw();
   });
-  cv.addEventListener('pointerleave', () => { hover = null; $('coords').textContent = '–'; draw(); });
+  cv.addEventListener('pointerleave', () => { hover = null; $('coords').textContent = ''; draw(); });
 
   // ---- keyboard drawing on the canvas ----
   // Arrows move the way they point on screen, so in the flipped view Left moves to a higher column.
