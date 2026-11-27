@@ -7,7 +7,7 @@ const BASE = (process.env.TANDEM_URL || 'http://localhost:7480').replace(/\/$/, 
 const AUTHOR = process.env.TANDEM_AUTHOR || 'agent';
 const TOKEN_H = process.env.TANDEM_TOKEN ? { 'x-tandem-token': process.env.TANDEM_TOKEN } : {};
 const flags = {}, pos = [];
-const BOOL = new Set(['json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft', 'off', 'anim', 'insert', 'flat', 'painted']); // flags that take no value
+const BOOL = new Set(['all', 'json', 'plain', 'grid', 'keep', 'outline', 'copy', 'append', 'draft', 'off', 'anim', 'insert', 'flat', 'painted']); // flags that take no value
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   if (argv[i].startsWith('--')) { const [k, v] = argv[i].slice(2).split('='); flags[k] = v ?? (!BOOL.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true); }
@@ -24,6 +24,7 @@ const TARGET = {
   ...(flags.layer !== undefined ? { layer: /^\d+$/.test(flags.layer) ? Number(flags.layer) : flags.layer } : {}),
   ...(flags.frame !== undefined ? { frame: Number(flags.frame) } : {}),
   ...(flags.draft ? { draft: true } : {}),
+  ...(flags['only-over'] !== undefined && flags['only-over'] !== true ? { onlyOver: c(String(flags['only-over'])) } : {}),
 };
 async function call(route, body) {
   const r = await fetch(BASE + route, { method: 'POST', headers: { 'content-type': 'application/json', ...TOKEN_H }, body: JSON.stringify({ author: AUTHOR, ...body }) });
@@ -66,6 +67,10 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   rect <x> <y> <w> <h> <colour> [--outline]
   line <x0> <y0> <x1> <y1> <colour>
   fill <x> <y> <colour>          flood fill
+  pattern <x> <y> <name|rows> <colour0> <colour1> [more colours] [--mode diagonal|all]
+                                 fill with a tile: checker, 25, lines-h, lines-v, diagonal, dots, crosshatch
+                                 (1s take colour1), or your own rows like 0110,1001 ('.' or a colour "keep"
+                                 leaves a pixel alone). The tile is anchored at 0,0
   paint <x> <y> <file|->         paint text rows. Optional legend lines "a=#hex" first, then a blank line.
                                  With no legend the letters are the sprite's own palette letters (see ascii).
                                  '.' and ' ' leave a pixel alone; '_' clears it (no legend)
@@ -86,7 +91,12 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   import <file.png> [more.png ...] [--name N] [--size 32x32]
                                  a PNG (a sheet splits into --size frames) or several PNGs as frames,
                                  in name order; prints the new sprite's id (--json for the details)
-  Paint commands take --layer <i|id|name>, --frame <i> and --draft (paint into your own draft layer)
+  Paint commands take --layer <i|id|name>, --frame <i>, --draft (paint into your own draft layer)
+  and --only-over <slot|#hex|empty> (change only the pixels that have that colour now)
+
+  notes [--all] [--json]         this sprite's open notes (--all includes resolved ones)
+  note add <text> [--at x,y] [--frame i]   leave a note, pinned to a pixel with --at (review comments)
+  note resolve|reopen|delete <id>
   watch                          print live edits
 
   Measuring against a reference from the library (--cell WxH --index i pick one cell of a sheet):
@@ -191,6 +201,36 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
     case 'rect': await paint('rect', { x: n(pos[0]), y: n(pos[1]), w: n(pos[2]), h: n(pos[3]), color: c(pos[4]), outline: !!flags.outline }); break;
     case 'line': await paint('line', { x0: n(pos[0]), y0: n(pos[1]), x1: n(pos[2]), y1: n(pos[3]), color: c(pos[4]) }); break;
     case 'fill': await paint('fill', { x: n(pos[0]), y: n(pos[1]), color: c(pos[2]) }); break;
+    case 'pattern': {
+      if (pos.length < 4) die('pattern <x> <y> <name|rows> <colour0> <colour1> ... [--mode diagonal|all]');
+      const tile = pos[2], colors = pos.slice(3).map(v => (v === 'keep' ? 'keep' : c(v)));
+      await paint('fill', { x: n(pos[0]), y: n(pos[1]), mode: flags.mode, pattern: /^[0-9.]+(,[0-9.]+)*$/.test(tile) && tile !== '25' ? { cells: tile.split(','), colors } : { name: tile, colors } });
+      break;
+    }
+    case 'notes': {
+      const list = (await (await get(D('notes'))).json()).notes.filter(x => flags.all || !x.resolved);
+      if (flags.json) { console.log(JSON.stringify(list, null, 1)); break; }
+      if (!list.length) console.log(flags.all ? 'no notes' : 'no open notes');
+      for (const x of list) {
+        const pin = x.pin ? `${x.pin.x},${x.pin.y} f${x.pin.frame ?? '-'}` : '';
+        console.log(`${x.id.padEnd(14)} ${pin.padEnd(10)} ${x.author}: ${x.text}${x.resolved ? `  (resolved by ${x.resolvedBy})` : ''}`);
+      }
+      break;
+    }
+    case 'note': {
+      const [sub, a] = pos;
+      if (sub === 'add') {
+        if (!a) die('note add <text> [--at x,y] [--frame i]');
+        const m = flags.at ? /^(\d+),(\d+)$/.exec(String(flags.at)) : null;
+        if (flags.at && !m) die('--at takes x,y, e.g. --at 12,7');
+        const j = await call(D('notes'), { add: { text: pos.slice(1).join(' '), ...(m ? { x: +m[1], y: +m[2], ...(flags.frame !== undefined ? { frame: n(flags.frame) } : {}) } : {}) } });
+        console.log(j.note.id);
+      } else if (['resolve', 'reopen', 'delete'].includes(sub) && a) {
+        await call(D('notes'), sub === 'delete' ? { delete: a } : { resolve: a, resolved: sub === 'resolve' });
+        console.log('ok');
+      } else die('note add <text> [--at x,y] [--frame i] | note resolve|reopen|delete <id>');
+      break;
+    }
     case 'paint': {
       const text = fs.readFileSync(pos[2] === '-' || !pos[2] ? 0 : pos[2], 'utf8').replace(/\r/g, '');
       const cut = text.indexOf('\n\n');
