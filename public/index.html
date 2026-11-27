@@ -90,6 +90,7 @@ input[type=text], input[type=number], select {
   min-height: 32px; padding: 4px 8px; border: 1px solid var(--field); border-radius: var(--r-m); background: #fff; font-size: var(--t-s);
 }
 input[type=text]:hover, input[type=number]:hover, select:hover { border-color: var(--muted); }
+input[aria-invalid="true"], input[aria-invalid="true"]:hover { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 /* selects draw their own chevron, so the padding and its position match the buttons beside them */
 select {
   appearance: none; -webkit-appearance: none; height: 32px; line-height: 1.2; padding: 0 32px 0 12px; font-weight: 600; cursor: pointer;
@@ -624,6 +625,7 @@ dialog h2 { font-size: var(--t-l); margin: 0; letter-spacing: -0.01em; }
 dialog form { display: flex; flex-direction: column; gap: var(--s4); }
 dialog .field { display: flex; flex-direction: column; gap: 5px; font-size: var(--t-s); font-weight: 600; }
 dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
+dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
 
 /* ---- small screens: everything stacks, the page scrolls ---- */
 @media (max-width: 960px) {
@@ -1084,11 +1086,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 <dialog id="docDialog" aria-labelledby="docDialogHead">
   <form id="docForm" method="dialog">
     <h2 id="docDialogHead">New sprite</h2>
-    <label class="field">Name <input type="text" id="docName" name="name" required maxlength="60" autocomplete="off" placeholder="Courier walk…"></label>
+    <label class="field">Name <input type="text" id="docName" name="name" required maxlength="60" autocomplete="off" placeholder="Courier walk…" aria-describedby="docErr"></label>
     <div id="docSize">
       <div class="row">
-        <label class="field">Width <input type="number" id="docW" name="width" min="1" max="256" value="32" inputmode="numeric" style="width:90px"></label>
-        <label class="field">Height <input type="number" id="docH" name="height" min="1" max="256" value="32" inputmode="numeric" style="width:90px"></label>
+        <label class="field">Width <input type="number" id="docW" name="width" min="1" max="256" value="32" inputmode="numeric" style="width:90px" aria-describedby="docErr"></label>
+        <label class="field">Height <input type="number" id="docH" name="height" min="1" max="256" value="32" inputmode="numeric" style="width:90px" aria-describedby="docErr"></label>
       </div>
       <div class="presets" role="group" aria-label="Common sizes" style="margin-top:8px">
         <button type="button" class="chip" data-size="16">16×16</button>
@@ -1527,13 +1529,16 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('docSize').hidden = true; dlg.showModal(); $('docName').select();
   };
   $('docCancel').onclick = () => dlg.close();
+  // an error clears once the field it is about is changed, and every time the dialog opens
+  for (const f of ['docName', 'docW', 'docH']) $(f).addEventListener('input', () => { $(f).removeAttribute('aria-invalid'); if (!document.querySelector('#docForm [aria-invalid=true]')) $('docErr').textContent = ''; });
+  dlg.addEventListener('close', () => document.querySelectorAll('#docForm [aria-invalid]').forEach(f => f.removeAttribute('aria-invalid')));
   const markSizes = () => document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', $('docW').value === b.dataset.size && $('docH').value === b.dataset.size));
   document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { $('docW').value = $('docH').value = b.dataset.size; markSizes(); });
   $('docW').addEventListener('input', markSizes); $('docH').addEventListener('input', markSizes);
   $('docForm').onsubmit = async e => {
     e.preventDefault();
     const name = $('docName').value.trim();
-    if (!name) { $('docErr').textContent = 'Give the sprite a name.'; $('docName').focus(); return; }
+    if (!name) { $('docErr').textContent = 'Give the sprite a name.'; $('docName').setAttribute('aria-invalid', 'true'); $('docName').focus(); return; }
     if (dlgMode === 'layer') {
       if (await layerApi({ set: { id: curLayer, name } })) dlg.close();
       return;
@@ -1551,7 +1556,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       return;
     }
     const w = Number($('docW').value), h = Number($('docH').value);
-    if (!(w >= 1 && w <= 256 && h >= 1 && h <= 256)) { $('docErr').textContent = 'Width and height must be whole numbers from 1 to 256.'; $('docW').focus(); return; }
+    if (!(w >= 1 && w <= 256 && h >= 1 && h <= 256)) {
+      $('docErr').textContent = 'Width and height must be whole numbers from 1 to 256.';
+      for (const [f, v] of [['docW', w], ['docH', h]]) $(f).setAttribute('aria-invalid', !(v >= 1 && v <= 256));
+      $(w >= 1 && w <= 256 ? 'docH' : 'docW').focus(); return;
+    }
     $('docSubmit').disabled = true;
     const j = await post('/api/docs', { name, width: w, height: h });
     $('docSubmit').disabled = false;
@@ -2804,7 +2813,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const tm = li.querySelector('time'), when = new Date(Number(li.dataset.at));
     tm.dataset.at = li.dataset.at; tm.dateTime = when.toISOString(); tm.textContent = relTime(when.getTime()); tm.title = dayFmt.format(when);
   }
-  function note(text, bad) { const s = $('status'); s.textContent = text; s.classList.toggle('bad', !!bad); }
+  function note(text, bad) {
+    const s = $('status'); s.textContent = text; s.classList.toggle('bad', !!bad);
+    // with a dialog open the status bar sits under its backdrop, so a refusal is said in the dialog too
+    if (bad) { const e = document.querySelector('dialog[open] .err'); if (e) e.textContent = text; }
+  }
 
   // ---- references ----
   // Images live in one project library; each sprite attaches the ones it uses.
