@@ -761,9 +761,10 @@ function rowsOf(doc, slots) {
   return out;
 }
 function state(doc) {
-  const flat = composite(doc, doc.frames[0]);
+  const flat = composite(doc, doc.frames[0]), lp = exporter.loopOf(doc);
   return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt,
-    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, ...exporter.loopOf(doc),
+    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, ...lp,
+    loopWarning: exporter.loopWarning(doc.name, lp.loop), // a mode against the animation rule (a walk that ping-pongs)
     frames: doc.frames.map(f => ({ ...f, ticks: exporter.ticksOf(f) })),
     pixels: flat, rows: rowsOf(doc, flat) }; // pixels/rows: frame 0, all visible layers
 }

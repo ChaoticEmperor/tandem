@@ -178,6 +178,46 @@ main > * { min-height: 0; }
 .pal .top span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .pal .strip { display: flex; height: 12px; border-radius: 2px; overflow: hidden; }
 .pal .strip i { flex: 1; }
+/* export: whole-number scale, images, then the sheet with its pad and extrude */
+.exp-lbl, .exp-num { font-size: var(--t-s); font-weight: 600; }
+.exp-num { display: inline-flex; align-items: center; gap: 6px; }
+.exp-num input { width: 56px; }
+.exp-folder { display: flex; }
+.exp-folder .res { color: var(--muted); font-weight: 600; margin-right: -4px; }
+.exp-folder input[type=text] { width: auto; flex: 1; min-width: 0; }
+.exp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.exp-grid .btn { padding-inline: 8px; white-space: nowrap; text-decoration: none; }
+.exp-grid .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+.exp-sheet { display: flex; flex-direction: column; gap: var(--s2); border-top: 1px dashed var(--line); padding-top: var(--s3); }
+.exp-sheet h3 { margin: 0; font-size: var(--t-s); font-weight: 700; }
+/* palette audit: one card per ramp, its colours over the same ramp in grey */
+.audit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.audit > li { border: 1px solid var(--line); border-radius: var(--r-m); background: #fff; padding: 6px 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: var(--t-xs); min-width: 0; }
+.audit .head .chip { padding: 2px 6px; }
+.audit .head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
+.audit .head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit .head > * { flex: none; white-space: nowrap; }
+.audit .head > span:first-child { flex: 0 1 auto; }
+.audit .badge { padding: 0 6px; border-radius: 3px; font-weight: 700; font-size: 11px; }
+.audit .badge.even { background: #e1efe5; color: #1f5a37; }
+.audit .badge.uneven { background: #fdf1d3; color: #6b4600; box-shadow: inset 0 0 0 1px #f2c14e; }
+.audit .strip { display: flex; height: 14px; border-radius: 2px; overflow: hidden; }
+.audit .strip.grey { height: 8px; }
+.audit .strip i { flex: 1; }
+.audit .ls { color: var(--muted); font-variant-numeric: tabular-nums; }
+.audit .fix { display: grid; grid-template-columns: 14px 10px 14px minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.audit .fix i { width: 14px; height: 14px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.audit .fix span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.audit .empty { border: 0; background: none; padding: 0; color: var(--muted); }
+/* recolour: pick slots, then a colour input for each */
+#swapActs .btn { padding-inline: 8px; flex: 1 1 auto; white-space: nowrap; font-size: var(--t-xs); }
+.swap-pick .sw { min-height: 20px; }
+.swap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.swap-list li { display: grid; grid-template-columns: 24px 12px 32px minmax(0, 1fr) 28px; align-items: center; gap: 6px; font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.swap-list li > i { width: 24px; height: 24px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.swap-list input[type=color] { width: 32px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.swap-list input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.swap-list input[type=color]::-webkit-color-swatch { border: 1px solid rgba(0,0,0,.2); border-radius: 3px; }
 
 /* references */
 .refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
@@ -263,6 +303,17 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .fr b { position: absolute; left: 3px; top: 2px; font-size: 10px; font-weight: 700; color: var(--ink); background: rgba(241,243,238,.85); border-radius: 3px; padding: 0 3px; font-variant-numeric: tabular-nums; }
 .timeline .dur { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--muted); white-space: nowrap; }
 .timeline .dur input { width: 72px; }
+/* timing: its own line under the frames, so the strip keeps its width at 1280 */
+.timing { flex: 1 1 100%; display: flex; align-items: center; gap: 6px var(--s2); flex-wrap: wrap; min-width: 0; }
+.timing #frameTicks { width: 56px; }
+.timing #frameTicks::placeholder { color: var(--muted); font-style: italic; }
+.timing .tick-hint { font-size: var(--t-xs); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; white-space: nowrap; }
+.timing .tick-hint.off { color: #8a5a00; }
+.timing .sep { width: 1px; height: 20px; background: var(--line); }
+.timing select { max-width: 220px; }
+.loop-warn { flex: 1 1 100%; margin: 0; padding: 4px 8px; border-radius: var(--r-s); background: #fdf1d3; box-shadow: inset 3px 0 0 var(--tape); font-size: var(--t-xs); color: var(--ink); }
+/* a frame whose ms is not a whole 60 Hz tick: a small tape-yellow corner */
+.fr .offtick { position: absolute; right: 3px; top: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--tape); box-shadow: 0 0 0 1px var(--ink); }
 
 /* tool options: a thin paper strip above the mat, showing only what the current tool uses */
 .opts { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); height: 44px; background: var(--paper); border-bottom: 1px solid var(--line); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; font-size: var(--t-s); white-space: nowrap; }
@@ -552,6 +603,22 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <button class="btn primary" id="rampAdd">Add these colours</button>
           <p class="hint">Shadows lean toward blue and highlights toward yellow, the way light does. Even lightness makes every step look the same size whatever the hue; the grey strip shows it. The new colours sit next to this one, so the Shade tool steps through them in order.</p>
         </details>
+        <details class="sub" id="auditBox">
+          <summary>Check the ramps <span class="count" id="auditCount" style="margin-left:4px"></span></summary>
+          <ul class="audit" id="auditList" aria-label="Ramps in this palette"></ul>
+          <p class="hint">A ramp is neighbouring colours of one hue, dark to light. Even steps read as even in the grey strip; a big jump reads as an edge. Apply moves one colour to the even step, keeping its hue, and recolours its pixels (undo puts it back).</p>
+        </details>
+        <details class="sub" id="swapBox">
+          <summary>Recolour or make a variant</summary>
+          <p class="hint" id="swapIntro">Pick the colours to change, then choose what each becomes.</p>
+          <div class="swatches swap-pick" id="swapPick" role="group" aria-label="Colours to change"></div>
+          <ul class="swap-list" id="swapList" aria-label="New colours"></ul>
+          <div class="row" id="swapActs">
+            <button class="btn primary" id="swapHere">Recolour here</button>
+            <button class="btn" id="swapCopy">Make a copy…</button>
+          </div>
+          <p class="hint">Recolour here changes this sprite (one undo step). A copy keeps this one and opens a new sprite with the same frames and layers, for a faction, biome or time of day.</p>
+        </details>
         <details class="sub" id="lospecBox">
           <summary>Load a palette</summary>
           <ul class="pals" id="palList" aria-label="Lospec palettes"><li class="hint">Loading palettes…</li></ul>
@@ -645,19 +712,38 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <button class="btn" id="deleteDoc">Delete sprite</button>
         </div>
         <p class="hint">Clear empties this sprite for everyone. A deleted sprite moves to the project's trash folder.</p>
-        <div class="sub" style="border-top:1px dashed var(--line);padding-top:12px">
-          <div class="row" style="margin-bottom:8px">
-            <label for="expScale" style="font-size:13px;font-weight:600">Export at</label>
-            <select id="expScale"><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select>
-          </div>
-          <div class="row">
-            <a class="btn" id="expPng" download>Frame PNG</a>
-            <a class="btn" id="expGif" download>GIF</a>
-            <a class="btn" id="expSheet" download>Sprite sheet</a>
-            <a class="btn" id="expJson" download>Sheet data</a>
-          </div>
-          <p class="hint" style="margin-top:8px">The sprite sheet puts every frame in a row; the sheet data is the frame positions and times, in the format Aseprite and most game engines read. Drafts are left out.</p>
+      </div>
+    </details>
+
+    <details class="group" id="exportGroup">
+      <summary>Export</summary>
+      <div class="body">
+        <div class="row">
+          <label for="expScale" class="exp-lbl">Scale</label>
+          <select id="expScale" aria-describedby="expScaleHint"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4" selected>4×</option><option value="6">6×</option><option value="8">8×</option><option value="12">12×</option><option value="16">16×</option></select>
+          <span class="hint" id="expScaleHint">whole pixels only</span>
         </div>
+        <div class="exp-grid" role="group" aria-label="Images">
+          <a class="btn" id="expPng" download>Frame PNG</a>
+          <a class="btn" id="expGif" download>GIF</a>
+          <a class="btn" id="expPreview" download title="This frame at the smallest whole scale that makes both sides at least 512 px, so a chat or social site cannot blur it">512 px preview</a>
+        </div>
+        <div class="exp-sheet" role="group" aria-labelledby="expSheetHead">
+          <h3 id="expSheetHead">Sprite sheet</h3>
+          <div class="row">
+            <label class="exp-num">Pad <input type="number" id="expPad" min="0" max="64" step="1" value="0" inputmode="numeric" aria-describedby="expErr"></label>
+            <label class="exp-num" title="Repeats each frame's border pixels outward, so engine filtering never samples a neighbour">Extrude <input type="number" id="expExtrude" min="0" max="8" step="1" value="0" inputmode="numeric" aria-describedby="expErr"></label>
+          </div>
+          <p class="err" id="expErr" aria-live="polite"></p>
+          <label class="exp-num exp-folder" for="expGodotDir">Godot folder <span class="res" aria-hidden="true">res://</span><input type="text" id="expGodotDir" placeholder="sprites" autocomplete="off" spellcheck="false" aria-describedby="expGodotHint"></label>
+          <div class="exp-grid">
+            <a class="btn" id="expSheet" download>Sheet PNG</a>
+            <a class="btn" id="expJson" download>Sheet JSON</a>
+            <button class="btn" id="expGodot" title="Downloads the Godot 4 SpriteFrames (.tres) and the sheet it points at">Godot</button>
+          </div>
+          <p class="hint" id="expGodotHint">Godot saves the SpriteFrames .tres and its sheet: put both in that folder of your project (blank is the project root). <a href="/api/godot-readme" download="README-godot.txt" id="expGodotNote">Import settings</a> (filter Nearest, mipmaps off).</p>
+        </div>
+        <p class="hint">Pad leaves empty pixels between cells; extrude 1 stops engines sampling a neighbour or a dark fringe. Sheet JSON is the Aseprite format most engines read, with each frame's ticks and the loop. Drafts are left out.</p>
       </div>
     </details>
   </aside>
@@ -719,8 +805,22 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <ol class="frames" id="frameList" aria-label="Frames"></ol>
     <button class="btn" id="addFrame" title="Adds a copy of this frame after it">Add frame</button>
     <button class="btn" id="delFrame">Delete frame</button>
-    <label class="dur">Shows for <input type="number" id="frameDur" min="10" max="10000" step="10" inputmode="numeric"> ms</label>
     <label class="toggle"><input type="checkbox" id="onion"> Onion skin</label>
+    <div class="timing" role="group" aria-label="Timing">
+      <label class="dur">Shows for <input type="number" id="frameDur" min="10" max="10000" step="10" inputmode="numeric"> ms</label>
+      <label class="dur" title="Whole 60 Hz display ticks never stutter: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps"><span aria-hidden="true">=</span><input type="number" id="frameTicks" min="1" max="600" step="1" inputmode="numeric" aria-label="Shows for, in 60 Hz ticks" aria-describedby="tickHint"> ticks</label>
+      <output class="tick-hint" id="tickHint" for="frameTicks"></output>
+      <button class="chip" id="ticksAll" title="Give every frame this many ticks" aria-label="Give every frame this many ticks">All frames</button>
+      <span class="sep" aria-hidden="true"></span>
+      <label class="dur" for="loopMode">Plays</label>
+      <select id="loopMode" aria-describedby="loopWarn" title="How the animation plays here and in the GIF, sheet data and Godot export. From the name: attack, hurt, death, jump … play once; the rest loop">
+        <option value="">From the name</option>
+        <option value="loop">Loop</option>
+        <option value="pingpong">Back and forth</option>
+        <option value="once">Once, hold the end</option>
+      </select>
+      <p class="loop-warn" id="loopWarn" role="status" hidden></p>
+    </div>
   </div>
   </div>
 
@@ -1062,7 +1162,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const s = JSON.parse(e.data);
       const switched = !doc || doc.id !== s.id;
       const resized = switched || doc.width !== s.width || doc.height !== s.height;
-      doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked };
+      doc = { id: s.id, name: s.name, width: s.width, height: s.height, palette: s.palette, locked: s.locked, loop: s.loop, loopSource: s.loopSource, loopWarning: s.loopWarning || null };
       if (switched) { clearCheck(); loadCheckOpts(); diffMarks = []; $('cmpList').innerHTML = ''; loadView(); setMove(false); if (urlRef && !refView.shown.includes(urlRef)) refView.shown.push(urlRef); }
       const keepId = !switched && frames[curFrame] ? frames[curFrame].id : null;
       W = s.width; H = s.height; layers = s.layers; frames = s.frames;
@@ -1274,6 +1374,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (await layerApi({ set: { id: curLayer, name } })) dlg.close();
       return;
     }
+    if (dlgMode === 'variant') {
+      $('docSubmit').disabled = true;
+      const ok = await makeVariant(name);
+      $('docSubmit').disabled = false;
+      if (ok) dlg.close();
+      return;
+    }
     if (dlgMode === 'rename') {
       const j = await post('/api/docs/rename', { id: doc.id, name });
       if (j) { doc.name = j.name; document.title = `${j.name} · Tandem`; dlg.close(); }
@@ -1321,6 +1428,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('removeColour').disabled = slot === EMPTY;
     $('palCount').textContent = doc.palette.length;
     if ($('rampBox').open) previewRamp();
+    if ($('auditBox').open && auditSig !== doc.id + doc.palette.join()) loadAudit();
+    if ($('swapBox').open) renderSwap();
     $('curSwatch').className = slot === EMPTY ? 'clear' : ''; $('curSwatch').style.background = c || '';
     $('curHex').textContent = slot === EMPTY ? 'Transparent' : `${c}, colour ${slot + 1}`;
   }
@@ -1399,6 +1508,121 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     choosePal(j); $('lospecName').value = ''; note(`Found ${j.name}.`);
   };
 
+  // ---- palette audit: the server's OKLCH reading of each ramp, with a fix per off-step colour ----
+  let auditSig = '', auditSeq = 0;
+  async function loadAudit() {
+    const seq = ++auditSeq, sig = doc.id + doc.palette.join();
+    let j = null;
+    try { const r = await fetch(`${base()}/palette`); if (r.ok) j = await r.json(); } catch {}
+    if (seq !== auditSeq) return;
+    auditSig = sig;
+    const ul = $('auditList'); ul.innerHTML = '';
+    const empty = text => { const li = document.createElement('li'); li.className = 'empty'; li.textContent = text; ul.appendChild(li); };
+    if (!j) { empty('Could not read the palette audit. Is the server running?'); $('auditCount').textContent = ''; return; }
+    $('auditCount').textContent = j.ramps.length ? (j.uneven ? `${j.uneven} uneven` : 'all even') : '';
+    if (!j.ramps.length) { empty('No ramps found: a ramp is three or more neighbouring colours of one hue. Make one from a colour above.'); return; }
+    for (const r of j.ramps) {
+      const li = document.createElement('li');
+      const first = r.slots[0] + 1, last = r.slots[r.slots.length - 1] + 1;
+      const name = r.slots.every((s, k) => !k || s === r.slots[k - 1] + 1) ? `Colours ${first}–${last}` : `Colours ${r.slots.map(s => s + 1).join(', ')}`;
+      li.setAttribute('aria-label', `${name}, ${r.even ? 'even' : 'uneven'} steps`);
+      const top = document.createElement('div'); top.className = 'head';
+      const nm = document.createElement('span'); nm.textContent = name;
+      const badge = document.createElement('span'); badge.className = `badge ${r.even ? 'even' : 'uneven'}`; badge.textContent = r.even ? 'even' : 'uneven';
+      top.append(nm, badge);
+      if ((r.fixes || []).length > 1) {
+        const all = document.createElement('button'); all.className = 'chip'; all.textContent = 'Apply all';
+        all.setAttribute('aria-label', `Apply all ${r.fixes.length} fixes to ${name.toLowerCase()}`);
+        all.onclick = async () => {
+          all.disabled = true;
+          const ok = await api('palette', { swap: { from: r.fixes.map(f => f.slot), to: r.fixes.map(f => f.to) } });
+          if (ok) note(`Moved ${r.fixes.length} colours onto even steps. One undo puts them all back.`); else all.disabled = false;
+        };
+        badge.after(all); badge.style.marginLeft = 'auto';
+      }
+      const strip = document.createElement('div'); strip.className = 'strip'; strip.setAttribute('aria-hidden', 'true');
+      const grey = document.createElement('div'); grey.className = 'strip grey'; grey.setAttribute('aria-hidden', 'true');
+      r.hexes.forEach((h, k) => {
+        const a = document.createElement('i'); a.style.background = h; strip.appendChild(a);
+        const g = document.createElement('i'); g.style.background = greyOf(r.L[k]); grey.appendChild(g);
+      });
+      const ls = document.createElement('div'); ls.className = 'ls';
+      ls.textContent = 'Lightness ' + r.L.map(v => Math.round(v * 100)).join(' · ') + (r.even ? '' : `; steps ${r.steps.map(v => Math.round(Math.abs(v) * 100)).join(' · ')}`);
+      li.append(top, strip, grey, ls);
+      if (r.note && !r.even && !/^Uneven/.test(r.note)) { const p = document.createElement('div'); p.className = 'ls'; p.textContent = r.note; li.appendChild(p); }
+      for (const f of r.fixes || []) {
+        const row = document.createElement('div'); row.className = 'fix';
+        const from = document.createElement('i'); from.style.background = f.from; from.setAttribute('aria-hidden', 'true');
+        const arrow = document.createElement('b'); arrow.textContent = '→'; arrow.setAttribute('aria-hidden', 'true');
+        const to = document.createElement('i'); to.style.background = f.to; to.setAttribute('aria-hidden', 'true');
+        const t = document.createElement('span'); t.textContent = `${f.slot + 1}: ${f.to}`; t.title = `Colour ${f.slot + 1}, ${f.from} → ${f.to} (lightness ${Math.round(f.L * 100)})`; t.translate = false;
+        const b = document.createElement('button'); b.className = 'chip'; b.textContent = 'Apply';
+        b.setAttribute('aria-label', `Apply: colour ${f.slot + 1} from ${f.from} to ${f.to}`);
+        b.onclick = async () => {
+          b.disabled = true;
+          const ok = await api('palette', { set: { index: f.slot, color: f.to } });
+          if (ok) note(`Colour ${f.slot + 1} is now ${f.to}, on the even step. Undo puts it back.`); else b.disabled = false;
+        };
+        row.append(from, arrow, to, t, b); li.appendChild(row);
+      }
+      ul.appendChild(li);
+    }
+  }
+  $('auditBox').addEventListener('toggle', () => { if ($('auditBox').open) loadAudit(); });
+
+  // ---- recolour: swap chosen slots in place, or as a named copy (a variant) ----
+  let swapSel = new Map(), swapDoc = null; // slot -> new hex
+  function renderSwap() {
+    if (swapDoc !== doc.id) { swapSel = new Map(); swapDoc = doc.id; }
+    for (const s of [...swapSel.keys()]) if (s >= doc.palette.length) swapSel.delete(s);
+    const pick = $('swapPick'); pick.innerHTML = '';
+    doc.palette.forEach((c, i) => {
+      const b = document.createElement('button'); b.className = 'sw'; b.style.background = c;
+      b.setAttribute('aria-pressed', swapSel.has(i)); b.setAttribute('aria-label', `Change colour ${i + 1}, ${c}`); b.title = `Colour ${i + 1}, ${c}`;
+      b.onclick = () => { if (swapSel.has(i)) swapSel.delete(i); else swapSel.set(i, c.slice(0, 7)); renderSwap(); pick.children[i]?.focus(); };
+      pick.appendChild(b);
+    });
+    const ul = $('swapList'); ul.innerHTML = '';
+    for (const [s, hex] of [...swapSel].sort((a, b) => a[0] - b[0])) {
+      const li = document.createElement('li');
+      const old = document.createElement('i'); old.style.background = doc.palette[s]; old.setAttribute('aria-hidden', 'true');
+      const arrow = document.createElement('b'); arrow.textContent = '→'; arrow.setAttribute('aria-hidden', 'true');
+      const inp = document.createElement('input'); inp.type = 'color'; inp.value = hex; inp.setAttribute('aria-label', `New colour for colour ${s + 1}, now ${doc.palette[s]}`);
+      const t = document.createElement('span'); t.textContent = `${s + 1}: ${hex}`; t.translate = false;
+      inp.oninput = () => { swapSel.set(s, inp.value); t.textContent = `${s + 1}: ${inp.value}`; swapActs(); };
+      const x = document.createElement('button'); x.className = 'chip'; x.textContent = '×'; x.setAttribute('aria-label', `Leave colour ${s + 1} as it is`);
+      x.onclick = () => { swapSel.delete(s); renderSwap(); $('swapPick').children[s]?.focus(); };
+      li.append(old, arrow, inp, t, x); ul.appendChild(li);
+    }
+    swapActs();
+  }
+  function swapActs() {
+    const changed = swapChanges();
+    $('swapHere').disabled = $('swapCopy').disabled = !changed.length;
+    $('swapIntro').textContent = swapSel.size ? `${swapSel.size} colour${swapSel.size === 1 ? '' : 's'} picked${changed.length ? '' : '; choose a new colour for at least one'}.` : 'Pick the colours to change, then choose what each becomes.';
+  }
+  const swapChanges = () => [...swapSel].filter(([s, h]) => h.toLowerCase() !== doc.palette[s].slice(0, 7).toLowerCase());
+  $('swapBox').addEventListener('toggle', () => { if ($('swapBox').open) renderSwap(); });
+  $('swapHere').onclick = async () => {
+    const ch = swapChanges(); if (!ch.length) return;
+    const j = await api('palette', { swap: { from: ch.map(c => c[0]), to: ch.map(c => c[1]) } });
+    if (j) { swapSel = new Map(); renderSwap(); note(`Recoloured ${ch.length} colour${ch.length === 1 ? '' : 's'}. Undo puts them back.`); }
+  };
+  $('swapCopy').onclick = () => {
+    if (!swapChanges().length) return;
+    dlgMode = 'variant'; $('docDialogHead').textContent = 'Make a recoloured copy'; $('docSubmit').textContent = 'Make the copy';
+    $('docName').value = `${doc.name} variant`.slice(0, 60); $('docErr').textContent = '';
+    $('docSize').hidden = true; dlg.showModal(); $('docName').select();
+  };
+  async function makeVariant(name) {
+    const ch = swapChanges();
+    const j = await api('variant', { name, map: Object.fromEntries(ch.map(([s, h]) => [String(s), h])) });
+    if (!j) return false;
+    swapSel = new Map(); doc = null; connect(j.id);
+    note(`Made “${j.name}” with ${j.swapped} colour${j.swapped === 1 ? '' : 's'} changed, and opened it. The original is unchanged.`);
+    return true;
+  }
+
   // ---- layers ----
   const EYE = ['............', '....####....', '..##....##..', '.#...##...#.', '#...####...#', '#...####...#', '.#...##...#.', '..##....##..', '....####....', '............'];
   const EYE_OFF = ['#...........', '.#..####....', '..##....##..', '.#.#.##...#.', '#...####...#', '#...####...#', '.#...###..#.', '..##....##..', '....####.#..', '..........#.'];
@@ -1457,12 +1681,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     frames.forEach((f, i) => {
       const li = document.createElement('li');
       const b = document.createElement('button'); b.className = 'fr'; b.setAttribute('aria-pressed', i === curFrame);
-      b.setAttribute('aria-label', `Frame ${i + 1}, ${f.duration} ms`);
+      const off = f.ticks == null;
+      b.setAttribute('aria-label', `Frame ${i + 1}, ${f.duration} ms${off ? ', not a whole tick' : `, ${f.ticks} ticks`}`);
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       const k = 44 / Math.max(W, H); c.style.width = Math.max(1, Math.round(W * k)) + 'px'; c.style.height = Math.max(1, Math.round(H * k)) + 'px';
       const n = document.createElement('b'); n.textContent = i + 1;
       b.append(c, n); b.onclick = () => goFrame(i);
-      b.title = 'Drag to reorder, or Alt + ← → to move it';
+      if (off) { const m = document.createElement('i'); m.className = 'offtick'; m.setAttribute('aria-hidden', 'true'); b.appendChild(m); }
+      b.title = `${f.duration} ms${off ? ': not a whole 60 Hz tick, so it can stutter. Set ticks to fix it.' : ` = ${f.ticks} ticks`}\nDrag to reorder, or Alt + ← → to move it`;
       b.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
       b.onkeydown = e => { if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); moveFrame(i, i + (e.key === 'ArrowLeft' ? -1 : 1), true); } };
       b.draggable = true; li.dataset.i = i;
@@ -1485,8 +1711,50 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('delFrame').disabled = frames.length <= 1;
     $('frameDur').value = frameAt(curFrame) ? frameAt(curFrame).duration : 100;
     ol.children[curFrame]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    updateWhere(); updateExports();
+    renderTiming(); updateWhere(); updateExports();
   }
+  // ---- timing: ms and whole 60 Hz ticks kept in step, and how the sprite plays ----
+  const TICK_HZ = 60;
+  const LOOP_WORDS = { loop: 'Loop', pingpong: 'Back and forth', once: 'Once' };
+  const fpsText = t => { const v = TICK_HZ / t; return `${Number.isInteger(v) ? v : v.toFixed(1)} fps`; };
+  function renderTiming() {
+    const f = frameAt(curFrame); if (!f || !doc) return;
+    const raw = (f.duration * TICK_HZ) / 1000, hint = $('tickHint');
+    if (document.activeElement !== $('frameTicks')) $('frameTicks').value = f.ticks ?? '';
+    $('frameTicks').placeholder = f.ticks == null ? String(Math.round(raw)) : '';
+    hint.textContent = f.ticks == null ? `${raw.toFixed(1)}: not whole` : fpsText(f.ticks);
+    hint.classList.toggle('off', f.ticks == null);
+    const sel = $('loopMode'), guess = doc.loopSource === 'set' ? null : doc.loop;
+    sel.options[0].textContent = `From the name${guess ? ` (${LOOP_WORDS[guess].toLowerCase()})` : ''}`;
+    sel.value = doc.loopSource === 'set' ? doc.loop : '';
+    $('loopWarn').textContent = doc.loopWarning || ''; $('loopWarn').hidden = !doc.loopWarning;
+  }
+  $('frameTicks').oninput = () => {
+    const t = Number($('frameTicks').value);
+    $('tickHint').classList.remove('off');
+    $('tickHint').textContent = Number.isInteger(t) && t >= 1 && t <= 600 ? fpsText(t) : '';
+  };
+  $('frameTicks').onchange = async () => {
+    const t = Number($('frameTicks').value);
+    if (!Number.isInteger(t) || t < 1 || t > 600) { note('Ticks are whole 60 Hz ticks from 1 to 600: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps.', true); renderTiming(); return; }
+    const j = await api('frames', { set: { index: curFrame, ticks: t } });
+    if (j) { $('frameDur').value = Math.round((t * 1000) / TICK_HZ); note(`Frame ${curFrame + 1} shows for ${t} ticks (${Math.round((t * 1000) / TICK_HZ)} ms, ${fpsText(t)}).`); }
+  };
+  $('ticksAll').onclick = async () => {
+    const f = frameAt(curFrame);
+    const t = Number($('frameTicks').value) || (f && f.ticks) || Math.max(1, Math.round((f.duration * TICK_HZ) / 1000));
+    if (!Number.isInteger(t) || t < 1 || t > 600) { note('Set a whole number of ticks first (1 to 600).', true); return; }
+    const n = frames.length;
+    for (let i = 0; i < n; i++) if (!(await api('frames', { set: { index: i, ticks: t } }))) return;
+    note(`All ${n} frames show for ${t} ticks (${Math.round((t * 1000) / TICK_HZ)} ms, ${fpsText(t)}).`);
+  };
+  $('loopMode').onchange = async e => {
+    const v = e.target.value || null;
+    const j = await api('settings', { loop: v });
+    if (!j) { renderTiming(); return; }
+    doc.loop = j.loop; doc.loopSource = j.loopSource; doc.loopWarning = j.warning || null; renderTiming();
+    note(j.warning ? j.warning : v ? `Plays: ${LOOP_WORDS[j.loop].toLowerCase()}. The GIF, sheet data and Godot export follow it.` : `Guessing from the name: ${LOOP_WORDS[j.loop].toLowerCase()}.`, !!j.warning);
+  };
   let dragFrom = null;
   const clearDrop = () => $('frameList').querySelectorAll('.drop-before, .drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
   async function moveFrame(from, to, refocus) {
@@ -1523,11 +1791,24 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('frameDur').onchange = e => { const v = Math.round(Number(e.target.value)); if (v >= 10 && v <= 10000) api('frames', { set: { index: curFrame, duration: v } }); else note('A frame shows for 10 to 10,000 ms.', true); };
   $('onion').checked = onion;
   $('onion').onchange = e => { onion = e.target.checked; store.set('tandem.onion', onion ? '1' : '0'); draw(); };
+  // Play follows the sprite's loop mode: loop wraps round, back and forth bounces off both ends
+  // without repeating them, once runs to the last frame and holds it (as the GIF and Godot do).
+  function stopPlay() { clearTimeout(playing); playing = null; $('play').textContent = 'Play'; $('play').setAttribute('aria-pressed', 'false'); draw(); }
   $('play').onclick = () => {
-    if (playing) { clearTimeout(playing); playing = null; $('play').textContent = 'Play'; $('play').setAttribute('aria-pressed', 'false'); draw(); return; }
+    if (playing) { stopPlay(); return; }
     if (frames.length < 2) { note('Add a second frame to play an animation.'); return; }
+    const mode = (doc && doc.loop) || 'loop', last = frames.length - 1;
+    if (mode === 'once' && curFrame === last) goFrame(0);
+    let dir = mode === 'pingpong' && curFrame === last ? -1 : 1;
     $('play').textContent = 'Stop'; $('play').setAttribute('aria-pressed', 'true');
-    const step = () => { goFrame(curFrame + 1); playing = setTimeout(step, frameAt(curFrame).duration); };
+    const step = () => {
+      const end = frames.length - 1;
+      if (mode === 'once' && curFrame >= end) { stopPlay(); return; }
+      if (mode === 'pingpong') { if (curFrame + dir > end || curFrame + dir < 0) dir = -dir; goFrame(curFrame + dir); }
+      else goFrame(curFrame + 1);
+      if (mode === 'once' && curFrame >= end) { playing = setTimeout(stopPlay, frameAt(curFrame).duration); return; }
+      playing = setTimeout(step, frameAt(curFrame).duration);
+    };
     playing = setTimeout(step, frameAt(curFrame).duration);
   };
   function updateWhere() {
@@ -1535,15 +1816,41 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('where').textContent = l ? `Frame ${curFrame + 1}/${frames.length}, ${l.name}` : '';
   }
   // ---- export ----
+  // Every export is a download at a whole-number scale; pad and extrude are whole numbers too
+  // (the server refuses 1.5 rather than quietly flooring it, so the page stops it first).
+  function expNum(id, max) { const v = $(id).value.trim(); return /^\d+$/.test(v) && Number(v) <= max ? Number(v) : null; }
   function updateExports() {
     if (!doc) return;
     const sc = $('expScale').value, b = `/api/d/${encodeURIComponent(doc.id)}`;
     $('expPng').href = `${b}/canvas.png?frame=${curFrame}&scale=${sc}&download`;
     $('expGif').href = `${b}/anim.gif?scale=${sc}&download`;
-    $('expSheet').href = `${b}/sheet.png?scale=${sc}&download`;
-    $('expJson').href = `${b}/sheet.json?scale=${sc}&download`;
+    $('expPreview').href = `${b}/preview.png?frame=${curFrame}&min=512&download`;
+    const pad = expNum('expPad', 64), ext = expNum('expExtrude', 8), ok = pad !== null && ext !== null;
+    $('expErr').textContent = ok ? '' : `${pad === null ? 'Pad is a whole number from 0 to 64' : 'Extrude is a whole number from 0 to 8'}.`;
+    $('expPad').setAttribute('aria-invalid', pad === null); $('expExtrude').setAttribute('aria-invalid', ext === null);
+    const q = `scale=${sc}&pad=${pad}&extrude=${ext}&download`;
+    for (const [id, route] of [['expSheet', 'sheet.png'], ['expJson', 'sheet.json']]) {
+      const a = $(id);
+      if (ok) { a.href = `${b}/${route}?${q}`; a.removeAttribute('aria-disabled'); }
+      else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
+    }
+    $('expGodot').disabled = !ok;
+    expQuery = ok ? q : null;
   }
+  let expQuery = null;
+  const download = url => { const a = document.createElement('a'); a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); };
   $('expScale').onchange = updateExports;
+  $('expPad').oninput = $('expExtrude').oninput = updateExports;
+  $('expGodot').onclick = () => {
+    if (!expQuery || !doc) return;
+    const b = `/api/d/${encodeURIComponent(doc.id)}`;
+    const dir = $('expGodotDir').value.trim().replace(/^res:\/\//, '').replace(/^\/+|\/+$/g, '');
+    if (dir && !/^[\w./ -]+$/.test(dir)) { note('The Godot folder can use letters, numbers, spaces, dots, dashes and slashes, like sprites/hero.', true); $('expGodotDir').focus(); return; }
+    const tex = `res://${dir ? dir + '/' : ''}${doc.id}-sheet.png`;
+    download(`${b}/godot.tres?${expQuery}&texture=${encodeURIComponent(tex)}`);
+    setTimeout(() => download(`${b}/sheet.png?${expQuery}`), 300); // the .tres points at the sheet by its own file name
+    note(`Saved ${doc.id}.tres and ${doc.id}-sheet.png: put both in ${tex.replace(/[^/]+$/, '')}.`);
+  };
 
   // ---- ramp maker: shades either side of the selected colour, hue-shifted like real light ----
   const toHsl = hex => {
