@@ -199,13 +199,15 @@ main > * { min-height: 0; }
 .sw:hover { transform: scale(1.08); z-index: 1; }
 .sw[aria-pressed="true"] { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); z-index: 2; }
 .sw.clear { background: repeating-conic-gradient(#d4dad3 0 25%, #fff 0 50%) 0 0 / 8px 8px; }
-.slot { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--s3); align-items: center; padding: var(--s2); border-radius: var(--r-m); background: var(--paper-2); }
-.slot input[type=color] { width: 44px; height: 44px; border: 0; border-radius: var(--r-s); padding: 0; background: none; cursor: pointer; }
+/* the selected colour: one 40px row, its swatch (click to change it everywhere), the hex, which slot, copy */
+.slot { display: grid; grid-template-columns: 32px auto minmax(0, 1fr) 28px; gap: var(--s2); align-items: center; padding: 4px; border-radius: var(--r-m); background: var(--paper-2); }
+.slot input[type=color] { width: 32px; height: 32px; border: 0; border-radius: var(--r-s); padding: 0; background: none; cursor: pointer; }
+.slot input[type=color]:disabled { cursor: default; opacity: 1; background: repeating-conic-gradient(#d4dad3 0 25%, #fff 0 50%) 0 0 / 8px 8px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.slot input[type=color]:disabled::-webkit-color-swatch { visibility: hidden; }
 .slot input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
 .slot input[type=color]::-webkit-color-swatch { border: 1px solid rgba(0,0,0,.2); border-radius: var(--r-s); }
-.slot .meta { font-size: var(--t-s); line-height: 1.3; min-width: 0; font-variant-numeric: tabular-nums; }
-.slot .meta b { display: block; font-weight: 700; }
-.slot .meta span { color: var(--muted); }
+.slot .hex { font: 600 var(--t-s)/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: -0.01em; }
+.slot .nm { font-size: var(--t-xs); color: var(--muted); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub { border-top: 1px dashed var(--line); padding-top: var(--s3); }
 .sub > summary { cursor: pointer; font-size: var(--t-s); font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; }
 .sub > summary::-webkit-details-marker { display: none; }
@@ -694,7 +696,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         <div class="swatches" id="swatches" role="group" aria-label="Palette colours"></div>
         <div class="slot">
           <input type="color" id="slotColor" aria-label="Change the selected colour everywhere it is used" title="Change this colour: every pixel that uses it changes too">
-          <div class="meta"><b id="slotName">Colour 1</b><span id="slotHex" translate="no"></span></div>
+          <span class="hex" id="slotHex" translate="no"></span>
+          <span class="nm" id="slotName">Colour 1</span>
+          <button class="icon-btn" id="copyHex" data-icon="dup" aria-label="Copy the hex code" title="Copy the hex code"></button>
         </div>
         <div class="row">
           <button class="btn" id="addColour">Add colour</button>
@@ -1575,8 +1579,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
     if (refocus) $(refocus.box)?.querySelector(`[data-s="${refocus.s}"]`)?.focus();
     const c = colourOf(slot);
-    $('slotName').textContent = slot === EMPTY ? 'Transparent' : `Colour ${slot + 1} of ${doc.palette.length}`;
-    $('slotHex').textContent = c || 'Paints nothing';
+    $('slotName').textContent = slot === EMPTY ? 'paints nothing' : `colour ${slot + 1}`;
+    $('slotHex').textContent = c || 'Transparent';
+    $('copyHex').hidden = slot === EMPTY;
     $('slotColor').disabled = slot === EMPTY; if (c) $('slotColor').value = c.slice(0, 7);
     $('removeColour').disabled = slot === EMPTY;
     $('palCount').textContent = doc.palette.length;
@@ -1593,6 +1598,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   }
   // Live preview while dragging the colour picker; the server is told once, on change.
   $('slotColor').addEventListener('input', e => { if (slot !== EMPTY) { doc.palette[slot] = e.target.value; draw(); $('slotHex').textContent = e.target.value; } });
+  $('copyHex').onclick = async () => {
+    const c = colourOf(slot); if (!c) return;
+    try { await navigator.clipboard.writeText(c); note(`Copied ${c}.`); } catch { note(`Couldn't reach the clipboard: select ${c} and copy it.`, true); }
+  };
   $('slotColor').addEventListener('change', e => { if (slot !== EMPTY) api('palette', { set: { index: slot, color: e.target.value } }); });
   $('addColour').onclick = async () => {
     const from = colourOf(slot) || '#888888';
