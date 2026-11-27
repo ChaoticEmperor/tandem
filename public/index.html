@@ -95,7 +95,14 @@ select {
   background-repeat: no-repeat; background-position: right 12px center; background-size: 10px 6px; text-overflow: ellipsis;
 }
 input[type=number] { font-variant-numeric: tabular-nums; }
-input[type=range] { width: 100%; accent-color: var(--ink); }
+/* ranges: a thin track and an ink thumb ringed in paper, the same everywhere */
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: transparent; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--field); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 3px var(--paper); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--field); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 3px var(--paper); }
+input[type=range]:disabled { opacity: .45; cursor: default; }
+.toggle.range-lbl output { min-width: 0; text-align: right; margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 input[type=checkbox] { accent-color: var(--ink); width: 15px; height: 15px; }
 label { cursor: pointer; }
 kbd { font: inherit; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -768,11 +775,11 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <label class="toggle"><input type="checkbox" id="rtRuler" checked> Numbered pixel grid</label>
           <hr>
           <label class="toggle"><input type="checkbox" id="rtOnion"> Onion-skin over the frame</label>
-          <label class="vh" for="rtOnionOp">Onion opacity</label>
+          <label class="toggle range-lbl" for="rtOnionOp">Onion opacity <output id="rtOnionVal" for="rtOnionOp">35%</output></label>
           <input type="range" id="rtOnionOp" min="5" max="90" value="35">
           <div id="rtTrace">
             <hr>
-            <label class="toggle" for="refOpacity">Trace opacity</label>
+            <label class="toggle range-lbl" for="refOpacity">Trace opacity <output id="refOpVal" for="refOpacity">45%</output></label>
             <input type="range" id="refOpacity" min="10" max="100" value="45">
             <div class="row" style="margin-top:8px">
               <label for="refSize" style="font-size:13px;font-weight:600">Size</label>
@@ -1416,6 +1423,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   });
   $('pickDialog').addEventListener('click', e => { if (e.target === $('pickDialog')) $('pickDialog').close(); });  // a click on the backdrop closes it
   const dlg = $('docDialog');
+  $('docForm').noValidate = true; $('importForm').noValidate = true;  // their own messages, not the browser's bubble
   let dlgMode = 'new';
   $('newDoc').onclick = () => {
     dlgMode = 'new'; $('docDialogHead').textContent = 'New sprite'; $('docSubmit').textContent = 'Create sprite';
@@ -2905,7 +2913,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('rtFollow').checked = !!m.follow; $('rtPrev').disabled = $('rtNext').disabled = !!m.follow;
     $('rtRuler').checked = refRuler(r.name);
     $('rtOnion').checked = refView.onion === r.name && !mo; $('rtOnion').disabled = mo;
-    $('rtOnionOp').value = refView.onionOp ?? 35; $('rtOnionOp').disabled = mo || refView.onion !== r.name;
+    $('rtOnionOp').value = refView.onionOp ?? 35; $('rtOnionOp').disabled = mo || refView.onion !== r.name; $('rtOnionVal').textContent = `${$('rtOnionOp').value}%`;
     $('rtTrace').hidden = refView.trace !== r.name || mo;
     $('refSize').value = (refView.size || {})[r.name] ?? '1';
   }
@@ -2942,7 +2950,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('rtRuler').onchange = e => { const r = focused(); if (r) setMeta(r.name, { ruler: e.target.checked }); };
   $('rtOnion').onchange = e => { const r = focused(); if (!r) return; if (measureOnly(r)) { e.target.checked = false; note(MEASURE_WHY, true); return; }
     refView.onion = e.target.checked ? r.name : null; if (!movingRef()) setMove(false); saveView(); renderRefTools(); draw(); };
-  $('rtOnionOp').oninput = e => { refView.onionOp = Number(e.target.value); saveView(); draw(); };
+  $('rtOnionOp').oninput = e => { refView.onionOp = Number(e.target.value); $('rtOnionVal').textContent = `${e.target.value}%`; saveView(); draw(); };
   const toggle = (arr, v) => { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); };
   async function addRefs(files) {
     for (const f of files) {
@@ -3026,7 +3034,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   function setMove(on) { moveMode = on && !!traceImg(); $('moveTrace').setAttribute('aria-pressed', moveMode); cv.classList.toggle('moving', moveMode); }
   $('moveTrace').onclick = () => { setMove(!moveMode); cv.focus(); };
   $('refFile').onchange = e => { addRefs([...e.target.files]); e.target.value = ''; };
-  $('refOpacity').oninput = () => draw();
+  $('refOpacity').oninput = () => { $('refOpVal').textContent = `${$('refOpacity').value}%`; draw(); };
   $('mat').addEventListener('dragover', e => e.preventDefault());
   $('mat').addEventListener('drop', e => { e.preventDefault(); addRefs([...e.dataTransfer.files]); });
 
