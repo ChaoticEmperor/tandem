@@ -178,6 +178,34 @@ main > * { min-height: 0; }
 .pal .top span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .pal .strip { display: flex; height: 12px; border-radius: 2px; overflow: hidden; }
 .pal .strip i { flex: 1; }
+/* palette audit: one card per ramp, its colours over the same ramp in grey */
+.audit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.audit > li { border: 1px solid var(--line); border-radius: var(--r-m); background: #fff; padding: 6px 8px; display: grid; gap: 4px; font-size: var(--t-xs); }
+.audit .head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
+.audit .head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit .head > * { flex: none; white-space: nowrap; }
+.audit .head > span:first-child { flex: 0 1 auto; }
+.audit .badge { padding: 0 6px; border-radius: 3px; font-weight: 700; font-size: 11px; }
+.audit .badge.even { background: #e1efe5; color: #1f5a37; }
+.audit .badge.uneven { background: #fdf1d3; color: #6b4600; box-shadow: inset 0 0 0 1px #f2c14e; }
+.audit .strip { display: flex; height: 14px; border-radius: 2px; overflow: hidden; }
+.audit .strip.grey { height: 8px; }
+.audit .strip i { flex: 1; }
+.audit .ls { color: var(--muted); font-variant-numeric: tabular-nums; }
+.audit .fix { display: grid; grid-template-columns: 14px 10px 14px minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.audit .fix i { width: 14px; height: 14px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.audit .fix span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.audit .empty { border: 0; background: none; padding: 0; color: var(--muted); }
+/* recolour: pick slots, then a colour input for each */
+#swapActs { flex-wrap: nowrap; }
+#swapActs .btn { padding-inline: 10px; flex: 1 1 auto; white-space: nowrap; }
+.swap-pick .sw { min-height: 20px; }
+.swap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.swap-list li { display: grid; grid-template-columns: 24px 12px 32px minmax(0, 1fr) 28px; align-items: center; gap: 6px; font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.swap-list li > i { width: 24px; height: 24px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.swap-list input[type=color] { width: 32px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.swap-list input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.swap-list input[type=color]::-webkit-color-swatch { border: 1px solid rgba(0,0,0,.2); border-radius: 3px; }
 
 /* references */
 .refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
@@ -503,6 +531,22 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <p class="hint" id="rampLs" aria-live="polite"></p>
           <button class="btn primary" id="rampAdd">Add these colours</button>
           <p class="hint">Shadows lean toward blue and highlights toward yellow, the way light does. Even lightness makes every step look the same size whatever the hue; the grey strip shows it. The new colours sit next to this one, so the Shade tool steps through them in order.</p>
+        </details>
+        <details class="sub" id="auditBox">
+          <summary>Check the ramps <span class="count" id="auditCount" style="margin-left:4px"></span></summary>
+          <ul class="audit" id="auditList" aria-label="Ramps in this palette"></ul>
+          <p class="hint">A ramp is neighbouring colours of one hue, dark to light. Even steps read as even in the grey strip; a big jump reads as an edge. Apply moves one colour to the even step, keeping its hue, and recolours its pixels (undo puts it back).</p>
+        </details>
+        <details class="sub" id="swapBox">
+          <summary>Recolour or make a variant</summary>
+          <p class="hint" id="swapIntro">Pick the colours to change, then choose what each becomes.</p>
+          <div class="swatches swap-pick" id="swapPick" role="group" aria-label="Colours to change"></div>
+          <ul class="swap-list" id="swapList" aria-label="New colours"></ul>
+          <div class="row" id="swapActs">
+            <button class="btn primary" id="swapHere">Recolour here</button>
+            <button class="btn" id="swapCopy">Make a copy…</button>
+          </div>
+          <p class="hint">Recolour here changes this sprite (one undo step). A copy keeps this one and opens a new sprite with the same frames and layers, for a faction, biome or time of day.</p>
         </details>
         <details class="sub" id="lospecBox">
           <summary>Load a palette</summary>
@@ -1220,6 +1264,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (await layerApi({ set: { id: curLayer, name } })) dlg.close();
       return;
     }
+    if (dlgMode === 'variant') {
+      $('docSubmit').disabled = true;
+      const ok = await makeVariant(name);
+      $('docSubmit').disabled = false;
+      if (ok) dlg.close();
+      return;
+    }
     if (dlgMode === 'rename') {
       const j = await post('/api/docs/rename', { id: doc.id, name });
       if (j) { doc.name = j.name; document.title = `${j.name} · Tandem`; dlg.close(); }
@@ -1267,6 +1318,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     $('removeColour').disabled = slot === EMPTY;
     $('palCount').textContent = doc.palette.length;
     if ($('rampBox').open) previewRamp();
+    if ($('auditBox').open && auditSig !== doc.id + doc.palette.join()) loadAudit();
+    if ($('swapBox').open) renderSwap();
     $('curSwatch').className = slot === EMPTY ? 'clear' : ''; $('curSwatch').style.background = c || '';
     $('curHex').textContent = slot === EMPTY ? 'Transparent' : `${c}, colour ${slot + 1}`;
   }
@@ -1344,6 +1397,121 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     if (!pals.some(p => p.slug === j.slug)) pals.unshift(j);
     choosePal(j); $('lospecName').value = ''; note(`Found ${j.name}.`);
   };
+
+  // ---- palette audit: the server's OKLCH reading of each ramp, with a fix per off-step colour ----
+  let auditSig = '', auditSeq = 0;
+  async function loadAudit() {
+    const seq = ++auditSeq, sig = doc.id + doc.palette.join();
+    let j = null;
+    try { const r = await fetch(`${base()}/palette`); if (r.ok) j = await r.json(); } catch {}
+    if (seq !== auditSeq) return;
+    auditSig = sig;
+    const ul = $('auditList'); ul.innerHTML = '';
+    const empty = text => { const li = document.createElement('li'); li.className = 'empty'; li.textContent = text; ul.appendChild(li); };
+    if (!j) { empty('Could not read the palette audit. Is the server running?'); $('auditCount').textContent = ''; return; }
+    $('auditCount').textContent = j.ramps.length ? (j.uneven ? `${j.uneven} uneven` : 'all even') : '';
+    if (!j.ramps.length) { empty('No ramps found: a ramp is three or more neighbouring colours of one hue. Make one from a colour above.'); return; }
+    for (const r of j.ramps) {
+      const li = document.createElement('li');
+      const first = r.slots[0] + 1, last = r.slots[r.slots.length - 1] + 1;
+      const name = r.slots.every((s, k) => !k || s === r.slots[k - 1] + 1) ? `Colours ${first}–${last}` : `Colours ${r.slots.map(s => s + 1).join(', ')}`;
+      li.setAttribute('aria-label', `${name}, ${r.even ? 'even' : 'uneven'} steps`);
+      const top = document.createElement('div'); top.className = 'head';
+      const nm = document.createElement('span'); nm.textContent = name;
+      const badge = document.createElement('span'); badge.className = `badge ${r.even ? 'even' : 'uneven'}`; badge.textContent = r.even ? 'even' : 'uneven';
+      top.append(nm, badge);
+      if ((r.fixes || []).length > 1) {
+        const all = document.createElement('button'); all.className = 'chip'; all.textContent = 'Apply all';
+        all.setAttribute('aria-label', `Apply all ${r.fixes.length} fixes to ${name.toLowerCase()}`);
+        all.onclick = async () => {
+          all.disabled = true;
+          const ok = await api('palette', { swap: { from: r.fixes.map(f => f.slot), to: r.fixes.map(f => f.to) } });
+          if (ok) note(`Moved ${r.fixes.length} colours onto even steps. One undo puts them all back.`); else all.disabled = false;
+        };
+        badge.after(all); badge.style.marginLeft = 'auto';
+      }
+      const strip = document.createElement('div'); strip.className = 'strip'; strip.setAttribute('aria-hidden', 'true');
+      const grey = document.createElement('div'); grey.className = 'strip grey'; grey.setAttribute('aria-hidden', 'true');
+      r.hexes.forEach((h, k) => {
+        const a = document.createElement('i'); a.style.background = h; strip.appendChild(a);
+        const g = document.createElement('i'); g.style.background = greyOf(r.L[k]); grey.appendChild(g);
+      });
+      const ls = document.createElement('div'); ls.className = 'ls';
+      ls.textContent = 'Lightness ' + r.L.map(v => Math.round(v * 100)).join(' · ') + (r.even ? '' : `; steps ${r.steps.map(v => Math.round(Math.abs(v) * 100)).join(' · ')}`);
+      li.append(top, strip, grey, ls);
+      if (r.note && !r.even && !/^Uneven/.test(r.note)) { const p = document.createElement('div'); p.className = 'ls'; p.textContent = r.note; li.appendChild(p); }
+      for (const f of r.fixes || []) {
+        const row = document.createElement('div'); row.className = 'fix';
+        const from = document.createElement('i'); from.style.background = f.from; from.setAttribute('aria-hidden', 'true');
+        const arrow = document.createElement('b'); arrow.textContent = '→'; arrow.setAttribute('aria-hidden', 'true');
+        const to = document.createElement('i'); to.style.background = f.to; to.setAttribute('aria-hidden', 'true');
+        const t = document.createElement('span'); t.textContent = `${f.slot + 1}: ${f.to}`; t.title = `Colour ${f.slot + 1}, ${f.from} → ${f.to} (lightness ${Math.round(f.L * 100)})`; t.translate = false;
+        const b = document.createElement('button'); b.className = 'chip'; b.textContent = 'Apply';
+        b.setAttribute('aria-label', `Apply: colour ${f.slot + 1} from ${f.from} to ${f.to}`);
+        b.onclick = async () => {
+          b.disabled = true;
+          const ok = await api('palette', { set: { index: f.slot, color: f.to } });
+          if (ok) note(`Colour ${f.slot + 1} is now ${f.to}, on the even step. Undo puts it back.`); else b.disabled = false;
+        };
+        row.append(from, arrow, to, t, b); li.appendChild(row);
+      }
+      ul.appendChild(li);
+    }
+  }
+  $('auditBox').addEventListener('toggle', () => { if ($('auditBox').open) loadAudit(); });
+
+  // ---- recolour: swap chosen slots in place, or as a named copy (a variant) ----
+  let swapSel = new Map(), swapDoc = null; // slot -> new hex
+  function renderSwap() {
+    if (swapDoc !== doc.id) { swapSel = new Map(); swapDoc = doc.id; }
+    for (const s of [...swapSel.keys()]) if (s >= doc.palette.length) swapSel.delete(s);
+    const pick = $('swapPick'); pick.innerHTML = '';
+    doc.palette.forEach((c, i) => {
+      const b = document.createElement('button'); b.className = 'sw'; b.style.background = c;
+      b.setAttribute('aria-pressed', swapSel.has(i)); b.setAttribute('aria-label', `Change colour ${i + 1}, ${c}`); b.title = `Colour ${i + 1}, ${c}`;
+      b.onclick = () => { if (swapSel.has(i)) swapSel.delete(i); else swapSel.set(i, c.slice(0, 7)); renderSwap(); pick.children[i]?.focus(); };
+      pick.appendChild(b);
+    });
+    const ul = $('swapList'); ul.innerHTML = '';
+    for (const [s, hex] of [...swapSel].sort((a, b) => a[0] - b[0])) {
+      const li = document.createElement('li');
+      const old = document.createElement('i'); old.style.background = doc.palette[s]; old.setAttribute('aria-hidden', 'true');
+      const arrow = document.createElement('b'); arrow.textContent = '→'; arrow.setAttribute('aria-hidden', 'true');
+      const inp = document.createElement('input'); inp.type = 'color'; inp.value = hex; inp.setAttribute('aria-label', `New colour for colour ${s + 1}, now ${doc.palette[s]}`);
+      const t = document.createElement('span'); t.textContent = `${s + 1}: ${hex}`; t.translate = false;
+      inp.oninput = () => { swapSel.set(s, inp.value); t.textContent = `${s + 1}: ${inp.value}`; swapActs(); };
+      const x = document.createElement('button'); x.className = 'chip'; x.textContent = '×'; x.setAttribute('aria-label', `Leave colour ${s + 1} as it is`);
+      x.onclick = () => { swapSel.delete(s); renderSwap(); $('swapPick').children[s]?.focus(); };
+      li.append(old, arrow, inp, t, x); ul.appendChild(li);
+    }
+    swapActs();
+  }
+  function swapActs() {
+    const changed = swapChanges();
+    $('swapHere').disabled = $('swapCopy').disabled = !changed.length;
+    $('swapIntro').textContent = swapSel.size ? `${swapSel.size} colour${swapSel.size === 1 ? '' : 's'} picked${changed.length ? '' : '; choose a new colour for at least one'}.` : 'Pick the colours to change, then choose what each becomes.';
+  }
+  const swapChanges = () => [...swapSel].filter(([s, h]) => h.toLowerCase() !== doc.palette[s].slice(0, 7).toLowerCase());
+  $('swapBox').addEventListener('toggle', () => { if ($('swapBox').open) renderSwap(); });
+  $('swapHere').onclick = async () => {
+    const ch = swapChanges(); if (!ch.length) return;
+    const j = await api('palette', { swap: { from: ch.map(c => c[0]), to: ch.map(c => c[1]) } });
+    if (j) { swapSel = new Map(); renderSwap(); note(`Recoloured ${ch.length} colour${ch.length === 1 ? '' : 's'}. Undo puts them back.`); }
+  };
+  $('swapCopy').onclick = () => {
+    if (!swapChanges().length) return;
+    dlgMode = 'variant'; $('docDialogHead').textContent = 'Make a recoloured copy'; $('docSubmit').textContent = 'Make the copy';
+    $('docName').value = `${doc.name} variant`.slice(0, 60); $('docErr').textContent = '';
+    $('docSize').hidden = true; dlg.showModal(); $('docName').select();
+  };
+  async function makeVariant(name) {
+    const ch = swapChanges();
+    const j = await api('variant', { name, map: Object.fromEntries(ch.map(([s, h]) => [String(s), h])) });
+    if (!j) return false;
+    swapSel = new Map(); doc = null; connect(j.id);
+    note(`Made “${j.name}” with ${j.swapped} colour${j.swapped === 1 ? '' : 's'} changed, and opened it. The original is unchanged.`);
+    return true;
+  }
 
   // ---- layers ----
   const EYE = ['............', '....####....', '..##....##..', '.#...##...#.', '#...####...#', '#...####...#', '.#...##...#.', '..##....##..', '....####....', '............'];
