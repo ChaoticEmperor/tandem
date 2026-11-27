@@ -1946,7 +1946,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     const t = Number($('frameTicks').value) || (f && f.ticks) || Math.max(1, Math.round((f.duration * TICK_HZ) / 1000));
     if (!Number.isInteger(t) || t < 1 || t > 600) { note('Set a whole number of ticks first (1 to 600).', true); return; }
     const n = frames.length;
-    for (let i = 0; i < n; i++) if (!(await api('frames', { set: { index: i, ticks: t } }))) return;
+    if (!(await api('frames', { setAll: { ticks: t } }))) return; // one request, one undo step
     note(`All ${n} frames show for ${t} ticks (${Math.round((t * 1000) / TICK_HZ)} ms, ${fpsText(t)}).`);
   };
   $('loopMode').onchange = async e => {
@@ -2696,8 +2696,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });  // Safari's pinch
   new ResizeObserver(() => document.documentElement.style.setProperty('--tl-h', $('frameList').closest('.timeline').offsetHeight + 'px')).observe(document.querySelector('.timeline'));
   $('zoomFit').onclick = () => { try { localStorage.removeItem('tandem.zoom'); } catch {} cell = fitCell(); layout(); };
-  $('undo').onclick = () => api('undo', {});
-  $('redo').onclick = () => api('redo', {});
+  // A refused undo or redo (someone has changed that frame or palette since) says why.
+  const undoRedo = async route => { const j = await api(route, {}); if (j && j.reason) note(j.reason, true); };
+  $('undo').onclick = () => undoRedo('undo');
+  $('redo').onclick = () => undoRedo('redo');
 
   function sizeInputs() {
     const w = Number($('w').value), h = Number($('h').value);
@@ -3434,8 +3436,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       if (arrow && (float || sel) && !e.altKey) { e.preventDefault(); if (lift()) { const n = snapOn() ? tile() : e.shiftKey ? 8 : 1; float.x += arrow[0] * n; float.y += arrow[1] * n; draw(); } return; }
     }
     if ((e.metaKey || e.ctrlKey) && k === 'v') { e.preventDefault(); selPaste(); return; }
-    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); api(e.shiftKey ? 'redo' : 'undo', {}); return; }
-    if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); api('redo', {}); return; }
+    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); undoRedo(e.shiftKey ? 'redo' : 'undo'); return; }
+    if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); undoRedo('redo'); return; }
     if (k === ',' || k === '.') { e.preventDefault(); goFrame(curFrame + (k === ',' ? -1 : 1)); return; }
     if (e.key === 'Enter' && e.target === document.body) { $('play').click(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;

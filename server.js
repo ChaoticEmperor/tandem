@@ -89,7 +89,7 @@ function makeDoc(src) {
     palette: (palette || DEFAULT_PALETTE).slice(0, MAX_COLOURS), locked: !!locked,
     layers, frames, version: version || 0, updatedAt: updatedAt || Date.now(),
     grid: Number.isInteger(grid) ? grid : 0, loop: exporter.LOOPS.includes(loop) ? loop : null, refs: Array.isArray(refs) ? refs : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
-    history: [], redo: new Map(), clients: new Set(), presence: new Map(), saveTimer: null,
+    history: [], redo: new Map(), seq: 0, clients: new Set(), presence: new Map(), saveTimer: null,
   };
   docs.set(id, doc);
   return doc;
@@ -103,7 +103,10 @@ function writeNow(doc) {
   fs.mkdirSync(DOCS, { recursive: true });
   // undo and redo live in a side file, so a restart keeps them
   const hfile = path.join(DOCS, doc.id + '.history.json');
-  fs.writeFileSync(hfile + '.tmp', JSON.stringify({ history: doc.history.filter(h => h.kind !== 'palette' || h.after === doc.version), redo: Object.fromEntries(doc.redo) }));
+  // (frame steps keep a removed frame's cels, run-length packed: see packEntry)
+  const history = doc.history.filter(h => h.kind !== 'palette' || h.after === doc.version).map(packEntry);
+  const redo = Object.fromEntries([...doc.redo].map(([a, st]) => [a, st.map(packEntry)]));
+  fs.writeFileSync(hfile + '.tmp', JSON.stringify({ history, redo, seq: doc.seq }));
   fs.renameSync(hfile + '.tmp', hfile);
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
   const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop } = doc;
@@ -118,8 +121,9 @@ function loadAll() {
       const doc = makeDoc(JSON.parse(fs.readFileSync(path.join(DOCS, f), 'utf8')));
       try {
         const h = JSON.parse(fs.readFileSync(path.join(DOCS, doc.id + '.history.json'), 'utf8'));
-        doc.history = Array.isArray(h.history) ? h.history.slice(-HISTORY) : [];
-        doc.redo = new Map(Object.entries(h.redo || {}));
+        doc.history = Array.isArray(h.history) ? h.history.slice(-HISTORY).map(unpackEntry) : [];
+        doc.redo = new Map(Object.entries(h.redo || {}).map(([a, st]) => [a, st.map(unpackEntry)]));
+        doc.seq = Number.isInteger(h.seq) ? h.seq : Math.max(0, ...doc.history.map(e => e.n || 0));
       } catch {}
     }
     catch (e) { console.error(`skipped ${f}: ${e.message}`); }
@@ -274,7 +278,7 @@ function commit(doc, author, target, writes, label, { keepRedo = false } = {}) {
   if (!changes.length) return { changed: 0, version: doc.version, layer: layer.id, frame: frameIndex(doc, frame) };
   doc.version++;
   doc.updatedAt = Date.now();
-  doc.history.push({ author, label, frame: frame.id, layer: layer.id, changes });
+  doc.history.push({ author, label, frame: frame.id, layer: layer.id, changes, n: ++doc.seq });
   if (doc.history.length > HISTORY) doc.history.shift();
   if (!keepRedo) doc.redo.delete(author); // a fresh edit ends the redo trail
   record(doc, author, `${OP_WORDS[label] || label}, ${changes.length} px${layer.draft ? ' (draft)' : ''}`);
@@ -456,6 +460,14 @@ function undo(doc, author) {
       paletteChanged(doc); resetAll(doc, author);
       return { changed: 1, version: doc.version, undid: 'palette' };
     }
+    if (doc.history[k].kind === 'frames') {
+      const [entry] = doc.history.splice(k, 1);
+      const res = frameSteps(doc, author, entry, 'undo');
+      if (res.reason) return { ...res, undid: null }; // refused, and dropped so the next undo goes on to the edit before it
+      if (!doc.redo.has(author)) doc.redo.set(author, []);
+      doc.redo.get(author).push(entry);
+      return { ...res, undid: entry.label };
+    }
     const [entry] = doc.history.splice(k, 1);
     const res = replay(doc, author, entry, 'undo');
     if (!res) continue;
@@ -469,12 +481,99 @@ function redo(doc, author) {
   const stack = doc.redo.get(author) || [];
   while (stack.length) {
     const entry = stack.pop();
+    if (entry.kind === 'frames') {
+      const res = frameSteps(doc, author, entry, 'redo');
+      if (res.reason) return { ...res, redid: null };
+      doc.history.push(entry);
+      return { ...res, redid: entry.label };
+    }
     const res = replay(doc, author, entry, 'redo');
     if (!res) continue;
+    entry.n = ++doc.seq; // re-applied now, so later edits by others count from here
     doc.history.push(entry);
     return { ...res, redid: entry.label };
   }
   return { changed: 0, version: doc.version, redid: null };
+}
+
+
+// ---------- frame undo ----------
+// Frame changes (add, remove, move, timing) and the loop setting go on the author's history as one
+// "frames" entry of steps, so one request (or "All frames") is one undo step. Rule when someone else
+// has changed the frame since: an undo or redo that would DELETE a frame is refused if another
+// person has edited that frame since (their pixels, timing or position would go with it), and one
+// that would set timing or loop is refused if the value is no longer what this step left. A refused
+// step is dropped from the history with a reason, so the next undo goes on to the edit before it.
+// Moves never refuse: putting a frame back where it was loses nobody's work.
+const SNAPSHOT_CELLS = 2_000_000; // removed frames kept for undo, in pixels across all layers: the side file's big part
+const timingOf = f => (Number.isInteger(f.ticks) ? { duration: f.duration, ticks: f.ticks } : { duration: f.duration });
+const sameTiming = (a, b) => a.duration === b.duration && (a.ticks ?? null) === (b.ticks ?? null);
+function setTiming(f, t) { f.duration = t.duration; if (Number.isInteger(t.ticks)) f.ticks = t.ticks; else delete f.ticks; }
+const touchesFrame = (e, id) => e.frame === id || (e.steps || []).some(s => s.id === id);
+const snapshotCells = e => (e.steps || []).reduce((n, s) => n + (s.frame ? Object.values(s.frame.cels).reduce((m, c) => m + c.length, 0) : 0), 0);
+function pushFrameEntry(doc, author, label, steps) {
+  if (!steps.length) return;
+  doc.history.push({ author, label, kind: 'frames', steps, n: ++doc.seq });
+  if (doc.history.length > HISTORY) doc.history.shift();
+  doc.redo.delete(author); // a fresh edit ends the redo trail
+  trimSnapshots(doc);
+}
+// Keep the newest removed frames up to the budget; older entries that hold one are forgotten.
+function trimSnapshots(doc) {
+  const all = [...doc.history.map(e => [e, doc.history]), ...[...doc.redo.values()].flatMap(st => st.map(e => [e, st]))]
+    .filter(([e]) => e.kind === 'frames').sort((a, b) => (b[0].n || 0) - (a[0].n || 0));
+  let total = 0;
+  for (const [e, list] of all) { total += snapshotCells(e); if (total > SNAPSHOT_CELLS && snapshotCells(e)) list.splice(list.indexOf(e), 1); }
+}
+// Cels on disk as [slot, run, slot, run, ...]: a mostly empty frame packs to a few numbers.
+function rle(c) { const out = []; for (let i = 0; i < c.length;) { let j = i; while (j < c.length && c[j] === c[i]) j++; out.push(c[i], j - i); i = j; } return out; }
+function unrle(r) { const out = []; for (let i = 0; i < r.length; i += 2) for (let k = 0; k < r[i + 1]; k++) out.push(r[i]); return out; }
+const mapFrameSteps = (e, fn) => (e && e.kind === 'frames' ? { ...e, steps: e.steps.map(s => (s.frame ? { ...s, frame: { ...s.frame, cels: Object.fromEntries(Object.entries(s.frame.cels).map(([k, c]) => [k, fn(c)])) } } : s)) } : e);
+const packEntry = e => mapFrameSteps(e, rle), unpackEntry = e => mapFrameSteps(e, unrle);
+
+function frameSteps(doc, author, entry, dir) {
+  const steps = dir === 'undo' ? [...entry.steps].reverse() : entry.steps;
+  const plan = [];
+  let frameCount = doc.frames.length;
+  const refuse = why => ({ changed: 0, version: doc.version, reason: `${why} so ${dir === 'undo' ? 'undoing' : 'redoing'} it would overwrite their work. Left as it is; ${dir === 'undo' ? 'undo again to go on to your edit before it' : 'that step is dropped'}.` });
+  // Check every step first, so the entry is done whole or not at all.
+  for (const s of steps) {
+    const f = s.id ? doc.frames.find(x => x.id === s.id) : null, at = f ? frameIndex(doc, f) : -1;
+    const act = s.t === 'add' ? (dir === 'undo' ? 'delete' : 'insert') : s.t === 'remove' ? (dir === 'undo' ? 'insert' : 'delete') : s.t;
+    const [from, to] = dir === 'undo' ? [s.after, s.before] : [s.before, s.after];
+    if (act === 'delete') {
+      if (!f) continue; // someone else already deleted it
+      const other = doc.history.find(e => e.author !== author && (e.n || 0) > (entry.n || 0) && touchesFrame(e, s.id));
+      if (other) return refuse(`Frame ${at + 1} has been changed by ${other.author} since,`);
+      if (frameCount === 1) return { changed: 0, version: doc.version, reason: 'That would delete the only frame. Add another first.' };
+      frameCount--;
+    } else if (act === 'insert') {
+      if (f || !s.frame) continue;
+      if (frameCount >= MAX_FRAMES) return { changed: 0, version: doc.version, reason: `A sprite can have at most ${MAX_FRAMES} frames.` };
+      frameCount++;
+    } else if (act === 'move' || act === 'timing') {
+      if (!f) continue;
+      if (act === 'timing' && !sameTiming(timingOf(f), from)) return refuse(`Frame ${at + 1}'s timing has been changed since,`);
+    } else if (act === 'loop' && (doc.loop ?? null) !== (from ?? null)) return refuse('How the animation plays has been changed since,');
+    plan.push([s, act, to]);
+  }
+  for (const [s, act, to] of plan) {
+    const f = doc.frames.find(x => x.id === s.id);
+    if (act === 'delete') { s.index = frameIndex(doc, f); doc.frames.splice(s.index, 1); s.frame = f; }
+    if (act === 'insert') {
+      const fr = s.frame; delete s.frame;
+      for (const k of Object.keys(fr.cels)) if (!doc.layers.some(l => l.id === k) || fr.cels[k].length !== doc.width * doc.height) delete fr.cels[k]; // that layer is gone since
+      doc.frames.splice(Math.min(s.index, doc.frames.length), 0, fr);
+    }
+    if (act === 'move') { doc.frames.splice(frameIndex(doc, f), 1); doc.frames.splice(Math.min(dir === 'undo' ? s.from : s.to, doc.frames.length), 0, f); }
+    if (act === 'timing') setTiming(f, to);
+    if (act === 'loop') doc.loop = to;
+  }
+  entry.n = ++doc.seq; // applied (or taken back) now: edits by others count from here
+  if (!plan.length) return { changed: 0, version: doc.version, frames: doc.frames.length };
+  record(doc, author, `${dir === 'undo' ? 'undid' : 'redid'} ${entry.label === 'loop' ? 'a change to how the animation plays' : 'a frame change'}`);
+  structureChanged(doc, author, dir);
+  return { changed: plan.length, version: doc.version, frames: doc.frames.length };
 }
 
 // ---------- layer and frame structure ----------
@@ -538,7 +637,7 @@ function removeLayer(doc, l) {
   doc.history = doc.history.filter(h => h.layer !== l.id);
 }
 function frameOp(doc, b, author) {
-  const out = {};
+  const out = {}, steps = [];
   if (b.add !== undefined) { // {after?, copy?}: a new frame after `after` (default: the last), empty or a copy
     if (doc.frames.length >= MAX_FRAMES) throw httpError(400, `A sprite can have at most ${MAX_FRAMES} frames.`);
     const a = b.add === true ? {} : b.add || {}, after = a.after === undefined ? doc.frames.length - 1 : Number(a.after);
@@ -550,26 +649,41 @@ function frameOp(doc, b, author) {
     if (from) for (const [k, c] of Object.entries(from.cels)) f.cels[k] = c.slice();
     doc.frames.splice(after + 1, 0, f);
     out.frame = after + 1;
+    steps.push({ t: 'add', id: f.id, index: after + 1 });
   }
-  if (b.set) {
-    const f = findFrame(doc, b.set.index);
-    if (b.set.duration !== undefined) { f.duration = Math.max(10, Math.min(10000, Math.round(Number(b.set.duration) || 100))); delete f.ticks; }
-    if (b.set.ticks !== undefined) { // whole 60 Hz display ticks: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps; hold a pose with more
-      const t = Number(b.set.ticks);
-      if (!Number.isInteger(t) || t < 1 || t > 600) throw httpError(400, 'ticks is a whole number of 60 Hz ticks, from 1 to 600 (4 = 15 fps, 5 = 12 fps, 6 = 10 fps).');
-      f.ticks = t; f.duration = exporter.msOfTicks(t);
+  // set: one {index, duration | ticks} or a list of them; setAll: {duration | ticks} for every frame. One undo step either way.
+  const sets = [...(Array.isArray(b.set) ? b.set : b.set ? [b.set] : []), ...(b.setAll ? doc.frames.map((_, index) => ({ ...b.setAll, index })) : [])];
+  const timings = sets.map(st => { // worked out for every frame before any changes, so a bad value changes nothing
+    const f = findFrame(doc, st.index);
+    let t = timingOf(f);
+    if (st.duration !== undefined) t = { duration: Math.max(10, Math.min(10000, Math.round(Number(st.duration) || 100))) };
+    if (st.ticks !== undefined) { // whole 60 Hz display ticks: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps; hold a pose with more
+      const n = Number(st.ticks);
+      if (!Number.isInteger(n) || n < 1 || n > 600) throw httpError(400, 'ticks is a whole number of 60 Hz ticks, from 1 to 600 (4 = 15 fps, 5 = 12 fps, 6 = 10 fps).');
+      t = { duration: exporter.msOfTicks(n), ticks: n };
     }
+    return [f, t];
+  });
+  for (const [f, t] of timings) {
+    const before = timingOf(f);
+    if (sameTiming(before, t)) continue;
+    const prev = steps.find(s => s.t === 'timing' && s.id === f.id); // the same frame twice in one list: one step
+    setTiming(f, t);
+    if (prev) prev.after = t; else steps.push({ t: 'timing', id: f.id, before, after: t });
   }
   if (b.move) {
-    const f = findFrame(doc, b.move.from), to = Math.max(0, Math.min(doc.frames.length - 1, Number(b.move.to)));
-    doc.frames.splice(doc.frames.indexOf(f), 1); doc.frames.splice(to, 0, f);
+    const f = findFrame(doc, b.move.from), to = Math.max(0, Math.min(doc.frames.length - 1, Number(b.move.to))), from = doc.frames.indexOf(f);
+    doc.frames.splice(from, 1); doc.frames.splice(to, 0, f);
+    if (from !== to) steps.push({ t: 'move', id: f.id, from, to });
   }
   if (b.remove !== undefined) {
     if (doc.frames.length === 1) throw httpError(400, 'This is the only frame. Add another before deleting it.');
-    const f = findFrame(doc, b.remove);
-    doc.frames.splice(doc.frames.indexOf(f), 1);
-    doc.history = doc.history.filter(h => h.frame !== f.id);
+    const f = findFrame(doc, b.remove), index = doc.frames.indexOf(f);
+    doc.frames.splice(index, 1);
+    // its pixel steps stay in the history: they skip while it is gone and apply again once undo brings it back
+    steps.push({ t: 'remove', id: f.id, index, frame: f });
   }
+  pushFrameEntry(doc, author, 'frames', steps);
   structureChanged(doc, author, 'frames');
   return { ...out, frames: doc.frames.map(f => ({ id: f.id, duration: f.duration, ticks: exporter.ticksOf(f) })) };
 }
@@ -1102,6 +1216,7 @@ async function docRoute(req, res, url, doc, route) {
       let warning = null;
       if (b.loop !== undefined) { // how the animation plays: loop, pingpong or once (holds the last frame); null = guess from the name
         if (b.loop !== null && !exporter.LOOPS.includes(b.loop)) throw httpError(400, 'loop is "loop", "pingpong" or "once" (null goes back to guessing from the name).');
+        if ((doc.loop ?? null) !== b.loop) pushFrameEntry(doc, author, 'loop', [{ t: 'loop', before: doc.loop ?? null, after: b.loop }]);
         doc.loop = b.loop;
         warning = exporter.loopWarning(doc.name, exporter.loopOf(doc).loop);
       }
