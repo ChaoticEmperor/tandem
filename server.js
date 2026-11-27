@@ -77,7 +77,7 @@ function slug(name) {
   return id;
 }
 function makeDoc(src) {
-  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid, loop } = src;
+  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid, loop, notes } = src;
   checkSize(width, height);
   let { layers, frames } = src;
   if (!layers || !frames) { // a single-layer sprite from before layers existed
@@ -88,7 +88,7 @@ function makeDoc(src) {
     id, name: String(name || id).slice(0, 60), width, height,
     palette: (palette || DEFAULT_PALETTE).slice(0, MAX_COLOURS), locked: !!locked,
     layers, frames, version: version || 0, updatedAt: updatedAt || Date.now(),
-    grid: Number.isInteger(grid) ? grid : 0, loop: exporter.LOOPS.includes(loop) ? loop : null, refs: Array.isArray(refs) ? refs : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
+    grid: Number.isInteger(grid) ? grid : 0, loop: exporter.LOOPS.includes(loop) ? loop : null, refs: Array.isArray(refs) ? refs : [], notes: Array.isArray(notes) ? notes.slice(-MAX_NOTES) : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
     history: [], redo: new Map(), seq: 0, clients: new Set(), presence: new Map(), saveTimer: null,
   };
   docs.set(id, doc);
@@ -109,8 +109,8 @@ function writeNow(doc) {
   fs.writeFileSync(hfile + '.tmp', JSON.stringify({ history, redo, seq: doc.seq }));
   fs.renameSync(hfile + '.tmp', hfile);
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
-  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop } = doc;
-  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop }));
+  const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes } = doc;
+  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes }));
   fs.renameSync(tmp, file);
 }
 function loadAll() {
@@ -896,6 +896,52 @@ function record(doc, author, text) {
 }
 const OP_WORDS = { gradient: 'drew a gradient', stroke: 'painted', shade: 'shaded', move: 'moved a selection', pixels: 'painted', rect: 'drew a box', line: 'drew a line', fill: 'filled', rows: 'painted a sprite', ellipse: 'drew an ellipse', undo: 'undid an edit', redo: 'redid an edit' };
 
+// ---------- notes: short shared comments on a sprite, optionally pinned to a pixel of a frame ----------
+// Kept with the sprite (not undo steps). A pin stores the frame's id, so moving frames keeps it on
+// the right one; the frame index is worked out when the notes are sent (null if that frame is gone).
+const MAX_NOTES = 300, NOTE_CHARS = 500;
+function notesOf(doc) {
+  return doc.notes.map(n => ({ ...n, pin: n.pin ? { x: n.pin.x, y: n.pin.y, frame: (i => (i < 0 ? null : i))(doc.frames.findIndex(f => f.id === n.pin.frameId)), frameId: n.pin.frameId } : null }));
+}
+function noteOp(doc, b, author) {
+  const find = id => { const n = doc.notes.find(x => x.id === id); if (!n) throw httpError(404, `No note ${JSON.stringify(id)} on this sprite. GET notes lists them.`); return n; };
+  let note = null, words;
+  if (b.add !== undefined) {
+    const a = typeof b.add === 'string' ? { text: b.add } : b.add || {};
+    const textIn = String(a.text ?? '').trim();
+    if (!textIn) throw httpError(400, 'A note needs text: {"add": {"text": "...", "x"?, "y"?, "frame"?}}.');
+    if (textIn.length > NOTE_CHARS) throw httpError(400, `A note is at most ${NOTE_CHARS} characters; this one has ${textIn.length}. Split it, or say less.`);
+    let pin = null;
+    if (a.x !== undefined || a.y !== undefined) {
+      const x = Number(a.x), y = Number(a.y);
+      if (!inBounds(doc, x, y)) throw httpError(400, `A pin is a pixel inside the ${doc.width}x${doc.height} sprite: whole numbers x 0-${doc.width - 1}, y 0-${doc.height - 1}.`);
+      pin = { x, y, frameId: findFrame(doc, a.frame).id };
+    }
+    if (doc.notes.length >= MAX_NOTES) {
+      const old = doc.notes.findIndex(n => n.resolved);
+      if (old < 0) throw httpError(409, `This sprite has ${MAX_NOTES} open notes. Resolve or delete some first.`);
+      doc.notes.splice(old, 1); // the oldest resolved note makes room
+    }
+    note = { id: newId('n'), text: textIn, author, at: Date.now(), pin, resolved: false };
+    doc.notes.push(note);
+    words = pin ? `left a note at ${pin.x}, ${pin.y}` : 'left a note';
+  } else if (b.resolve !== undefined) {
+    note = find(b.resolve);
+    const on = b.resolved !== false;
+    Object.assign(note, on ? { resolved: true, resolvedBy: author, resolvedAt: Date.now() } : { resolved: false, resolvedBy: undefined, resolvedAt: undefined });
+    words = on ? `resolved ${note.author === author ? 'their' : `${note.author}'s`} note` : 'reopened a note';
+  } else if (b.delete !== undefined) {
+    note = find(b.delete);
+    doc.notes = doc.notes.filter(n => n !== note);
+    words = 'deleted a note';
+  } else throw httpError(400, 'notes takes {"add": {"text", "x"?, "y"?, "frame"?}}, {"resolve": id, "resolved"?: false} or {"delete": id}.');
+  record(doc, author, words);
+  doc.updatedAt = Date.now(); save(doc);
+  const list = notesOf(doc);
+  broadcast(doc, 'notes', { notes: list, author });
+  return { note: list.find(n => n.id === note.id) || { ...note, deleted: true }, notes: list };
+}
+
 // ---------- presence + events ----------
 function touch(doc, author, i, kind, extra = {}) {
   const old = doc.presence.get(author) || {};
@@ -929,7 +975,7 @@ function rowsOf(doc, slots) {
 function state(doc) {
   const flat = composite(doc, doc.frames[0]), lp = exporter.loopOf(doc);
   return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt,
-    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, ...lp,
+    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, notes: notesOf(doc), ...lp,
     loopWarning: exporter.loopWarning(doc.name, lp.loop), // a mode against the animation rule (a walk that ping-pongs)
     frames: doc.frames.map(f => ({ ...f, ticks: exporter.ticksOf(f) })),
     pixels: flat, rows: rowsOf(doc, flat) }; // pixels/rows: frame 0, all visible layers
@@ -1201,6 +1247,7 @@ async function docRoute(req, res, url, doc, route) {
       return send(res, 200, { locked: doc.locked, ...colour.audit(doc.palette, ramps) });
     }
     if (route === 'activity') return send(res, 200, doc.activity);
+    if (route === 'notes') return send(res, 200, { notes: notesOf(doc) });
     if (route === 'lint' || route === 'anim-lint') {
       const q = url.searchParams, num = k => (q.has(k) ? Number(q.get(k)) : undefined), eo = { ...engineer.optionsFrom(q), dark: darkArg(url) };
       const lintOf = slots => engineer.merge(check.lint(slots, doc.width, doc.height, doc.palette, { flat: num('flat'), dark: darkArg(url), hole: num('hole'), doubles: doublesArg(q) }), engineer.lint(slots, doc.width, doc.height, doc.palette, eo), q.get('checks'));
@@ -1281,6 +1328,7 @@ async function docRoute(req, res, url, doc, route) {
       structureChanged(doc, author, 'refs');
       return send(res, 200, { ok: true, refs: doc.refs });
     }
+    if (route === 'notes') return send(res, 200, { ok: true, ...noteOp(doc, b, author) });
     if (route === 'layers') return send(res, 200, { ok: true, ...layerOp(doc, b, author) });
     if (route === 'frames') return send(res, 200, { ok: true, ...frameOp(doc, b, author) });
     if (route === 'undo') return send(res, 200, { ok: true, ...undo(doc, author) });
@@ -1313,7 +1361,7 @@ async function docRoute(req, res, url, doc, route) {
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
 }
 
-const SHORT = new Set(['batch', 'godot.tres', 'preview.png', 'variant', 'gradient', 'lint', 'anim-lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
+const SHORT = new Set(['notes', 'batch', 'godot.tres', 'preview.png', 'variant', 'gradient', 'lint', 'anim-lint', 'compare', 'diff', 'diff.png', 'settings', 'ellipse', 'activity', 'refs', 'canvas', 'canvas.txt', 'canvas.png', 'sheet.png', 'sheet.json', 'anim.gif', 'presence', 'events', 'pixels', 'rect', 'line', 'fill', 'rows',
   'undo', 'redo', 'palette', 'layers', 'frames']);
 
 const server = http.createServer(async (req, res) => {
