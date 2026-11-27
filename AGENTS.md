@@ -216,6 +216,8 @@ bin/tandem notes; bin/tandem note resolve <id>
 bin/tandem export godot ~/game/art/courier --scale 2  # sheet (extruded 1 px) + .tres + README-godot.txt
 bin/tandem import hero-sheet.png --size 32x32   # PNG or sheet -> new sprite; prints its id
 bin/tandem diff fox-run.png --cell 24x24 --index 3 --frame 3 --png diff.png   # pixel diff, red marks
+bin/tandem rect 0 0 16 16 3 --mask "2,2,6,3;3,5" --only-over 1   # clipped to a mask and one colour
+bin/tandem diff fox-run.png --crop 24,0,24,24                                  # only that part of the reference
 bin/tandem ref-palette fox-run.png --cell 24x24 --index 0                     # its colours by count
 bin/tandem ref-tag some-commercial-sheet.png                                  # measure-only
 bin/tandem paint 4 4 - <<'EOF'   # palette letters, no legend needed

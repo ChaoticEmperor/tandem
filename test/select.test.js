@@ -127,3 +127,17 @@ test('crop: compare, diff and palette measure a crop of a reference, then a cell
     assert.match((await r.json()).error, /crop is x,y,w,h/);
   }
 });
+
+test('cli: --mask clips a paint (with --only-over too) and --crop reaches diff', async () => {
+  const { execFileSync } = require('node:child_process');
+  const id = await sprite('Cli mask');
+  await post(`/api/d/${id}/rows`, { rows: ['aaaa....'] });
+  const cli = (...args) => execFileSync(process.execPath, [path.join(__dirname, '..', 'bin', 'tandem'), ...args], { env: { ...process.env, TANDEM_URL: base, TANDEM_DOC: id, TANDEM_AUTHOR: 'cli' } }).toString();
+  cli('rect', '0', '0', '8', '1', '1', '--mask', '2,0,6,1;0,0', '--only-over', '0');
+  assert.equal((await rows(id))[0], 'babb....', 'only pixels in the mask (0, 2-7) that were slot 0 (0-3) change');
+  const sheet = Buffer.from(await (await fetch(`${base}/api/d/${id}/canvas.png`)).arrayBuffer());
+  await fetch(base + '/api/refs?name=cli-crop.png', { method: 'POST', body: sheet });
+  const out = JSON.parse(cli('diff', 'cli-crop.png', '--crop', '0,0,4,1', '--json'));
+  assert.deepEqual(out.ref.crop, { x: 0, y: 0, w: 4, h: 1 });
+  assert.throws(() => cli('rect', '0', '0', '1', '1', '1', '--mask', '1,2,3'), /x,y or x,y,w,h/);
+});
