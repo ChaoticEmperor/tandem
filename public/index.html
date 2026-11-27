@@ -142,14 +142,14 @@ main > * { min-height: 0; }
 .rail-btn[aria-pressed="true"] { background: var(--paper-2); border-color: var(--line); }
 /* a check view that is on is marked in tape yellow, like the badge on the mat that says so */
 #flipBtn[aria-pressed="true"], #greyBtn[aria-pressed="true"], #squintBtn[aria-pressed="true"] { background: var(--tape); border-color: #d9a630; }
-.tool kbd { position: absolute; right: 3px; bottom: 1px; font-size: 9px; line-height: 1; }
-.tool[aria-pressed="true"] kbd { color: var(--tape); }
 .tool svg, .rail-btn svg { width: 20px; height: 20px; shape-rendering: crispEdges; }
 /* a rail button's .tip is its tooltip text; one floating copy is shown beside the rail, so the tips never widen it */
 .tip { display: none; }
 .tip-float { position: fixed; z-index: 30; pointer-events: none; transform: translateY(-50%); opacity: 0;
   background: var(--ink); color: var(--paper); font-size: var(--t-xs); font-weight: 600; padding: 4px 8px; border-radius: var(--r-s); white-space: nowrap; transition: opacity .1s; }
 .tip-float.on { opacity: 1; }
+.tip-float::before { content: ""; position: absolute; left: -4px; top: 50%; margin-top: -4px; border: 4px solid transparent; border-left: 0; border-right-color: var(--ink); }
+.tip-float kbd { margin-left: 8px; padding: 0 5px; border-radius: 3px; background: rgba(255, 255, 255, .14); color: var(--paper); font-size: 11px; font-weight: 700; }
 
 /* panels */
 .panel { position: relative; background: var(--paper); overflow: auto; overscroll-behavior: contain; }
@@ -605,26 +605,26 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
 <main>
   <nav class="rail" aria-label="Tools">
     <div role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" id="tools" style="display:contents">
-      <button class="tool" data-tool="select" data-icon="select" aria-pressed="false" aria-label="Select" aria-keyshortcuts="M"><span class="tip">Select and move: drag to select, drag inside to move, ⌘A for everything</span><kbd>M</kbd></button>
-      <button class="tool" data-tool="pencil" data-icon="pencil" aria-pressed="true" aria-label="Pencil" aria-keyshortcuts="B"><span class="tip">Pencil: pixel-perfect drops the doubled corner pixel</span><kbd>B</kbd></button>
-      <button class="tool" data-tool="eraser" data-icon="eraser" aria-pressed="false" aria-label="Eraser" aria-keyshortcuts="E"><span class="tip">Eraser</span><kbd>E</kbd></button>
-      <button class="tool" data-tool="fill" data-icon="fill" aria-pressed="false" aria-label="Fill" aria-keyshortcuts="G"><span class="tip">Fill an area</span><kbd>G</kbd></button>
-      <button class="tool" data-tool="picker" data-icon="picker" aria-pressed="false" aria-label="Pick a colour" aria-keyshortcuts="I"><span class="tip">Pick a colour from the canvas</span><kbd>I</kbd></button>
-      <button class="tool" data-tool="line" data-icon="line" aria-pressed="false" aria-label="Line" aria-keyshortcuts="L"><span class="tip">Line: Shift snaps to clean angles</span><kbd>L</kbd></button>
-      <button class="tool" data-tool="rect" data-icon="rect" aria-pressed="false" aria-label="Box" aria-keyshortcuts="R"><span class="tip">Box: Shift draws a square</span><kbd>R</kbd></button>
-      <button class="tool" data-tool="ellipse" data-icon="ellipse" aria-pressed="false" aria-label="Ellipse" aria-keyshortcuts="O"><span class="tip">Ellipse: Shift draws a circle</span><kbd>O</kbd></button>
-      <button class="tool" data-tool="dither" data-icon="dither" aria-pressed="false" aria-label="Dither brush" aria-keyshortcuts="D"><span class="tip">Dither brush: an ordered 4×4 Bayer pattern</span><kbd>D</kbd></button>
-      <button class="tool" data-tool="shade" data-icon="shade" aria-pressed="false" aria-label="Shade" aria-keyshortcuts="S"><span class="tip">Shade: steps each pixel to the next palette colour; right-click goes back</span><kbd>S</kbd></button>
+      <button class="tool" data-tool="select" data-icon="select" aria-pressed="false" aria-label="Select" aria-keyshortcuts="M" data-key="M"><span class="tip">Select and move: drag to select, drag inside to move, ⌘A for everything</span></button>
+      <button class="tool" data-tool="pencil" data-icon="pencil" aria-pressed="true" aria-label="Pencil" aria-keyshortcuts="B" data-key="B"><span class="tip">Pencil: pixel-perfect drops the doubled corner pixel</span></button>
+      <button class="tool" data-tool="eraser" data-icon="eraser" aria-pressed="false" aria-label="Eraser" aria-keyshortcuts="E" data-key="E"><span class="tip">Eraser</span></button>
+      <button class="tool" data-tool="fill" data-icon="fill" aria-pressed="false" aria-label="Fill" aria-keyshortcuts="G" data-key="G"><span class="tip">Fill an area</span></button>
+      <button class="tool" data-tool="picker" data-icon="picker" aria-pressed="false" aria-label="Pick a colour" aria-keyshortcuts="I" data-key="I"><span class="tip">Pick a colour from the canvas</span></button>
+      <button class="tool" data-tool="line" data-icon="line" aria-pressed="false" aria-label="Line" aria-keyshortcuts="L" data-key="L"><span class="tip">Line: Shift snaps to clean angles</span></button>
+      <button class="tool" data-tool="rect" data-icon="rect" aria-pressed="false" aria-label="Box" aria-keyshortcuts="R" data-key="R"><span class="tip">Box: Shift draws a square</span></button>
+      <button class="tool" data-tool="ellipse" data-icon="ellipse" aria-pressed="false" aria-label="Ellipse" aria-keyshortcuts="O" data-key="O"><span class="tip">Ellipse: Shift draws a circle</span></button>
+      <button class="tool" data-tool="dither" data-icon="dither" aria-pressed="false" aria-label="Dither brush" aria-keyshortcuts="D" data-key="D"><span class="tip">Dither brush: an ordered 4×4 Bayer pattern</span></button>
+      <button class="tool" data-tool="shade" data-icon="shade" aria-pressed="false" aria-label="Shade" aria-keyshortcuts="S" data-key="S"><span class="tip">Shade: steps each pixel to the next palette colour; right-click goes back</span></button>
     </div>
     <span class="sep" aria-hidden="true"></span>
-    <button class="rail-btn" id="undo" data-icon="undo" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
-    <button class="rail-btn" id="redo" data-icon="redo" aria-label="Redo" aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z"><span class="tip">Redo</span></button>
-    <button class="rail-btn" id="gridBtn" data-icon="grid" aria-label="Grid lines" aria-pressed="true" aria-keyshortcuts="#"><span class="tip">Grid lines (#)</span></button>
+    <button class="rail-btn" id="undo" data-icon="undo" data-key="⌘Z" aria-label="Undo my last edit" aria-keyshortcuts="Meta+Z Control+Z"><span class="tip">Undo my last edit</span></button>
+    <button class="rail-btn" id="redo" data-icon="redo" data-key="⇧⌘Z" aria-label="Redo" aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z"><span class="tip">Redo</span></button>
+    <button class="rail-btn" id="gridBtn" data-icon="grid" aria-label="Grid lines" aria-pressed="true" aria-keyshortcuts="#" data-key="#"><span class="tip">Grid lines</span></button>
     <span class="sep" aria-hidden="true"></span>
     <div role="group" aria-label="Check views" style="display:contents">
-      <button class="rail-btn" id="flipBtn" data-icon="flip" aria-label="Flip the view left to right" aria-pressed="false" aria-keyshortcuts="F"><span class="tip">Flip the view, not the pixels (F)</span></button>
-      <button class="rail-btn" id="greyBtn" data-icon="grey" aria-label="Greyscale view" aria-pressed="false" aria-keyshortcuts="V"><span class="tip">Greyscale: check values (V)</span></button>
-      <button class="rail-btn" id="squintBtn" data-icon="squint" aria-label="Squint: blur the view" aria-pressed="false" aria-keyshortcuts="Q"><span class="tip">Squint: blur to catch banding (Q)</span></button>
+      <button class="rail-btn" id="flipBtn" data-icon="flip" aria-label="Flip the view left to right" aria-pressed="false" aria-keyshortcuts="F" data-key="F"><span class="tip">Flip the view, not the pixels</span></button>
+      <button class="rail-btn" id="greyBtn" data-icon="grey" aria-label="Greyscale view" aria-pressed="false" aria-keyshortcuts="V" data-key="V"><span class="tip">Greyscale: check values</span></button>
+      <button class="rail-btn" id="squintBtn" data-icon="squint" aria-label="Squint: blur the view" aria-pressed="false" aria-keyshortcuts="Q" data-key="Q"><span class="tip">Squint: blur to catch banding</span></button>
     </div>
   </nav>
 
@@ -3000,18 +3000,21 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   // One tooltip, fixed beside the rail: tips inside the rail used to widen it (scrollWidth 205 against 51)
   // and would be clipped now that a short window lets the rail scroll.
   {
-    const tip = $('tipFloat'); let t = null;
+    // the first tooltip waits a moment; moving along the rail then shows each neighbour's at once
+    const tip = $('tipFloat'); let t = null, warm = false, cool = null;
     const show = (b, delay) => {
       clearTimeout(t);
       t = setTimeout(() => {
         const text = b.querySelector('.tip')?.textContent; if (!text || matchMedia('(max-width: 960px)').matches) return;
         const r = b.getBoundingClientRect(); tip.textContent = text;
+        if (b.dataset.key) tip.appendChild(Object.assign(document.createElement('kbd'), { textContent: b.dataset.key }));
+        warm = true;
         tip.style.left = r.right + 8 + 'px'; tip.style.top = r.top + r.height / 2 + 'px'; tip.classList.add('on');
       }, delay);
     };
-    const hide = () => { clearTimeout(t); tip.classList.remove('on'); };
+    const hide = () => { clearTimeout(t); tip.classList.remove('on'); clearTimeout(cool); cool = setTimeout(() => { warm = false; }, 500); };
     for (const b of document.querySelectorAll('.rail .tool, .rail .rail-btn')) {
-      b.addEventListener('pointerenter', () => show(b, 250));
+      b.addEventListener('pointerenter', () => { clearTimeout(cool); show(b, warm ? 0 : 350); });
       b.addEventListener('pointerleave', hide);
       b.addEventListener('focus', () => { if (b.matches(':focus-visible')) show(b, 0); });
       b.addEventListener('blur', hide);
