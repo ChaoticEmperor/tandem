@@ -333,12 +333,16 @@ const ops = {
   fill(doc, b, target) {
     const { x, y } = b, w = new Map();
     if (!inBounds(doc, x, y)) throw httpError(400, 'The fill point is outside the canvas.');
-    const dz = b.dither ? ditherSpec(doc, b.dither) : null, s = dz ? null : slotOf(doc, b.color ?? b.colour);
+    const pt = b.pattern ? patternSpec(doc, b.pattern) : null;
+    const dz = !pt && b.dither ? ditherSpec(doc, b.dither) : null, s = dz || pt ? null : slotOf(doc, b.color ?? b.colour);
     const src = celOf(doc, target.frame, target.layer, false) || new Array(doc.width * doc.height).fill(EMPTY);
     const W = doc.width;
-    if (!dz && src[y * W + x] === s) return w;
-    for (const i of fillRegion(src, W, x, y, b.mode))
-      w.set(i, dz ? (colour.ditherOn(dz.m, i % W, Math.floor(i / W), dz.level) ? dz.b : dz.a) : s);
+    if (!dz && !pt && src[y * W + x] === s) return w;
+    for (const i of fillRegion(src, W, x, y, b.mode)) {
+      const px = i % W, py = Math.floor(i / W);
+      if (pt) { const v = pt.at(px, py); if (v !== KEEP) w.set(i, v); continue; }
+      w.set(i, dz ? (colour.ditherOn(dz.m, px, py, dz.level) ? dz.b : dz.a) : s);
+    }
     return w;
   },
   // A dithered gradient across a box: {x, y, w, h, a, b (or colors: [...]), direction, matrix, only}.
@@ -411,6 +415,54 @@ function fillRegion(src, W, x, y, mode) {
     }
   }
   return out;
+}
+// {cells: [[0, 1], [1, 0]] or ["01", "10"], colors: [a, b, ...]} -> a tile anchored at the canvas
+// origin (so neighbouring fills line up). A cell value picks a colour from colors; null, -1 or "."
+// leaves that pixel alone, and so does a colour given as "keep". A colour may be null to clear.
+const KEEP = -2, MAX_TILE = 32, MAX_PATTERN_COLOURS = 16;
+// The built-in tiles (the page offers the same ones): 1 is colors[1], 0 is colors[0].
+const PATTERNS = {
+  checker: ['01', '10'], 25: ['10', '00'], 'lines-h': ['1', '0'], 'lines-v': ['10'],
+  diagonal: ['1000', '0100', '0010', '0001'], dots: ['1000', '0000', '0010', '0000'], crosshatch: ['1001', '0110', '0110', '1001'],
+};
+function patternSpec(doc, p) {
+  const how = `pattern needs {cells: rows of colour indexes (e.g. [[0, 1], [1, 0]] or ["01", "10"]), colors: [a, b, ...]}, or {name: ${Object.keys(PATTERNS).join(' | ')}, colors: [a, b]}`;
+  if (p && typeof p === 'object' && p.name !== undefined && p.cells === undefined) {
+    if (!PATTERNS[p.name]) throw httpError(400, `No built-in pattern "${p.name}": ${Object.keys(PATTERNS).join(', ')}.`);
+    p = { ...p, cells: PATTERNS[p.name] };
+  }
+  if (!p || typeof p !== 'object' || !Array.isArray(p.cells) || !Array.isArray(p.colors)) throw httpError(400, how + '.');
+  if (!p.colors.length || p.colors.length > MAX_PATTERN_COLOURS) throw httpError(400, `pattern colors is a list of 1 to ${MAX_PATTERN_COLOURS} colours.`);
+  const slots = p.colors.map(c => (c === 'keep' ? KEEP : slotOf(doc, c)));
+  const rows = p.cells.map(r => (typeof r === 'string' ? [...r].map(ch => (ch === '.' ? null : /^[0-9]$/.test(ch) ? Number(ch) : ch)) : r));
+  const h = rows.length, w = h ? (Array.isArray(rows[0]) ? rows[0].length : 0) : 0;
+  if (!h || !w || h > MAX_TILE || w > MAX_TILE) throw httpError(400, `pattern cells is 1 to ${MAX_TILE} rows of 1 to ${MAX_TILE} cells.`);
+  for (const r of rows) {
+    if (!Array.isArray(r) || r.length !== w) throw httpError(400, 'Every row of pattern cells has the same length.');
+    for (const v of r) if (!(v === null || v === -1 || (Number.isInteger(v) && v >= 0 && v < slots.length)))
+      throw httpError(400, `pattern cell ${JSON.stringify(v)} is not a colour index: use 0 to ${slots.length - 1}, or null / "." to leave the pixel alone.`);
+  }
+  return { w, h, at: (x, y) => { const v = rows[y % h][x % w]; return v === null || v === -1 ? KEEP : slots[v]; } };
+}
+// onlyOver: a slot, "#hex" already in the palette, or "empty": paint changes only pixels of the
+// target layer that have that colour now. Used by every paint route, like a colour mask.
+function onlyOverSlot(doc, v) {
+  if (typeof v === 'number') {
+    if (!Number.isInteger(v) || v < -1 || v >= doc.palette.length) throw httpError(400, `onlyOver: palette slot ${v} does not exist (the palette has ${doc.palette.length}).`);
+    return v;
+  }
+  if (v === 'empty' || v === 'none' || v === 'transparent') return EMPTY;
+  const hex = color(v);
+  const i = hex === null ? EMPTY : doc.palette.indexOf(hex);
+  if (i < 0 && hex !== null) throw httpError(400, `onlyOver: ${hex} is not in the palette, so no pixel has it. Give a palette slot, a palette colour, or "empty".`);
+  return i;
+}
+function paintOp(doc, b, target, fn) {
+  if (b.onlyOver === undefined || b.onlyOver === null) return fn(doc, b, target);
+  const want = onlyOverSlot(doc, b.onlyOver), writes = fn(doc, b, target); // checked first, so a bad mask paints nothing
+  const cel = celOf(doc, target.frame, target.layer, false);
+  for (const i of [...writes.keys()]) if ((cel ? cel[i] : EMPTY) !== want) writes.delete(i);
+  return writes;
 }
 // {a, b, level, matrix} -> slots and a Bayer matrix; level runs 0..matrix² (16 for the 4x4).
 function ditherSpec(doc, d) {
@@ -1248,14 +1300,14 @@ async function docRoute(req, res, url, doc, route) {
         const fn = ops[o.op];
         if (!fn) throw httpError(400, `batch op ${n}: "${o.op}" is not a paint op (pixels, rows, rect, line, ellipse, fill, gradient). Ops before it were applied.`);
         const t = resolveTarget(doc, o, author);
-        results.push(commit(doc, author, t, fn(doc, o, t), o.op));
+        results.push(commit(doc, author, t, paintOp(doc, o, t, fn), o.op));
       }
       return send(res, 200, { ok: true, results });
     }
     if (ops[route]) {
       const target = resolveTarget(doc, b, author);
       const label = route === 'pixels' && ['stroke', 'shade', 'move'].includes(b.label) ? b.label : route;
-      return send(res, 200, { ok: true, ...commit(doc, author, target, ops[route](doc, b, target), label) });
+      return send(res, 200, { ok: true, ...commit(doc, author, target, paintOp(doc, b, target, ops[route]), label) });
     }
   }
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
