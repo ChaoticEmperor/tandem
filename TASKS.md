@@ -58,7 +58,7 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Undo and redo history survives a restart (side file per sprite); every sprite saved on shutdown
 - [x] Access token for LAN sharing (this machine always allowed); launchd service scripts
 - [x] Projects that group sprites and maps (data/projects.json, a `project` field per file, absent = Unsorted): switcher, manage and move dialogs in the page, `/api/projects`, `tandem projects` / `tandem project`, `tandem_projects`; deleting a project never deletes a sprite
-- [ ] Touch support pass; large maps in chunks and tilemaps (moved to phase 7)
+- [x] Large maps in chunks and tile maps (touch support dropped: not needed)
 
 ## From the 2026-11-26 study agents (reference and compare)
 - [x] `compare?cell=WxH&index=` so a frame is measured against its cell of a reference sheet, not the whole sheet
@@ -67,7 +67,7 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Treat an opaque white or key-green backdrop on a reference as transparent, or warn; detect an enlarged reference (every pixel a k×k block) and measure it at 1×
 - [x] Numbered pixel-grid rulers in the reference trace overlay (the biggest single help in the fox copy: 23% to 100%)
 - [x] darkShare threshold: luminance 0.12 misses near-black ink such as #32222e (0.157), so a sprite drawn in it reports 0% dark
-- [ ] Re-measure the skill's darkShare targets with the new rule (black-outlined characters in ordinary colours are unchanged; dark-clothed ones rise 7–33 points; tinted-ink art goes from 0% to 20–33%)
+- [x] Re-measure the skill's darkShare targets with the new rule (black-outlined characters in ordinary colours are unchanged; dark-clothed ones rise 7–33 points; tinted-ink art goes from 0% to 20–33%)
 - [x] Dark threshold from the art itself (the colours on the silhouette's edge) or `dark=` on compare as on lint: tinted outlines (#2c1d35 at 0.133) go uncounted, so compare called a 50–62% dark reference "12% dark"
 - [x] Compare notes should not assume like for like (a hands-and-bat overlay against a whole body gave "keep within 5% of its height")
 - [x] Tag a reference measure-only (licence group B/C), so import refuses it (bytes or decoded pixels); `measureOnly` in `/api/refs`
