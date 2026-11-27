@@ -529,3 +529,16 @@ test('frames: a copy of frame 6 of 10 lands as frame 7, and move reorders', asyn
   ids = (await get('/api/d/ten/canvas')).frames.map(f => f.id);
   assert.equal(ids[0], c.frames[6].id); assert.deepEqual(ids.slice(1), before);
 });
+
+test('dark: a full-bleed tile has no outline family, so its base colour is not counted dark', async () => {
+  const m = require('../lib/measure');
+  const W = 8, H = 8, rgba = new Uint8Array(W * H * 4);
+  for (let i = 0; i < W * H; i++) { const grout = i % W === 0 || i < W; const c = grout ? [0x40, 0x40, 0x44] : [0x7c, 0x7c, 0x80]; rgba.set([...c, 255], i * 4); }
+  const r = m.darkRule(rgba, W, H);
+  assert.equal(r.rule.outline, null);
+  assert.equal(r.dark.has(0x7c7c80), false);
+  // a cut-out figure still finds its outline colour
+  const f = new Uint8Array(W * H * 4);
+  for (let y = 1; y < 7; y++) for (let x = 1; x < 7; x++) f.set([...(x === 1 || y === 1 || x === 6 || y === 6 ? [0x32, 0x22, 0x2e] : [0xe5, 0x63, 0x35]), 255], (y * W + x) * 4);
+  assert.equal(m.darkRule(f, W, H).rule.outline, '#32222e');
+});
