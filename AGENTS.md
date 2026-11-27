@@ -220,7 +220,22 @@ layer on import) and a `group`: tiles in one group are **variants** of each othe
 | `GET /api/tilesets/<sprite>/tiles.png` + `tiles.json` | Every tile in one atlas, 16 wide (`?columns=`), and where each one is |
 
 Per map: `/api/m/<id>/<route>`. A **tile** in a body is its index, its character, its name, or `null` to
-erase. Paint calls take `"layer"` (index, id or name; default the top tiles layer); a locked layer
+erase.
+
+**Turned tiles:** a placed tile can be flipped or rotated, per cell. `cells`, `rect` and `fill` take
+`"transform"` (and a `cells` item a 4th element, `[x, y, tile, "r90"]`): `r90`, `r180`, `r270` (clockwise),
+`h` (mirror left-right), `v` (upside down), `t`, `none`, or several words applied in turn (`"r90 h"`), or the
+number 0-7. Quarter turns need square tiles. In `chunks` (and `op` events) a cell's value is
+`tile | xf << 24` with `xf` = 1 mirror, 2 upside down, 4 swap x and y, the same bits as Godot 4's flip/transpose
+flags: `value & 0xFFFFFF` is the tile, `value >>> 24` its transform. A plain cell is just its index. `fill`
+treats a turned tile as the same tile. The text views and the REDLINE file show the character only (`map.txt`
+says how many cells in view are turned); `map.png` and the Godot scene show the turn.
+
+**Tiles follow the tileset's frames.** A tile index counts frames (or grid cells, frame after frame), so when
+the tileset sprite's frames are moved, added or deleted, every map using it is renumbered so each cell keeps
+its frame, and the tile names, characters and flags follow too. A deleted frame's cells are emptied (said in
+the map's activity); an undo that brings the frame back brings them back where nothing was painted since.
+Clients get a `reset` with `refetch: true`: drop the cells you hold and fetch `chunks` again. Paint calls take `"layer"` (index, id or name; default the top tiles layer); a locked layer
 refuses edits (409). Each call is **one undo step**.
 
 | GET | Returns |
@@ -242,11 +257,12 @@ refuses edits (409). Each call is **one undo step**.
 | `fill` | `{"x", "y", "tile", "mode"?: "all"}`: touching cells of the same tile on that layer (4-way), or every one |
 | `rows` | `{"x", "y", "rows": ["#..#", ...], "legend"?}`: characters as `map.txt` prints them. `' '` leaves a cell alone, `'_'` empties it; unknown characters are refused and nothing is painted. On an objects layer, stamp characters place markers. **`"layer": "auto"`** puts each character on its own layer: `solid` tiles on the walls layer, other tiles on the floor layer (clearing the other tiles layers there), stamp characters as markers standing on the `.` tile, `'_'` empties every layer |
 | `move` | `{"x", "y", "w", "h", "dx", "dy", "copy"?: true, "layer"?}`: moves (or copies) a block of cells, with its markers, on every visible layer or the one named |
+| `turn` | `{"x", "y", "w"?, "h"?, "transform", "layer"?}`: turns or flips the tiles already placed in the block (default one cell), each on top of its own turn; `layer: "all"` for every visible tiles layer. One undo step |
 | `markers` | `{"add": {"x", "y", "kind", "name"?, "char"?, "props"?}}` or `{"add": {"x", "y", "stamp": "P"}}`, `{"move": {"id", "x", "y"}}`, `{"set": {"id", ...}}`, `{"remove": id}` or `{"remove": {"x", "y"}}`. Add and remove take lists. Kinds: `spawn`, `enemy`, `pickup`, `door`, `prop`, `exit`, `trigger`, `other` (or your own word) |
 | `stamps` | `{"add": {"char", "kind", "name"}}`, `{"remove": char}`, `{"preset": "redline"}`: the map's marker presets, each with a character for `rows` and ASCII import. Not undo steps |
 | `layers` | `{"add": {"name", "kind": "tiles" \| "objects", "above"?}}`, `{"set": {"id", "name"?, "visible"?, "locked"?}}`, `{"move": {"id", "to"}}`, `{"remove": l}`. Not undo steps |
 | `tiles` | The same as `POST /api/tilesets/<its tileset>` |
-| `settings` | `{"name"?, "tileset"?, "width"?, "height"?}`: a new tileset must have the same tile size; a resize keeps what fits and clears the undo history |
+| `settings` | `{"name"?, "tileset"?, "width"?, "height"?}`: a new tileset must have the same tile size (cells keep their numbers, so tile 3 shows the new set's tile 3); a resize keeps what fits and clears the undo history |
 | `import` | `{"ascii", "x"?, "y"?}`: an ASCII map painted over this one, as `rows` with `layer: "auto"` |
 | `undo` / `redo` | `{}`: your own last map edit. Cells and markers someone else changed since are left alone |
 | `presence` | `{"x", "y"}` shows your cursor on the map |
@@ -272,6 +288,7 @@ bin/tandem map read --region 0,0,40,20
 bin/tandem map rect 2 2 10 6 '#' --outline --layer walls
 bin/tandem map fill 5 5 . --layer floor --vary
 bin/tandem map marker add 6 4 P; bin/tandem map marker add 9 4 enemy --name guard
+bin/tandem map set 3 3 '#' --turn r90; bin/tandem map turn 2 2 4 4 h   # paint turned; turn what is there
 bin/tandem map export redline floor1.txt
 ```
 

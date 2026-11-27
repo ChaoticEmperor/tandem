@@ -14,6 +14,8 @@
     ...T.ICONS,
     dice: ['.##########.', '#..........#', '#.##....##.#', '#.##....##.#', '#..........#', '#....##....#', '#....##....#', '#..........#', '#.##....##.#', '#.##....##.#', '#..........#', '.##########.'],
     marker: ['....####....', '...#....#...', '..#..##..#..', '..#.####.#..', '..#..##..#..', '...#....#...', '...#....#...', '....#..#....', '....#..#....', '.....##.....', '.....##.....', '............'],
+    turnr: ['....####.#..', '..##....###.', '.#......####', '.#..........', '#...........', '#...........', '#...........', '#..........#', '.#........#.', '.#........#.', '..##....##..', '....####....'],
+    turnl: ['..#.####....', '.###....##..', '####......#.', '..........#.', '...........#', '...........#', '...........#', '#..........#', '.#........#.', '.#........#.', '..##....##..', '....####....'],
     tiles: ['#####.######', '#...#.#....#', '#...#.#....#', '#####.######', '............', '#####.######', '#...#.#....#', '#...#.#....#', '#####.######', '............', '............', '............'],
   };
   const icon = name => T.iconSvg(ICONS[name]);
@@ -25,6 +27,20 @@
   let atlas = null;                               // {img, cols, tileW, tileH, count, src}
   let tool = store.get('tandem.map.tool') || 'paint';
   let brush = { type: 'tile', index: 0 };
+  // A cell is tile | xf << 24: xf = 1 mirror left-right, 2 upside down, 4 swap x and y (lib/maps.js).
+  // bxf is the brush's transform: what new tiles are painted with. Z turns it, X and Y flip it.
+  let bxf = 0, renamingLayer = null;
+  const TILE = v => (v === EMPTY ? EMPTY : v & 0xffffff), XF = v => (v === EMPTY ? 0 : (v >>> 24) & 7);
+  const withXf = (t, xf) => (t === EMPTY || !xf ? t : t | (xf << 24));
+  const xfSrc = (xf, x, y, w, h) => { const a = xf & 1 ? w - 1 - x : x, b = xf & 2 ? h - 1 - y : y; return xf & 4 ? [b, a] : [a, b]; };
+  function xfThen(first, then) { // first, then `then` on top (as lib/maps.js works it out)
+    const at = (xf, x, y) => xfSrc(xf, x, y, 3, 3);
+    for (let c = 0; c < 8; c++) { let ok = true; for (let y = 0; y < 3 && ok; y++) for (let x = 0; x < 3 && ok; x++) { const [ax, ay] = at(then, x, y), w = at(first, ax, ay), g = at(c, x, y); ok = w[0] === g[0] && w[1] === g[1]; } if (ok) return c; }
+    return 0;
+  }
+  const XF_R90 = 5, XF_R270 = 6, XF_H = 1, XF_V = 2;
+  const xfWords = xf => ['', 'mirrored', 'upside down', 'turned 180°', 'flipped on its diagonal', 'turned 90° clockwise', 'turned 90° anticlockwise', 'turned 90° and mirrored'][xf];
+  const squareTiles = () => !map || !map.tiles || map.tiles.tileW === map.tiles.tileH;
   let curLayer = null, vary = store.get('tandem.map.vary') === '1', grid = store.get('tandem.map.grid') !== '0';
   let view = { z: 1, ox: 0, oy: 0 };              // z: screen px per tile pixel; ox, oy: map pixels at the canvas's top left
   let hover = null, kcur = null, kanchor = null, drag = null, sel = null, people = [], minimapImg = null, spaceDown = false;
@@ -79,6 +95,16 @@
       .mmarkers .empty { display: block; color: var(--muted); }
       .layer .kind { grid-column: 3; font-size: 10px; color: var(--muted); padding: 0 6px 2px; margin-top: -4px; }
       #mMini { display: block; width: 100%; image-rendering: pixelated; border-radius: var(--r-s); background: #1f3d35; cursor: pointer; touch-action: none; }
+      .mturn { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; margin: 6px 0 4px; }
+      .mturn .icon-btn svg { width: 14px; height: 14px; shape-rendering: crispEdges; }
+      .mturn .icon-btn:disabled { opacity: .35; }
+      .mturn .st { flex: 1 1 auto; min-width: 0; font-size: var(--t-xs); color: var(--muted); padding-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .mturn .chip:disabled { opacity: .45; }
+      #mSelThumb { transition: transform .12s; }
+      .mts-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; margin-top: 8px; }
+      .mts-form label { grid-column: 1 / -1; font-size: var(--t-s); font-weight: 600; }
+      .mts-form select { min-width: 0; width: 100%; }
+      .layer input.rn { grid-column: 3; min-width: 0; width: 100%; min-height: 26px; font: inherit; font-weight: 600; padding: 2px 6px; }
       .mapinfo { font-size: var(--t-xs); color: var(--muted); margin: 0; font-variant-numeric: tabular-nums; }
       #mapMain .opts .seg { gap: 6px; }
     `;
@@ -108,6 +134,14 @@
       <summary>Tiles <span class="count" id="mTileCount"></span></summary>
       <div class="body">
         <div class="mtiles" id="mTiles" role="group" aria-label="Tiles: arrow keys move, Enter picks"></div>
+        <div class="mturn" role="group" aria-label="Turn the tile">
+          <button class="icon-btn" type="button" id="mTurnL" aria-keyshortcuts="Shift+Z" aria-label="Turn anticlockwise" title="Turn anticlockwise (Shift+Z). With a selection, turns its tiles">${icon('turnl')}</button>
+          <button class="icon-btn" type="button" id="mTurnR" aria-keyshortcuts="Z" aria-label="Turn clockwise" title="Turn clockwise (Z). With a selection, turns its tiles">${icon('turnr')}</button>
+          <button class="icon-btn" type="button" id="mFlipH" aria-keyshortcuts="X" aria-label="Mirror left and right" title="Mirror left and right (X). With a selection, mirrors its tiles">${icon('mirrorx')}</button>
+          <button class="icon-btn" type="button" id="mFlipV" aria-keyshortcuts="Y" aria-label="Flip upside down" title="Flip upside down (Y). With a selection, flips its tiles">${icon('mirrory')}</button>
+          <span class="st" id="mTurnState" aria-live="polite"></span>
+          <button class="chip" type="button" id="mTurnReset" title="Paint new tiles as they are drawn">Reset</button>
+        </div>
         <div class="mtile-sel" id="mTileSel" aria-live="polite"><span class="mtile" id="mSelThumb" aria-hidden="true"></span><div style="min-width:0"><div class="nm" id="mSelName"></div><div class="meta" id="mSelMeta"></div></div></div>
         <details class="sub" id="mTileEdit">
           <summary>What this tile is</summary>
@@ -143,6 +177,12 @@
       <summary>Map</summary>
       <div class="body">
         <p class="mapinfo" id="mInfo"></p>
+        <form class="mts-form" id="mTsForm">
+          <label for="mTsPick">Tileset</label>
+          <select id="mTsPick" aria-describedby="mTsHint"></select>
+          <button class="btn" type="submit" id="mTsUse">Use</button>
+          <p class="hint full" id="mTsHint" style="grid-column:1/-1">Another sprite with the same tile size. Cells keep their tile numbers, so tile 3 shows the new set's tile 3.</p>
+        </form>
         <form class="mform" id="mSizeForm">
           <label for="mW">Width</label><input type="number" id="mW" min="1" max="1024" inputmode="numeric">
           <label for="mH">Height</label><input type="number" id="mH" min="1" max="1024" inputmode="numeric">
@@ -171,6 +211,8 @@
   <div class="stage">
     <div class="opts" id="mOpts" role="group" aria-label="Tool options">
       <span class="seg" id="mSelActs" hidden>
+        <button class="chip" type="button" id="mSelTurn" aria-keyshortcuts="Z" title="Turn the tiles in the selection clockwise, on this layer (Z; Shift+Z the other way)">Turn</button>
+        <button class="chip" type="button" id="mSelFlip" aria-keyshortcuts="X" title="Mirror the tiles in the selection left and right, on this layer (X; Y flips upside down)">Mirror</button>
         <button class="chip danger-quiet" type="button" id="mSelDel" aria-keyshortcuts="Delete" title="Empty every layer in the selection (Delete)">Delete</button>
         <span class="vsep" aria-hidden="true"></span>
         <button class="btn primary sel-done" type="button" id="mSelDone" aria-keyshortcuts="Escape" title="Drop the selection (Escape)">Done</button>
@@ -179,7 +221,7 @@
     </div>
     <div class="mat map-mat" id="mMat">
       <canvas id="mCv" tabindex="0" role="application" aria-roledescription="tile map" aria-describedby="mHelp"></canvas>
-      <p class="vh" id="mHelp">Arrow keys move the cell cursor, Shift with an arrow moves 8 cells. Space or Enter uses the current tool there; for Box and Select press Space at each corner. Escape cancels. Plus and minus zoom, 0 fits the map. Scroll or drag with Space held to pan.</p>
+      <p class="vh" id="mHelp">Arrow keys move the cell cursor, Shift with an arrow moves 8 cells. Space or Enter uses the current tool there; for Box and Select press Space at each corner. Escape cancels. Z turns the tile clockwise (Shift+Z the other way), X mirrors it, Y flips it upside down: the brush, or the tiles in a selection. Plus and minus zoom, 0 fits the map. Scroll or drag with Space held to pan.</p>
     </div>
     <div class="zoombox" role="group" aria-label="Zoom">
       <button id="mZoomOut" aria-label="Zoom out" aria-keyshortcuts="-" title="Zoom out (−, or ⌘ scroll)">−</button>
@@ -297,8 +339,9 @@
     if (!map.layers.some(l => l.id === curLayer)) curLayer = (map.layers.find(l => l.kind === 'tiles' && /floor|ground/i.test(l.name)) || map.layers[0]).id;
     if (brush.type === 'tile' && map.tiles && brush.index >= map.tiles.count) brush = { type: 'tile', index: 0 };
     if (brush.type === 'stamp' && !map.stamps.some(st => st.char === brush.char)) brush = { type: 'tile', index: 0 };
-    if (resized) { chunks = new Map(); loading = new Map(); }
+    if (resized || s.refetch) { chunks = new Map(); loading = new Map(); } // refetch: the server renumbered cells (the tileset's frames moved)
     if (tsChanged) loadAtlas(true);
+    if ((bxf & 4) && !squareTiles()) bxf = 0;
     renderAll();
     if (switched) { if (!restoreView()) fit(); }
     else if (resized) clampView();
@@ -385,7 +428,7 @@
   // ---- tiles atlas ----
   function loadAtlas(force) {
     if (!map || !map.tileset || !map.tiles) { atlas = null; return; }
-    const src = `${base()}/tiles.png?v=${map.tiles.version}-${map.tiles.count}`;
+    const src = `${base()}/tiles.png?v=${encodeURIComponent(map.tileset)}-${map.tiles.version}-${map.tiles.count}`;
     if (!force && atlas && atlas.src === src) return;
     const img = new Image();
     img.onload = () => { atlas = { img, src, cols: Math.max(1, Math.min(map.tiles.count || 1, 16)), tileW: map.tiles.tileW, tileH: map.tiles.tileH }; renderTiles(); draw(); };
@@ -395,7 +438,7 @@
   // a tile of the atlas as a button's background, in percentages so it fits whatever size the button is
   function thumbStyle(el, i) {
     if (!map.tiles) return;
-    const n = map.tiles.count || 1, cols = Math.max(1, Math.min(n, 16)), rows = Math.max(1, Math.ceil(n / cols)), src = `${base()}/tiles.png?v=${map.tiles.version}-${map.tiles.count}`;
+    const n = map.tiles.count || 1, cols = Math.max(1, Math.min(n, 16)), rows = Math.max(1, Math.ceil(n / cols)), src = `${base()}/tiles.png?v=${encodeURIComponent(map.tileset)}-${map.tiles.version}-${map.tiles.count}`;
     const col = i % cols, row = Math.floor(i / cols);
     el.style.backgroundImage = `url("${src}")`;
     el.style.backgroundSize = `${cols * 100}% ${rows * 100}%`;
@@ -403,7 +446,7 @@
   }
 
   // ---- panels ----
-  function renderAll() { renderTiles(); renderStamps(); renderMarkers(); renderLayers(); renderInfo(); markTools(); }
+  function renderAll() { renderTiles(); renderStamps(); renderMarkers(); renderLayers(); renderInfo(); markTools(); renderTurn(); }
   function renderTiles() {
     const box = $('mTiles'); if (!box || !map) return;
     box.innerHTML = '';
@@ -488,13 +531,32 @@
       li.append(
         ico(l.visible !== false ? T.EYE : T.EYE_OFF, l.visible !== false, `${l.visible !== false ? 'Hide' : 'Show'} layer ${l.name}`, () => api('layers', { set: { id: l.id, visible: l.visible === false } })),
         ico(l.locked ? T.LOCK : T.UNLOCK, !!l.locked, `${l.locked ? 'Unlock' : 'Lock'} layer ${l.name}`, () => api('layers', { set: { id: l.id, locked: !l.locked } })));
-      const nm = document.createElement('button'); nm.type = 'button'; nm.className = 'nm'; nm.textContent = l.name;
-      nm.setAttribute('aria-pressed', l.id === curLayer); nm.setAttribute('aria-label', `Paint on ${l.name} (${l.kind})`);
-      nm.title = `${l.name}: double-click or F2 to rename`; nm.setAttribute('aria-keyshortcuts', 'F2');
-      nm.onclick = () => { curLayer = l.id; renderLayers(); markTools(); draw(); };
-      const rename = () => { const v = prompt('Layer name', l.name); if (v && v.trim()) api('layers', { set: { id: l.id, name: v.trim() } }); };
-      nm.ondblclick = rename; nm.onkeydown = e => { if (e.key === 'F2') { e.preventDefault(); rename(); } };
-      li.appendChild(nm);
+      if (renamingLayer === l.id) { // inline rename: Enter or leaving the field saves, Escape keeps the old name
+        const inp = document.createElement('input'); inp.type = 'text'; inp.className = 'rn'; inp.value = l.name; inp.maxLength = 40; inp.spellcheck = false; inp.autocomplete = 'off';
+        inp.setAttribute('aria-label', `New name for layer ${l.name}`);
+        let done = false;
+        const finish = async keep => {
+          if (done) return; done = true; renamingLayer = null;
+          const name = inp.value.trim();
+          if (keep && name && name !== l.name) { const j = await api('layers', { set: { id: l.id, name } }); if (j) { l.name = name; T.note(`Layer renamed to “${name}”.`); } }
+          renderLayers(); $('mLayerList').querySelector(`[data-lid="${l.id}"]`)?.focus();
+        };
+        inp.addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+        });
+        inp.addEventListener('blur', () => finish(true));
+        li.appendChild(inp);
+        setTimeout(() => { inp.focus(); inp.select(); });
+      } else {
+        const nm = document.createElement('button'); nm.type = 'button'; nm.className = 'nm'; nm.textContent = l.name; nm.dataset.lid = l.id;
+        nm.setAttribute('aria-pressed', l.id === curLayer); nm.setAttribute('aria-label', `Paint on ${l.name} (${l.kind})`);
+        nm.title = `${l.name}: double-click or F2 to rename`; nm.setAttribute('aria-keyshortcuts', 'F2');
+        nm.onclick = () => { curLayer = l.id; renderLayers(); markTools(); draw(); };
+        const rename = () => { renamingLayer = l.id; renderLayers(); };
+        nm.ondblclick = rename; nm.onkeydown = e => { if (e.key === 'F2') { e.preventDefault(); rename(); } };
+        li.appendChild(nm);
+      }
       const k = document.createElement('span'); k.className = 'kind'; k.textContent = l.kind === 'objects' ? 'objects: tiles and markers' : 'tiles'; li.appendChild(k);
       ul.appendChild(li);
     }
@@ -506,11 +568,21 @@
     if (!map) return;
     const ts = map.tiles;
     $('mInfo').textContent = `${map.width}×${map.height} cells${ts ? `, ${ts.tileW}×${ts.tileH} px tiles from “${ts.name}” (${ts.count})` : ', no tileset'} · ${(map.width * (map.tileW || 0))}×${(map.height * (map.tileH || 0))} px`;
+    fillTsPick();
     if (document.activeElement !== $('mW')) $('mW').value = map.width;
     if (document.activeElement !== $('mH')) $('mH').value = map.height;
     $('mExpPng').href = `${base()}/map.png?download${map.width * (map.tileW || 8) > 4096 || map.height * (map.tileH || 8) > 4096 ? '&tile=4' : ''}`;
     $('mExpTxt').href = `${base()}/redline.txt?download`;
     godotLinks();
+  }
+  function fillTsPick() {
+    const pickEl = $('mTsPick'); if (!pickEl || document.activeElement === pickEl) return;
+    pickEl.innerHTML = '';
+    const list = [...T.sprites()].sort((a, b) => a.name.localeCompare(b.name));
+    if (!map.tileset) pickEl.add(new Option('None yet', ''));
+    for (const d of list) pickEl.add(new Option(`${d.name} (${d.width}×${d.height}, ${d.frames} frame${d.frames === 1 ? '' : 's'})${d.id === map.tileset ? ', in use' : ''}`, d.id));
+    pickEl.value = map.tileset || '';
+    $('mTsUse').disabled = true;
   }
   function godotLinks() {
     const dir = `res://${($('mGodotRes').value || '').trim().replace(/^res:\/\//, '').replace(/^\/+|\/+$/g, '')}`.replace(/\/$/, ''), id = map.id;
@@ -545,7 +617,7 @@
     brush = b;
     if (tool !== 'paint' && tool !== 'rect' && tool !== 'fill') setTool('paint');
     if (b.type === 'stamp' && (tool === 'rect' || tool === 'fill')) setTool('paint');
-    renderTiles(); renderStamps(); markTools();
+    renderTiles(); renderStamps(); markTools(); renderTurn();
     const t = b.type === 'tile' ? tileOf(b.index) : null;
     T.note(b.type === 'tile' ? `Tile ${b.index}${t && t.name ? `, ${t.name}` : ''}.` : `Marker stamp ${b.char}.`);
   }
@@ -563,7 +635,7 @@
       const m = map.markers.find(k => k.layer === l.id && k.x === x && k.y === y);
       if (m) { const ch = m.char && map.stamps.find(s => s.char === m.char) ? m.char : stampChar(m); if (ch) { setBrush({ type: 'stamp', char: ch }); return; } }
       const v = cellAt(l.id, x, y);
-      if (v !== undefined && v !== EMPTY) { curLayer = l.id; renderLayers(); setBrush({ type: 'tile', index: v }); return; }
+      if (v !== undefined && v !== EMPTY) { curLayer = l.id; renderLayers(); bxf = XF(v); setBrush({ type: 'tile', index: TILE(v) }); return; }
     }
     T.note('Nothing here to pick.');
   }
@@ -577,7 +649,7 @@
   function strokeAdd(x, y) {
     if (!inMap(x, y) || drag.cells.has(`${x},${y}`)) return;
     drag.cells.set(`${x},${y}`, [x, y]);
-    setLocal(curLayer, x, y, drag.erase ? EMPTY : brush.index);
+    setLocal(curLayer, x, y, drag.erase ? EMPTY : withXf(brush.index, bxf));
     if (drag.erase) map.markers = map.markers.filter(m => !(m.layer === curLayer && m.x === x && m.y === y));
   }
   async function strokeEnd() {
@@ -588,7 +660,7 @@
       const rows = Array.from({ length: y1 - y0 + 1 }, () => Array(x1 - x0 + 1).fill(' '));
       for (const [x, y] of cs) rows[y - y0][x - x0] = '_';
       await api('rows', { layer: curLayer, x: x0, y: y0, rows: rows.map(r => r.join('')) });
-    } else await api('cells', { layer: curLayer, cells: [...d.cells.values()].map(([x, y]) => [x, y, brush.index]), ...(vary ? { vary: true } : {}) });
+    } else await api('cells', { layer: curLayer, cells: [...d.cells.values()].map(([x, y]) => [x, y, brush.index]), ...(bxf ? { transform: bxf } : {}), ...(vary ? { vary: true } : {}) });
   }
   function placeMarker(x, y) {
     const ol = objectsLayer();
@@ -601,13 +673,13 @@
     if (tool === 'pick' || (e.altKey && tool === 'paint')) { pick(x, y); return; }
     if (tool === 'paint' && brush.type === 'stamp') { placeMarker(x, y); return; }
     if (!canPaint()) return;
-    if (tool === 'fill') { if (brush.type !== 'tile') return; api('fill', { layer: curLayer, x, y, tile: brush.index, ...(vary ? { vary: true } : {}) }); return; }
+    if (tool === 'fill') { if (brush.type !== 'tile') return; api('fill', { layer: curLayer, x, y, tile: brush.index, ...(bxf ? { transform: bxf } : {}), ...(vary ? { vary: true } : {}) }); return; }
     if (tool === 'paint' || tool === 'erase') { drag = { kind: 'stroke', erase: tool === 'erase', cells: new Map(), last: [x, y] }; strokeAdd(x, y); strokeEnd(); draw(); }
   }
   function commitRect(a, b, outline) {
     if (!canPaint() || brush.type !== 'tile') return;
     const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]), w = Math.abs(a[0] - b[0]) + 1, h = Math.abs(a[1] - b[1]) + 1;
-    api('rect', { layer: curLayer, x, y, w, h, tile: brush.index, ...(outline ? { outline: true } : {}), ...(vary ? { vary: true } : {}) });
+    api('rect', { layer: curLayer, x, y, w, h, tile: brush.index, ...(bxf ? { transform: bxf } : {}), ...(outline ? { outline: true } : {}), ...(vary ? { vary: true } : {}) });
   }
   function setSel(a, b) {
     const x = Math.max(0, Math.min(a[0], b[0])), y = Math.max(0, Math.min(a[1], b[1]));
@@ -620,6 +692,28 @@
     const j = await api('move', { x: s.x, y: s.y, w: s.w, h: s.h, dx, dy, ...(copy ? { copy: true } : {}) });
     if (j) { sel = { ...s, x: s.x + dx, y: s.y + dy }; markTools(); draw(); T.note(`${copy ? 'Copied' : 'Moved'} ${s.w}×${s.h} by ${dx}, ${dy}.`); }
   }
+  // Z / Shift+Z / X / Y: with a selection, turn the tiles placed in it (on this layer); else the brush.
+  async function turn(xf, words) {
+    if ((xf & 4) && !squareTiles()) { T.note(`These tiles are ${map.tiles.tileW}×${map.tiles.tileH}: only square tiles turn a quarter. X and Y still flip them.`, true); return; }
+    if (tool === 'select' && sel) {
+      const l = layer(); if (!l || l.kind !== 'tiles' && l.kind !== 'objects') return;
+      if (!canPaint()) return;
+      const j = await api('turn', { layer: curLayer, x: sel.x, y: sel.y, w: sel.w, h: sel.h, transform: xf });
+      if (j) T.note(j.changed ? `${words} ${j.changed} tile${j.changed === 1 ? '' : 's'} on ${l.name}. One undo step.` : `No tiles on ${l.name} in the selection to turn.`);
+      return;
+    }
+    bxf = xfThen(bxf, xf); renderTurn(); draw();
+    T.note(bxf ? `New tiles are painted ${xfWords(bxf)}.` : 'New tiles are painted as they are.');
+  }
+  function renderTurn() {
+    if (!$('mTurnState')) return;
+    $('mTurnState').textContent = bxf ? xfWords(bxf) : 'as drawn';
+    $('mTurnReset').disabled = !bxf;
+    for (const id of ['mTurnL', 'mTurnR']) $(id).disabled = !squareTiles();
+    const th = $('mSelThumb'); th.style.transform = cssXf(brush.type === 'tile' ? bxf : 0);
+  }
+  // the same transform on an element (for the chosen-tile thumbnail): flips after the swap, as drawTile
+  const cssXf = xf => (xf ? `${xf & 1 ? 'scaleX(-1) ' : ''}${xf & 2 ? 'scaleY(-1) ' : ''}${xf & 4 ? 'matrix(0, 1, 1, 0, 0, 0)' : ''}`.trim() : '');
   function deleteSel() {
     if (!sel) return;
     api('rows', { layer: 'auto', x: sel.x, y: sel.y, rows: Array.from({ length: sel.h }, () => '_'.repeat(sel.w)) });
@@ -671,6 +765,17 @@
   }
 
   // ---- drawing ----
+  // one tile of the atlas into a cell, turned by xf (see xfSrc: swap first, then the flips, in the cell)
+  function drawTile(c, v, x, y, w, h) {
+    const t = TILE(v), xf = XF(v), tw = atlas.tileW, th = atlas.tileH, sx = (t % atlas.cols) * tw, sy = Math.floor(t / atlas.cols) * th;
+    if (!xf) { c.drawImage(atlas.img, sx, sy, tw, th, x, y, w, h); return; }
+    c.save(); c.translate(x, y); c.scale(w, h);
+    if (xf & 1) { c.translate(1, 0); c.scale(-1, 1); }
+    if (xf & 2) { c.translate(0, 1); c.scale(1, -1); }
+    if (xf & 4) c.transform(0, 1, 1, 0, 0, 0);
+    c.drawImage(atlas.img, sx, sy, tw, th, 0, 0, 1, 1);
+    c.restore();
+  }
   function draw() { if (!needDraw) { needDraw = true; requestAnimationFrame(paint); } }
   function paint() {
     needDraw = false;
@@ -698,7 +803,7 @@
           for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) {
             const v = a[(y - cy * 32) * 32 + (x - cx * 32)];
             if (v === EMPTY) continue;
-            if (atlas && v < map.tiles.count) c.drawImage(atlas.img, (v % atlas.cols) * tw, Math.floor(v / atlas.cols) * th, tw, th, X(x), Y(y), sw + 0.02, shh + 0.02);
+            if (atlas && TILE(v) < map.tiles.count) drawTile(c, v, X(x), Y(y), sw + 0.02, shh + 0.02);
             else { c.fillStyle = '#ff00ff'; c.fillRect(X(x), Y(y), sw, shh); }
           }
         }
@@ -726,7 +831,7 @@
       c.strokeStyle = 'rgba(242,193,78,.25)'; c.stroke();
     }
     c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 2; c.strokeRect(X(0) - 1, Y(0) - 1, map.width * sw + 2, map.height * shh + 2);
-    const ghost = (x, y) => { if (!inMap(x, y) || brush.type !== 'tile' || !atlas) return; c.globalAlpha = 0.55; c.drawImage(atlas.img, (brush.index % atlas.cols) * tw, Math.floor(brush.index / atlas.cols) * th, tw, th, X(x), Y(y), sw, shh); c.globalAlpha = 1; };
+    const ghost = (x, y) => { if (!inMap(x, y) || brush.type !== 'tile' || !atlas) return; c.globalAlpha = 0.55; drawTile(c, withXf(brush.index, bxf), X(x), Y(y), sw, shh); c.globalAlpha = 1; };
     const box = (x, y, w, h, colour, dash) => { c.save(); c.strokeStyle = colour; c.lineWidth = 2; if (dash) c.setLineDash([6, 4]); c.strokeRect(X(x) + 1, Y(y) + 1, w * sw - 2, h * shh - 2); c.restore(); };
     // a box being dragged
     const rectFrom = drag && drag.kind === 'rect' ? [drag.a, drag.b] : kanchor && tool === 'rect' && kcur ? [kanchor, kcur] : null;
@@ -743,7 +848,7 @@
         c.globalAlpha = 0.8;
         for (const l of layers) for (let y = sel.y; y < sel.y + sel.h; y++) for (let x = sel.x; x < sel.x + sel.w; x++) {
           const v = cellAt(l.id, x, y); if (v === undefined || v === EMPTY || !atlas) continue;
-          c.drawImage(atlas.img, (v % atlas.cols) * tw, Math.floor(v / atlas.cols) * th, tw, th, X(x + dx), Y(y + dy), sw, shh);
+          drawTile(c, v, X(x + dx), Y(y + dy), sw, shh);
         }
         c.globalAlpha = 1;
       }
@@ -819,6 +924,21 @@
     $('mZoomOne').onclick = () => zoomAt(1);
     $('mSelDone').onclick = () => { sel = null; markTools(); draw(); };
     $('mSelDel').onclick = deleteSel;
+    $('mSelTurn').onclick = () => turn(XF_R90, 'Turned');
+    $('mSelFlip').onclick = () => turn(XF_H, 'Mirrored');
+    $('mTurnR').onclick = () => turn(XF_R90, 'Turned');
+    $('mTurnL').onclick = () => turn(XF_R270, 'Turned');
+    $('mFlipH').onclick = () => turn(XF_H, 'Mirrored');
+    $('mFlipV').onclick = () => turn(XF_V, 'Flipped');
+    $('mTurnReset').onclick = () => { bxf = 0; renderTurn(); draw(); T.note('New tiles are painted as they are.'); };
+    $('mTsPick').onchange = () => { $('mTsUse').disabled = !$('mTsPick').value || $('mTsPick').value === map.tileset; };
+    $('mTsForm').onsubmit = async e => {
+      e.preventDefault();
+      const id = $('mTsPick').value; if (!id || id === map.tileset) return;
+      const j = await api('settings', { tileset: id });
+      if (j) { T.note(`This map now uses the tiles of “${T.sprites().find(d => d.id === id)?.name || id}”.`); $('mTsPick').blur(); }
+      else fillTsPick();
+    };
     // tiles: roving focus, arrows move, Enter or Space picks
     $('mTiles').addEventListener('keydown', e => {
       const bs = [...$('mTiles').querySelectorAll('.mtile')], i = bs.indexOf(document.activeElement); if (i < 0) return;
@@ -995,7 +1115,7 @@
       const m = map.markers.find(k => k.layer === l.id && k.x === x && k.y === y);
       if (m) return `${m.kind}${m.name ? ' ' + m.name : ''} (${l.name})`;
       const v = cellAt(l.id, x, y);
-      if (v !== undefined && v !== EMPTY) { const t = tileOf(v); return `tile ${v}${t && t.name ? ' ' + t.name : ''} (${l.name})`; }
+      if (v !== undefined && v !== EMPTY) { const t = tileOf(TILE(v)); return `tile ${TILE(v)}${t && t.name ? ' ' + t.name : ''}${XF(v) ? `, ${xfWords(XF(v))}` : ''} (${l.name})`; }
     }
     return '';
   }
@@ -1016,6 +1136,9 @@
     const t = { b: 'paint', r: 'rect', g: 'fill', e: 'erase', i: 'pick', m: 'select' }[k];
     if (t && !e.shiftKey) { setTool(t); return; }
     if (k === 'v') $('mVary').click();
+    if (k === 'z') { e.preventDefault(); turn(e.shiftKey ? XF_R270 : XF_R90, 'Turned'); return; }
+    if (k === 'x' && !e.shiftKey) { e.preventDefault(); turn(XF_H, 'Mirrored'); return; }
+    if (k === 'y' && !e.shiftKey) { e.preventDefault(); turn(XF_V, 'Flipped'); return; }
     if (e.key === '#') $('mGrid').click();
     if (e.key === '+' || e.key === '=') zoomAt(view.z * 1.5);
     if (e.key === '-') zoomAt(view.z / 1.5);

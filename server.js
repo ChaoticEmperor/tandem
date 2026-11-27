@@ -1028,7 +1028,9 @@ function touch(doc, author, i, kind, extra = {}) {
 function sse(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
 function broadcast(doc, event, data) { for (const res of doc.clients) sse(res, event, data); }
 function broadcastAll(event, data) { for (const res of allClients) sse(res, event, data); }
-function resetAll(doc, author, why) { broadcast(doc, 'reset', { ...state(doc), author, why }); }
+// framesMoved: set once the maps are made, so a tileset's maps follow its frames when they move or go
+let framesMoved = null;
+function resetAll(doc, author, why) { broadcast(doc, 'reset', { ...state(doc), author, why }); if (framesMoved) framesMoved(doc, author); }
 setInterval(() => {
   for (const res of allClients) res.write(': ping\n\n');
   const now = Date.now();
@@ -1479,6 +1481,7 @@ const maps = require('./lib/maps').create({
     return doc;
   },
 });
+framesMoved = (doc, author) => maps.framesChanged(doc, author);
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
