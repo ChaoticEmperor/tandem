@@ -353,7 +353,11 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .add-frame:hover { border-color: var(--ink); background: #fff; color: var(--ink); }
 .add-frame:active { transform: translateY(1px); }
 .add-frame svg { width: 16px; height: 16px; shape-rendering: crispEdges; }
-.timeline .onion-t { margin-left: auto; }
+.timeline .onion-t { margin-left: auto; white-space: nowrap; }
+/* the strip keeps one line: frames shrink and scroll rather than push play or add onto lines of their own */
+.tl-row { flex: 1 1 100%; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.tl-row > * { flex-shrink: 0; }
+.tl-row > .frames { flex-shrink: 1; }
 .fr { position: relative; flex: none; width: 52px; height: 52px; padding: 0; border-radius: var(--r-m); border: 1px solid #a9b5ab; background: repeating-conic-gradient(#e4e8e3 0 25%, #f7f9f6 0 50%) 0 0 / 8px 8px; display: grid; place-items: center; transition: border-color .12s, transform .08s; }
 .fr:hover { border-color: var(--ink); }
 .fr:active { transform: translateY(1px); }
@@ -909,11 +913,13 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     <button id="zoomOne" class="txt" aria-keyshortcuts="1" title="Real size: one screen pixel per sprite pixel (1)">1:1</button>
   </div>
   <div class="timeline" role="group" aria-label="Frames">
+    <div class="tl-row">
     <button class="btn play" id="play" data-icon="play" aria-pressed="false" aria-label="Play" aria-keyshortcuts="Enter" title="Play (Enter)"></button>
     <ol class="frames" id="frameList" aria-label="Frames"></ol>
     <button class="add-frame" id="addFrame" data-icon="plus" aria-label="Add frame, a copy of this one" title="Add a frame: a copy of this one, after it"></button>
     <button class="icon-btn danger-quiet" id="delFrame" data-icon="trash" aria-label="Delete this frame" title="Delete this frame"></button>
     <label class="toggle onion-t"><input type="checkbox" id="onion"> Onion skin</label>
+    </div>
     <div class="timing" role="group" aria-label="Timing">
       <label class="dur">Shows for <input type="number" id="frameDur" min="10" max="10000" step="10" inputmode="numeric"> ms</label>
       <label class="dur" title="Whole 60 Hz display ticks never stutter: 4 = 15 fps, 5 = 12 fps, 6 = 10 fps"><span aria-hidden="true">=</span><input type="number" id="frameTicks" min="1" max="600" step="1" inputmode="numeric" aria-label="Shows for, in 60 Hz ticks" aria-describedby="tickHint"> ticks</label>
