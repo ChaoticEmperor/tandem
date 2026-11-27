@@ -43,7 +43,7 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] 1x and 2x preview, live while drawing and playing, light or dark backdrop
 - [x] Tile-repeat preview (3×3) and half-tile offset, wrapping like a game map
 - [x] Tile grid saved per sprite (agents see it), with snapping for selections and moves
-- [x] Reference size: actual, fit the sprite, half, double, 4× (crop still to do)
+- [x] Reference size: actual, fit the sprite, half, double, 4×; crop a reference to the part to use (Show, Trace, Onion, Diff, Compare)
 
 ## Phase 5: agents (done)
 - [x] Lint: stray pixels, doubled corners, lone specks, near-duplicate and unused colours (banding still to do; uneven ramp steps: `GET palette` audit)

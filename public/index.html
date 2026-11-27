@@ -340,6 +340,8 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
   border-radius: 4px 4px 4px 0; color: #fff; white-space: nowrap; transition: transform .12s linear; }
 .refshelf { display: contents; }
 .refcard { margin: 0; position: relative; }
+.refcard .crop-box { position: absolute; border: 2px dashed var(--trace); background: rgba(232, 97, 140, .14); pointer-events: none; box-sizing: border-box; }
+.refcard .crop-box[hidden] { display: none; }
 .refcard canvas { display: block; image-rendering: pixelated; }
 .refcard figcaption { position: absolute; top: 100%; left: 0; margin-top: 6px; color: var(--mat-ink); font-size: var(--t-xs); white-space: nowrap; }
 .refcard::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; background: var(--trace); border-radius: 2px; opacity: .8; }
@@ -831,6 +833,24 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
             <output id="rtIdx" aria-live="polite"></output>
             <button class="chip" id="rtNext" aria-label="Next cell" title="Next cell (])">›</button>
             <label class="toggle"><input type="checkbox" id="rtFollow"> Follow frame</label>
+          </div>
+          <div class="row">
+            <span class="lbl" id="rtCropLbl">Crop</span>
+            <button class="chip" id="rtCrop" aria-pressed="false" title="Drag over this reference beside the canvas to use only that part">Select part</button>
+            <button class="chip" id="rtCropClear" title="Use the whole image again">Whole image</button>
+            <output id="rtCropVal" aria-live="polite"></output>
+          </div>
+          <div class="row" role="group" aria-labelledby="rtCropLbl">
+            <label class="vh" for="rtCropW">Crop width in pixels</label>
+            <input type="number" id="rtCropW" min="1" max="4096" inputmode="numeric">
+            <span aria-hidden="true">×</span>
+            <label class="vh" for="rtCropH">Crop height in pixels</label>
+            <input type="number" id="rtCropH" min="1" max="4096" inputmode="numeric">
+            <span aria-hidden="true">at</span>
+            <label class="vh" for="rtCropX">Crop left edge, x</label>
+            <input type="number" id="rtCropX" min="0" max="4096" inputmode="numeric">
+            <label class="vh" for="rtCropY">Crop top edge, y</label>
+            <input type="number" id="rtCropY" min="0" max="4096" inputmode="numeric">
           </div>
           <label class="toggle"><input type="checkbox" id="rtRuler" checked> Numbered pixel grid</label>
           <hr>
@@ -2876,7 +2896,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     for (const r of pngs) sel.add(new Option(r.name, r.name, false, r.name === keep));
   }
   $('runCmp').onclick = async () => {
-    const r = await fetch(`/api/d/${encodeURIComponent(doc.id)}/compare?frame=${curFrame}&ref=${encodeURIComponent($('cmpRef').value)}`).then(r => r.json()).catch(() => null);
+    const cq = new URLSearchParams({ frame: curFrame, ref: $('cmpRef').value }); refQuery(cq, refs().find(x => x.name === $('cmpRef').value), false);
+    const r = await fetch(`/api/d/${encodeURIComponent(doc.id)}/compare?${cq}`).then(r => r.json()).catch(() => null);
     const ul = $('cmpList'); ul.innerHTML = '';
     if (!r || r.error) { note((r && r.error) || 'The comparison did not run.', true); return; }
     const head = document.createElement('li'); head.className = 'note';
@@ -2893,8 +2914,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   const shiftWords = (dx, dy) => [dx && `${Math.abs(dx)} px ${dx > 0 ? 'right' : 'left'}`, dy && `${Math.abs(dy)} px ${dy > 0 ? 'down' : 'up'}`].filter(Boolean).join(' and ');
   $('runDiff').onclick = async () => {
     const name = $('cmpRef').value, r = refs().find(x => x.name === name), q = new URLSearchParams({ ref: name, frame: curFrame });
-    const c = r && r.img ? refCell(r) : null;
-    if (c && !c.whole) { q.set('cell', `${c.w}x${c.h}`); q.set('index', c.index); }
+    const c = refQuery(q, r);
     const j = await fetch(`${base()}/diff?${q}`).then(r => r.json()).catch(() => null);
     const ul = $('cmpList'); ul.innerHTML = '';
     if (!j || j.error) { note((j && j.error) || 'The diff did not run.', true); return; }
@@ -3117,15 +3137,26 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   }
   const measureOnly = r => !!(r && (r.measureOnly ?? r.meta?.measureOnly));
   const MEASURE_WHY = 'Measure only: this reference’s licence allows measuring and comparing, not tracing, onion-skinning or copying.';
-  // The crop of the image to use: its chosen cell (row by row, from 0), or the whole image.
+  // The part of the image a reference stands for: its crop (a rect saved in its settings, at 1×), else
+  // the whole image. Cells are counted inside it.
+  const refCrop = r => { const c = refMeta(r.name).crop, iw = r.img.width, ih = r.img.height;
+    return c && c.x >= 0 && c.y >= 0 && c.w >= 1 && c.h >= 1 && c.x + c.w <= iw && c.y + c.h <= ih ? c : null; };
+  // The crop of the image to use: its chosen cell (row by row, from 0), or the whole (cropped) image.
   function refCell(r) {
-    const iw = r.img.width, ih = r.img.height, m = refMeta(r.name);
+    const cr = refCrop(r), ox = cr ? cr.x : 0, oy = cr ? cr.y : 0, iw = cr ? cr.w : r.img.width, ih = cr ? cr.h : r.img.height, m = refMeta(r.name);
     if (m.w > 0 && m.h > 0 && m.w <= iw && m.h <= ih && !(m.w === iw && m.h === ih)) {
       const cols = Math.floor(iw / m.w), count = cols * Math.floor(ih / m.h);
       const index = m.follow ? curFrame % count : Math.max(0, Math.min(count - 1, m.index || 0));
-      return { sx: (index % cols) * m.w, sy: Math.floor(index / cols) * m.h, w: m.w, h: m.h, index, count, whole: false };
+      return { sx: ox + (index % cols) * m.w, sy: oy + Math.floor(index / cols) * m.h, w: m.w, h: m.h, index, count, whole: false, crop: cr };
     }
-    return { sx: 0, sy: 0, w: iw, h: ih, index: 0, count: 1, whole: true };
+    return { sx: ox, sy: oy, w: iw, h: ih, index: 0, count: 1, whole: true, crop: cr };
+  }
+  // The same choice as query parameters for compare and diff, so the server measures what is shown.
+  function refQuery(q, r, cells = true) {
+    const c = r && r.img ? refCell(r) : null; if (!c) return null;
+    if (c.crop) q.set('crop', [c.crop.x, c.crop.y, c.crop.w, c.crop.h].join(','));
+    if (cells && !c.whole) { q.set('cell', `${c.w}x${c.h}`); q.set('index', c.index); }
+    return c;
   }
   // A first guess at the cell: the sprite's size if the sheet divides into it, a "sheetN" name, or square cells in a strip.
   function guessCell(r) {
@@ -3221,6 +3252,10 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     if (document.activeElement !== $('rtCw')) $('rtCw').value = c.w;
     if (document.activeElement !== $('rtCh')) $('rtCh').value = c.h;
     $('rtWhole').setAttribute('aria-pressed', c.whole);
+    const cr = c.crop;
+    $('rtCrop').setAttribute('aria-pressed', cropping === r.name); $('rtCropClear').disabled = !cr;
+    for (const [id, k, v] of [['rtCropX', 'x', 0], ['rtCropY', 'y', 0], ['rtCropW', 'w', r.img.width], ['rtCropH', 'h', r.img.height]]) if (document.activeElement !== $(id)) $(id).value = cr ? cr[k] : v;
+    $('rtCropVal').textContent = cr ? `${cr.w}×${cr.h} at ${cr.x}, ${cr.y}` : 'whole image';
     $('rtIdxRow').hidden = c.whole;
     $('rtIdx').textContent = `${c.index + 1} of ${c.count}`;
     $('rtFollow').checked = !!m.follow; $('rtPrev').disabled = $('rtNext').disabled = !!m.follow;
@@ -3233,8 +3268,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   const focused = () => refs().find(x => x.name === refView.focus);
   function setCellSize() {
     const r = focused(); if (!r || !r.img) return;
-    const w = Math.round(Number($('rtCw').value)), h = Math.round(Number($('rtCh').value));
-    if (!(w >= 1 && h >= 1 && w <= r.img.width && h <= r.img.height)) { note(`A cell is 1 to ${r.img.width} wide and 1 to ${r.img.height} high: the image is ${r.img.width}×${r.img.height}.`, true); renderRefTools(); return; }
+    const w = Math.round(Number($('rtCw').value)), h = Math.round(Number($('rtCh').value)), cr = refCrop(r), iw = cr ? cr.w : r.img.width, ih = cr ? cr.h : r.img.height;
+    if (!(w >= 1 && h >= 1 && w <= iw && h <= ih)) { note(`A cell is 1 to ${iw} wide and 1 to ${ih} high: the ${cr ? 'crop' : 'image'} is ${iw}×${ih}.`, true); renderRefTools(); return; }
     setMeta(r.name, { w, h, index: 0 });
     const c = refCell(r); note(c.whole ? `${r.name}: whole image.` : `${r.name}: ${c.count} cells of ${w}×${h}.`);
   }
@@ -3275,6 +3310,30 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     }
     saveView(); loadRefs();
   }
+  // ---- reference crop: use only part of a reference (a rect in its settings, not a new file) ----
+  // "Select part" shows the whole image on its card; dragging over it sets the crop. The fields below
+  // do the same from the keyboard. Show, Trace, Onion, Diff and Compare then all use that part.
+  let cropping = null, cropDrag = null;
+  function setCrop(name, c) {
+    const r = refs().find(x => x.name === name); if (!r || !r.img) return;
+    const whole = !c || (c.x === 0 && c.y === 0 && c.w === r.img.width && c.h === r.img.height);
+    cropping = null;
+    setMeta(name, { crop: whole ? null : c, w: 0, h: 0, index: 0, follow: false });
+    note(whole ? `${name}: the whole image again.` : `${name}: cropped to ${c.w}×${c.h} at ${c.x}, ${c.y}. Show, Trace, Onion and Diff use that part.`);
+  }
+  $('rtCrop').onclick = () => {
+    const r = focused(); if (!r || !r.img) return;
+    cropping = cropping === r.name ? null : r.name;
+    if (cropping) { if (!refView.shown.includes(r.name)) { refView.shown.push(r.name); saveView(); } note(`Drag over ${r.name} beside the canvas to pick the part to use, or type it below. Escape cancels.`); }
+    renderRefTools(); drawRef();
+  };
+  $('rtCropClear').onclick = () => { const r = focused(); if (r) setCrop(r.name, null); };
+  $('rtCropX').onchange = $('rtCropY').onchange = $('rtCropW').onchange = $('rtCropH').onchange = () => {
+    const r = focused(); if (!r || !r.img) return;
+    const [x, y, w, h] = ['rtCropX', 'rtCropY', 'rtCropW', 'rtCropH'].map(id => Math.round(Number($(id).value)));
+    if (!(x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= r.img.width && y + h <= r.img.height)) { note(`The crop must lie inside the image, which is ${r.img.width}×${r.img.height}.`, true); renderRefTools(); return; }
+    setCrop(r.name, { x, y, w, h });
+  };
   // Numbered pixel grid over a reference: a line per pixel at useful zoom, heavier every 4 or 8, numbers on the edges.
   // inside: numbers inside the top and left edges (over the canvas); otherwise in a 16px margin above and left.
   const TRACE = '#e8618c';
@@ -3311,7 +3370,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     const dpr = window.devicePixelRatio || 1;
     for (const r of refs()) {
       if (!r.img || !refView.shown.includes(r.name)) continue;
-      const cl = refCell(r), ruler = refRuler(r.name);
+      const cropMode = cropping === r.name, cl = cropMode ? { sx: 0, sy: 0, w: r.img.width, h: r.img.height, index: 0, count: 1, whole: true } : refCell(r), ruler = refRuler(r.name);
       let s = cell; while (s > 1 && Math.max(cl.w, cl.h) * s * dpr > 8192) s--;  // a huge image at a big zoom would not fit in a canvas
       const M = ruler ? 16 : 0, w = cl.w * s, h = cl.h * s;
       const fig = document.createElement('figure'); fig.className = 'refcard'; if (M) fig.style.marginTop = `-${M}px`;
@@ -3329,8 +3388,22 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       else if (showGrid && s >= 6 && !view.squint) gridLines(c, cl.w, cl.h, s);
       c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1; c.strokeRect(-.5, -.5, w + 1, h + 1);
       const cap = document.createElement('figcaption'); if (M) cap.style.left = '0';
-      cap.textContent = `${r.name}, ${cl.whole ? `${cl.w}×${cl.h}` : `cell ${cl.index + 1}/${cl.count}, ${cl.w}×${cl.h}`}${s !== cell ? `, ${s}×` : ''}${measureOnly(r) ? ', measure only' : ''}`;
+      cap.textContent = cropMode ? `${r.name}: drag over the part to use` : `${r.name}, ${cl.whole ? `${cl.w}×${cl.h}` : `cell ${cl.index + 1}/${cl.count}, ${cl.w}×${cl.h}`}${cl.crop ? ' (cropped)' : ''}${s !== cell ? `, ${s}×` : ''}${measureOnly(r) ? ', measure only' : ''}`;
       fig.append(rc, cap); shelf.appendChild(fig);
+      if (cropMode) {
+        const box = document.createElement('div'); box.className = 'crop-box'; box.hidden = true; fig.appendChild(box);
+        const place = c => { box.hidden = !c; if (!c) return; const x = view.flip ? cl.w - c.x - c.w : c.x;
+          Object.assign(box.style, { left: `${rc.offsetLeft + M + x * s}px`, top: `${rc.offsetTop + M + c.y * s}px`, width: `${c.w * s}px`, height: `${c.h * s}px` }); };
+        place(refCrop(r));
+        const at = e => { const b = rc.getBoundingClientRect(); let x = Math.floor((e.clientX - b.left - M) / s); const y = Math.floor((e.clientY - b.top - M) / s);
+          if (view.flip) x = cl.w - 1 - x; return [Math.max(0, Math.min(cl.w - 1, x)), Math.max(0, Math.min(cl.h - 1, y))]; };
+        const rectOf = (a, b) => ({ x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(a[0] - b[0]) + 1, h: Math.abs(a[1] - b[1]) + 1 });
+        rc.style.cursor = 'crosshair'; rc.style.touchAction = 'none';
+        rc.onpointerdown = e => { e.stopPropagation(); rc.setPointerCapture(e.pointerId); cropDrag = at(e); place(rectOf(cropDrag, cropDrag)); };
+        rc.onpointermove = e => { if (cropDrag) place(rectOf(cropDrag, at(e))); };
+        rc.onpointerup = e => { if (!cropDrag) return; const c = rectOf(cropDrag, at(e)); cropDrag = null;
+          if (c.w * c.h > 1) setCrop(r.name, c); else { note('Crop unchanged: drag across the part to use.'); place(refCrop(r)); } };
+      }
       fig.onclick = () => { if (refView.focus !== r.name) focusRef(r.name); };
     }
   }
@@ -3731,6 +3804,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   addEventListener('keydown', e => {
     if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p') && !$('pickDialog').open) { e.preventDefault(); openPicker(); return; }
     if (e.target.matches('input, select, textarea') || dlg.open || $('pickDialog').open) return;
+    if (e.key === 'Escape' && cropping) { cropping = null; cropDrag = null; note('Crop left as it was.'); renderRefTools(); drawRef(); return; }
     if (e.key === 'Escape' && following && !float && !sel) { following = null; note('Stopped following.'); renderPeople(); return; }
     const k = e.key.toLowerCase();
     if (isSelTool() || float || sel) {
