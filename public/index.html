@@ -285,9 +285,10 @@ main > * { min-height: 0; }
 
 /* activity */
 .feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: var(--t-s); }
-.feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: var(--s2); align-items: baseline; line-height: 1.35; overflow-wrap: anywhere; }
+.feed { max-height: 240px; overflow: auto; overscroll-behavior: contain; }
+.feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: var(--s2); align-items: baseline; line-height: 1.35; overflow-wrap: anywhere; }
 .feed li i { width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
-.feed time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--t-xs); margin-left: 4px; }
+.feed time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--t-xs); white-space: nowrap; }
 .feed .empty { display: block; color: var(--muted); font-size: var(--t-xs); }
 code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); padding: 1px 4px; border-radius: 3px; }
 
@@ -2703,15 +2704,33 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       box.appendChild(li);
     }
   }
-  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  // Relative time ("2 min") with the clock time in the title; refreshed while the page is open.
+  const relTime = t => { const s = (Date.now() - t) / 1000; return s < 45 ? 'now' : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+  const dayFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+  setInterval(() => document.querySelectorAll('#feed time[data-at]').forEach(tm => { tm.textContent = relTime(Number(tm.dataset.at)); }), 30000);
+  // One line per run: the same person doing the same thing within 10 s collapses into "painted ×6, 764 px".
   function log(author, text, at) {
-    const li = document.createElement('li');
-    const dot = document.createElement('i'); dot.style.background = tagOf(author);
-    const span = document.createElement('span'); span.append(`${author === me ? 'You' : author} ${text} `);
-    const tm = document.createElement('time'); tm.textContent = timeFmt.format(new Date(at || Date.now())); span.append(tm);
-    li.append(dot, span);
-    const feed = $('feed'); feed.querySelector('.empty')?.remove(); feed.prepend(li);
-    while (feed.children.length > 40) feed.lastChild.remove();
+    at = at || Date.now();
+    const feed = $('feed'); feed.querySelector('.empty')?.remove();
+    const m = /^(.*?), (\d+) px$/.exec(text), verb = m ? m[1] : text, px = m ? Number(m[2]) : 0;
+    const who = author === me ? 'You' : author;
+    const words = (n, sum) => `${who} ${verb}${n > 1 ? ` ×${n}` : ''}${m ? `, ${sum} px` : ''}`;
+    const top = feed.firstElementChild;
+    let li = top && top.dataset.author === author && top.dataset.verb === verb && Math.abs(at - Number(top.dataset.at)) < 10000 ? top : null;
+    if (li) {
+      const n = Number(li.dataset.n) + 1, sum = Number(li.dataset.px) + px;
+      Object.assign(li.dataset, { n, px: sum, at: Math.max(at, Number(li.dataset.at)) });
+      li.querySelector('.what').textContent = words(n, sum);
+    } else {
+      li = document.createElement('li'); Object.assign(li.dataset, { author, verb, n: 1, px, at });
+      const dot = document.createElement('i'); dot.style.background = tagOf(author);
+      const what = document.createElement('span'); what.className = 'what'; what.textContent = words(1, px);
+      li.append(dot, what, document.createElement('time'));
+      feed.prepend(li);
+      while (feed.children.length > 40) feed.lastChild.remove();
+    }
+    const tm = li.querySelector('time'), when = new Date(Number(li.dataset.at));
+    tm.dataset.at = li.dataset.at; tm.dateTime = when.toISOString(); tm.textContent = relTime(when.getTime()); tm.title = dayFmt.format(when);
   }
   function note(text, bad) { const s = $('status'); s.textContent = text; s.classList.toggle('bad', !!bad); }
 
