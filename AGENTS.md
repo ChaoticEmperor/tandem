@@ -210,6 +210,7 @@ refuses edits (409). Each call is **one undo step**.
 | `chunks?x=&y=&w=&h=` | The chunks touching that region (default: all): `[{cx, cy, v, layers: {layerId: [tile, run, tile, run, ...]}}]` |
 | `markers`, `activity`, `presence`, `tiles.png`, `tiles.json` | |
 | `redline.txt` | The map as a REDLINE ASCII file (see below) |
+| `godot-tileset.tres?texture=res://…png` + `godot.tscn?tileset=res://…tres` | Godot 4: a TileSet over `tiles.png` (each tile's `name`, `char` and `flags` as custom data; `solid` tiles get a full-cell collision square) and a scene with one TileMapLayer per tiles layer and a Marker2D per marker (metadata `kind`, `name`, `char`, `cell` and its props). `bin/tandem map export godot <dir> --res res://levels` writes all three and a README |
 | `events` | Server-Sent Events: `reset` (no cells: fetch chunks), `op` (cells of one chunk, with its version `v`), `changed` (a chunk outside your view changed), `markers`, `tileset`, `presence`, `activity`, `maps`. Add `?client=<id>` and POST `view {"client", "x", "y", "w", "h"}` to get cells only for what you are looking at |
 
 | POST | Body |

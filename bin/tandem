@@ -144,6 +144,8 @@ Tile maps (pick one with --map <id> or TANDEM_MAP; a tileset is a sprite, see AG
   map undo | map redo
   map png <out.png> [--scale 2] [--region x,y,w,h] [--tile 4] [--grid]
   map export redline <out.txt>   the REDLINE ASCII file, exactly as scripts/level.gd reads it
+  map export godot <dir> [--res res://levels]   tiles atlas, TileSet .tres and a .tscn with a TileMapLayer per
+                                 tiles layer and a Marker2D per marker (--res: where the folder sits in the project)
   Map paint commands take --layer <i|id|name> (default: the top tiles layer) and --vary (pick a
   random variant of the tile, never the same as the one to its left or above)`;
 
@@ -253,7 +255,16 @@ async function mapCmd() {
     case 'export': {
       const [kind, out] = pos;
       if (kind === 'redline' && out) { fs.writeFileSync(out, await (await get(Mr('redline.txt'))).text()); console.log(`wrote ${out}`); break; }
-      die('map export redline <out.txt>');
+      if (kind === 'godot' && out) { // tiles atlas + TileSet + scene, with res:// paths for the folder they go in
+        const path = require('path'), id = MAP, res = String(flags.res || `res://${path.basename(path.resolve(out))}`).replace(/\/$/, '');
+        fs.mkdirSync(out, { recursive: true });
+        const files = { [`${id}-tiles.png`]: Mr('tiles.png'), [`${id}-tileset.tres`]: Mr('godot-tileset.tres') + '?' + new URLSearchParams({ texture: `${res}/${id}-tiles.png` }),
+          [`${id}.tscn`]: Mr('godot.tscn') + '?' + new URLSearchParams({ tileset: `${res}/${id}-tileset.tres` }), 'README-godot-map.txt': Mr('godot-readme') };
+        for (const [f, route] of Object.entries(files)) fs.writeFileSync(path.join(out, f), Buffer.from(await (await get(route)).arrayBuffer()));
+        console.log(`wrote ${Object.keys(files).map(f => path.join(out, f)).join(', ')} (paths under ${res})`);
+        break;
+      }
+      die('map export redline <out.txt> | godot <dir> [--res res://levels]');
       break;
     }
     default: die(`no map command "${sub}" (tandem help lists them)`);

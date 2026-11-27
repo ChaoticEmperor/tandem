@@ -152,6 +152,16 @@
           <a class="btn" id="mExpPng" href="#" download>Map PNG</a>
           <a class="btn" id="mExpTxt" href="#" download title="The ASCII level file, exactly as REDLINE's level loader reads it">REDLINE .txt</a>
         </div>
+        <details class="sub" id="mGodot">
+          <summary>Godot 4</summary>
+          <label class="exp-folder" for="mGodotRes"><span class="res">res://</span><input type="text" id="mGodotRes" value="levels" spellcheck="false" autocomplete="off" aria-label="The res:// folder the files go in"></label>
+          <div class="exp-grid">
+            <a class="btn" id="mGodotPng" href="#" download>Tiles PNG</a>
+            <a class="btn" id="mGodotTres" href="#" download>TileSet .tres</a>
+            <a class="btn" id="mGodotTscn" href="#" download>Scene .tscn</a>
+          </div>
+          <p class="hint">Save all three into that folder. The scene has a TileMapLayer per tiles layer and a Marker2D per marker; solid tiles collide. Texture filter Nearest, mipmaps off.</p>
+        </details>
         <button class="btn" type="button" id="mImportInto" title="Paint an ASCII map file over this map from the top left: each character on its own layer">Import ASCII here…</button>
         <input type="file" id="mImportFile" accept=".txt,text/plain" hidden>
       </div>
@@ -500,6 +510,15 @@
     if (document.activeElement !== $('mH')) $('mH').value = map.height;
     $('mExpPng').href = `${base()}/map.png?download${map.width * (map.tileW || 8) > 4096 || map.height * (map.tileH || 8) > 4096 ? '&tile=4' : ''}`;
     $('mExpTxt').href = `${base()}/redline.txt?download`;
+    godotLinks();
+  }
+  function godotLinks() {
+    const dir = `res://${($('mGodotRes').value || '').trim().replace(/^res:\/\//, '').replace(/^\/+|\/+$/g, '')}`.replace(/\/$/, ''), id = map.id;
+    $('mGodotPng').href = `${base()}/tiles.png?download`;
+    $('mGodotPng').download = `${id}-tiles.png`;
+    $('mGodotTres').href = `${base()}/godot-tileset.tres?download&texture=${encodeURIComponent(`${dir}/${id}-tiles.png`)}`;
+    $('mGodotTscn').href = `${base()}/godot.tscn?download&tileset=${encodeURIComponent(`${dir}/${id}-tileset.tres`)}`;
+    store.set('tandem.map.godotRes', $('mGodotRes').value);
   }
 
   // ---- tools ----
@@ -818,6 +837,8 @@
       const j = await api('stamps', { add: { char: $('mSChar').value, kind: $('mSKind').value, name: $('mSName').value || $('mSKind').value } });
       if (j) { $('mSChar').value = ''; $('mSName').value = ''; T.note('Stamp added.'); }
     };
+    $('mGodotRes').value = store.get('tandem.map.godotRes') || 'levels';
+    $('mGodotRes').oninput = () => { if (map) godotLinks(); };
     $('mSizeForm').onsubmit = e => { e.preventDefault(); api('settings', { width: Number($('mW').value), height: Number($('mH').value) }); };
     $('mImportInto').onclick = () => $('mImportFile').click();
     $('mImportFile').onchange = async e => {

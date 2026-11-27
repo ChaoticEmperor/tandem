@@ -344,8 +344,8 @@ test('REDLINE: ASCII imports over an existing map, each character on its own lay
   assert.equal((await get(M('markers'))).markers.length, 0);
 });
 
-test('exports: map PNG and tiles atlas', async () => {
-  const { M } = await newMap(6, 4);
+test('exports: map PNG, tiles atlas, Godot TileSet and scene', async () => {
+  const { id, M } = await newMap(6, 4);
   await post(M('rows'), { layer: 'floor', rows: ['......', '......'] });
   await post(M('cells'), { layer: 'walls', cells: [[0, 0, '#'], [5, 1, '#']] });
   await post(M('markers'), { add: { x: 2, y: 1, kind: 'enemy', name: 'guard', props: { patrol: 3 } } });
@@ -353,6 +353,20 @@ test('exports: map PNG and tiles atlas', async () => {
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [96, 64]);
   const atlas = Buffer.from(await (await fetch(base + M('tiles.png'))).arrayBuffer());
   assert.deepEqual([atlas.readUInt32BE(16), atlas.readUInt32BE(20)], [32, 8], '4 tiles of 8 px in a row');
+  const tres = await text(M('godot-tileset.tres'));
+  assert.match(tres, /^\[gd_resource type="TileSet"/);
+  assert.match(tres, /texture_region_size = Vector2i\(8, 8\)/);
+  assert.match(tres, /^3:0\/0\/physics_layer_0\/polygon_0\/points = PackedVector2Array\(-4, -4, 4, -4, 4, 4, -4, 4\)$/m, 'the solid wall collides');
+  assert.ok(!/^0:0\/0\/physics/m.test(tres), 'floor does not');
+  assert.match(tres, /^3:0\/0\/custom_data_0 = "wall"$/m);
+  const tscn = await text(M(`godot.tscn?tileset=res://levels/${id}-tileset.tres`));
+  assert.match(tscn, new RegExp(`path="res://levels/${id}-tileset.tres"`));
+  const walls = /\[node name="walls" type="TileMapLayer"[^\]]*\]\ntile_map_data = PackedByteArray\(([^)]*)\)/.exec(tscn);
+  const bytes = walls[1].split(', ').map(Number);
+  assert.equal(bytes.length, 2 + 2 * 12, 'format header, then 12 bytes per cell');
+  assert.deepEqual(bytes.slice(14, 26), [5, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0], 'cell 5,1: source 0, atlas 3,0');
+  assert.match(tscn, /\[node name="enemy_guard" type="Marker2D" parent="Markers"\]\nposition = Vector2\(20, 12\)/);
+  assert.match(tscn, /metadata\/patrol = 3/);
 });
 
 test('settings: resize keeps what fits, a tileset of another tile size is refused; delete goes to the trash', async () => {

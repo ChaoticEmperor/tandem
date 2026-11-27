@@ -246,10 +246,18 @@ const TOOLS = [
   { name: 'tandem_map_import', description: 'Paint a REDLINE ASCII map text over an existing map at x, y: each character goes to its own layer (solid tiles to walls, others to floor, stamp characters become markers standing on floor). One undo step. To make a new map from ASCII, use tandem_map_create with ascii.',
     inputSchema: { type: 'object', required: ['map', 'ascii'], properties: { map: S, ascii: S, x: N, y: N, author: S } },
     run: async a => text(await http('POST', `/api/m/${encodeURIComponent(a.map)}/import`, { ascii: a.ascii, x: a.x, y: a.y, ...who(a) })) },
-  { name: 'tandem_map_export', description: 'Save a map to a file. kind redline: the ASCII level file exactly as REDLINE\'s scripts/level.gd reads it (round-trips an imported file byte for byte). png: a picture (scale, or tile for pixels per cell).',
-    inputSchema: { type: 'object', required: ['map', 'kind', 'out'], properties: { map: S, kind: { enum: ['redline', 'png'] }, out: { type: 'string', description: 'Absolute path to write' }, scale: N, tile: N } },
+  { name: 'tandem_map_export', description: 'Save a map to a file. kind redline: the ASCII level file exactly as REDLINE\'s scripts/level.gd reads it (round-trips an imported file byte for byte). png: a picture (scale, or tile for pixels per cell). godot: out is a folder; writes the tiles atlas, a TileSet .tres (name, char, flags as custom data; solid tiles collide) and a .tscn with a TileMapLayer per tiles layer and a Marker2D per marker; res is that folder\'s res:// path (default res://<folder name>).',
+    inputSchema: { type: 'object', required: ['map', 'kind', 'out'], properties: { map: S, kind: { enum: ['redline', 'png', 'godot'] }, out: { type: 'string', description: 'Absolute path to write (a folder for godot)' }, res: S, scale: N, tile: N } },
     run: async a => {
       const M = r => `/api/m/${encodeURIComponent(a.map)}/${r}`;
+      if (a.kind === 'godot') {
+        const res = String(a.res || `res://${path.basename(path.resolve(a.out))}`).replace(/\/$/, ''), id = a.map;
+        fs.mkdirSync(a.out, { recursive: true });
+        const files = { [`${id}-tiles.png`]: M('tiles.png'), [`${id}-tileset.tres`]: M('godot-tileset.tres') + q({ texture: `${res}/${id}-tiles.png` }),
+          [`${id}.tscn`]: M('godot.tscn') + q({ tileset: `${res}/${id}-tileset.tres` }), 'README-godot-map.txt': M('godot-readme') };
+        for (const [f, route] of Object.entries(files)) fs.writeFileSync(path.join(a.out, f), await http('GET', route, null, true));
+        return text(`Wrote ${Object.keys(files).map(f => path.join(a.out, f)).join(', ')}. Paths inside point at ${res}.`);
+      }
       const buf = await http('GET', a.kind === 'redline' ? M('redline.txt') : M('map.png') + q({ scale: a.scale, tile: a.tile }), null, true);
       fs.mkdirSync(path.dirname(a.out), { recursive: true }); fs.writeFileSync(a.out, buf);
       return text(`Wrote ${a.out} (${buf.length} bytes).`);
