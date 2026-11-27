@@ -47,13 +47,33 @@ const cellArgs = {
   crop: { type: 'string', description: 'Measure only this part of the reference, as x,y,w,h (at 1x); cell and index then count inside it' },
 };
 const colour = { type: ['string', 'integer', 'null'], description: '#rgb, #rrggbb, #rrggbbaa, a palette slot number, or null to clear' };
+const project = { type: ['string', 'null'], description: 'A project id or name; "unsorted" (or null) for no project' };
+const listOf = v => (v === undefined || v === null ? [] : [].concat(v));
 
 const TOOLS = [
-  { name: 'tandem_list_sprites', description: 'List the sprites in the Tandem project: id, name, size, colours, layers, frames.', inputSchema: { type: 'object', properties: {} },
-    run: async () => text(await http('GET', '/api/docs')) },
-  { name: 'tandem_create_sprite', description: 'Make a new sprite. Returns its id.', inputSchema: { type: 'object', required: ['name', 'width', 'height'],
-      properties: { name: S, width: N, height: N, palette: { type: 'array', items: S, description: 'Optional starting palette (hex colours)' } } },
-    run: async a => text(await http('POST', '/api/docs', { name: a.name, width: a.width, height: a.height, palette: a.palette })) },
+  { name: 'tandem_list_sprites', description: 'List the sprites: id, name, size, colours, layers, frames, project (null = Unsorted). Pass project to list one project (or "unsorted").', inputSchema: { type: 'object', properties: { project } },
+    run: async a => text(await http('GET', '/api/docs' + q({ project: a.project === null ? 'unsorted' : a.project }))) },
+  { name: 'tandem_create_sprite', description: 'Make a new sprite, in a project if you give one (make sprites for a piece of work in its project). Returns its id.', inputSchema: { type: 'object', required: ['name', 'width', 'height'],
+      properties: { name: S, width: N, height: N, palette: { type: 'array', items: S, description: 'Optional starting palette (hex colours)' }, project } },
+    run: async a => text(await http('POST', '/api/docs', { name: a.name, width: a.width, height: a.height, palette: a.palette, project: a.project })) },
+  { name: 'tandem_projects', description: 'Projects group sprites and tile maps; each sprite or map is in at most one (none = Unsorted), and ids never change when one moves. Actions: list (each project with its sprite and map counts, plus Unsorted); create {name}; rename {project, name}; reorder {project, to} (an index from 0); delete {project} (the project only: its sprites and maps become Unsorted, nothing is deleted; ask the person first); move {to, sprites?: [ids], maps?: [ids]} (to: a project, or "unsorted"; all move or none if an id is unknown).',
+    inputSchema: { type: 'object', required: ['action'], properties: { action: { enum: ['list', 'create', 'rename', 'reorder', 'delete', 'move'] }, project: S, name: S, to: { type: ['string', 'integer', 'null'], description: 'reorder: the new index; move: the project to move into ("unsorted" or null for none)' },
+      sprites: { type: 'array', items: S }, maps: { type: 'array', items: S }, author: S } },
+    run: async a => {
+      const need = k => { if (a[k] === undefined || a[k] === '') throw new Error(`${a.action} needs ${k}.`); };
+      switch (a.action) {
+        case 'list': return text(await http('GET', '/api/projects'));
+        case 'create': need('name'); return text(await http('POST', '/api/projects', { name: a.name, ...who(a) }));
+        case 'rename': need('project'); need('name'); return text(await http('POST', '/api/projects/rename', { id: a.project, name: a.name, ...who(a) }));
+        case 'reorder': need('project'); need('to'); return text(await http('POST', '/api/projects/reorder', { id: a.project, to: Number(a.to), ...who(a) }));
+        case 'delete': need('project'); return text(await http('POST', '/api/projects/delete', { id: a.project, ...who(a) }));
+        case 'move': {
+          if (a.to === undefined) throw new Error('move needs to: a project, or "unsorted".');
+          return text(await http('POST', '/api/projects/move', { project: a.to, sprites: listOf(a.sprites), maps: listOf(a.maps), ...who(a) }));
+        }
+        default: throw new Error(`No action ${a.action}.`);
+      }
+    } },
   { name: 'tandem_read', description: 'Read a sprite as text: its palette as letter=#hex lines, then rows of those letters with rulers. Start here before painting. The same letters can be sent back to tandem_paint_rows without a legend.',
     inputSchema: { type: 'object', required: ['sprite'], properties: { ...sprite, frame: N, layer: where.layer, rulers: { type: 'boolean', description: 'Column/row rulers (default true)' } } },
     run: async a => text(await http('GET', D(a.sprite, 'canvas.txt') + q({ frame: a.frame, layer: a.layer, rulers: a.rulers === false ? '0' : undefined }))) },
@@ -106,8 +126,8 @@ const TOOLS = [
       return text(await http('POST', D(a.sprite, 'palette'), { ...map[a.action], ...who(a) }));
     } },
   { name: 'tandem_variant', description: 'Make a recoloured copy of a sprite (faction, biome, time of day, equipment): same pixels, frames and layers, with palette colours swapped. map keys are palette slots or the sprite\'s own #hex colours. Returns the new sprite id.',
-    inputSchema: { type: 'object', required: ['sprite', 'map'], properties: { ...sprite, name: S, map: { type: 'object', additionalProperties: S }, author: S } },
-    run: async a => text(await http('POST', D(a.sprite, 'variant'), { name: a.name, map: a.map, ...who(a) })) },
+    inputSchema: { type: 'object', required: ['sprite', 'map'], properties: { ...sprite, name: S, map: { type: 'object', additionalProperties: S }, project: { ...project, description: 'Where the copy goes (default: the source sprite\'s project)' }, author: S } },
+    run: async a => text(await http('POST', D(a.sprite, 'variant'), { name: a.name, map: a.map, project: a.project, ...who(a) })) },
   { name: 'tandem_layers', description: 'List or change layers (index 0 is the bottom). Actions: list; add {name}; duplicate {id}; set {id, name?, visible?, locked?, opacity?}; move {id, to}; merge {id} (into the layer below); remove {id}; accept {id} / reject {id} (a draft).',
     inputSchema: { type: 'object', required: ['sprite', 'action'], properties: { ...sprite, action: { enum: ['list', 'add', 'duplicate', 'set', 'move', 'merge', 'remove', 'accept', 'reject'] },
       id: { type: ['integer', 'string'] }, name: S, visible: B, locked: B, opacity: { type: 'number' }, to: N, author: S } },
@@ -155,7 +175,7 @@ const TOOLS = [
     inputSchema: { type: 'object', required: ['sprite', 'grid'], properties: { ...sprite, grid: N, author: S } },
     run: async a => text(await http('POST', D(a.sprite, 'settings'), { grid: a.grid, ...who(a) })) },
   { name: 'tandem_import', description: "Make a new sprite from PNG files on disk. One PNG becomes a sprite (a sprite sheet is split into frameWidth x frameHeight frames; empty cells are skipped); several PNGs become one sprite with each file a frame, in name order. Exact colours become the palette (256 at most; index painted art first). Semi-transparent pixels round to solid or clear. Returns the new sprite's id. Only import art you may use: references stay references.",
-    inputSchema: { type: 'object', required: ['paths'], properties: { paths: { type: 'array', items: S }, name: S, frameWidth: N, frameHeight: N, author: S } },
+    inputSchema: { type: 'object', required: ['paths'], properties: { paths: { type: 'array', items: S }, name: S, frameWidth: N, frameHeight: N, project, author: S } },
     run: async a => {
       const files = [].concat(a.paths).map(f => path.resolve(String(f).replace(/^~(?=\/)/, process.env.HOME || '~'))).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
       if (!files.length) throw new Error('Give at least one PNG path.');
@@ -165,7 +185,7 @@ const TOOLS = [
         const j = await r.json(); if (!r.ok) throw new Error(`${path.basename(file)}: ${j.error}`); return j;
       };
       const author = who(a).author, name = a.name || path.basename(files[0]).replace(/\.png$/i, '').replace(/[_-]+/g, ' ').trim();
-      let j = await up('/api/import' + q({ name, fw: a.frameWidth, fh: a.frameHeight, author }), files[0]);
+      let j = await up('/api/import' + q({ name, fw: a.frameWidth, fh: a.frameHeight, author, project: a.project }), files[0]);
       const id = j.id;
       for (const f of files.slice(1)) j = await up(D(id, 'import-frame') + q({ author }), f);
       return text({ ...j, id });
@@ -191,11 +211,11 @@ const TOOLS = [
     } },
 
   // ---------- tile maps ----------
-  { name: 'tandem_map_list', description: 'List the tile maps: id, name, size in cells, tile size, tileset sprite, layers, markers.', inputSchema: { type: 'object', properties: {} },
-    run: async () => text(await http('GET', '/api/maps')) },
+  { name: 'tandem_map_list', description: 'List the tile maps: id, name, size in cells, tile size, tileset sprite, layers, markers, project. Pass project to list one project (or "unsorted").', inputSchema: { type: 'object', properties: { project } },
+    run: async a => text(await http('GET', '/api/maps' + q({ project: a.project === null ? 'unsorted' : a.project }))) },
   { name: 'tandem_map_create', description: 'Make a tile map: width x height cells (up to 1024 a side) with floor, walls and objects layers. tileset is a sprite id whose frames (or tile-grid cells) are the tiles. stamps "redline" gives the REDLINE // 1989 marker set (P player, l b i g weapons). Or pass ascii (a REDLINE map text) to import it: tiles are matched by their character, and without a tileset a placeholder one is made. Returns its id.',
-    inputSchema: { type: 'object', required: ['name'], properties: { name: S, width: N, height: N, tileset: S, stamps: { enum: ['redline', 'default'] }, ascii: { type: 'string', description: 'A REDLINE ASCII map to import instead of an empty map' }, author: S } },
-    run: async a => text(await http('POST', '/api/maps', { name: a.name, width: a.width, height: a.height, tileset: a.tileset, stamps: a.stamps, ascii: a.ascii, ...who(a) })) },
+    inputSchema: { type: 'object', required: ['name'], properties: { name: S, width: N, height: N, tileset: S, stamps: { enum: ['redline', 'default'] }, ascii: { type: 'string', description: 'A REDLINE ASCII map to import instead of an empty map' }, project, author: S } },
+    run: async a => text(await http('POST', '/api/maps', { name: a.name, width: a.width, height: a.height, tileset: a.tileset, stamps: a.stamps, ascii: a.ascii, project: a.project, ...who(a) })) },
   { name: 'tandem_map_read', description: "Read a map (or a region of it) as text: a legend (tile characters with names, flags and groups; marker characters), then one character per cell with rulers. ' ' is empty. Without layer, each cell shows its top marker or tile. Start here before painting a map; the same characters go back to tandem_map_paint mode rows.",
     inputSchema: { type: 'object', required: ['map'], properties: { map: S, layer: { type: ['integer', 'string'] }, x: N, y: N, w: N, h: N, rulers: B } },
     run: async a => text(await http('GET', `/api/m/${encodeURIComponent(a.map)}/map.txt` + q({ layer: a.layer, x: a.x, y: a.y, w: a.w, h: a.h, rulers: a.rulers === false ? '0' : undefined }))) },

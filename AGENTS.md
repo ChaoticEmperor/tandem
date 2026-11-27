@@ -274,7 +274,7 @@ bin/tandem map export redline floor1.txt
 `mcp/server.js` gives any MCP client Tandem as typed tools (`tandem_read`, `tandem_view` returns
 an image, `tandem_paint_rows`, `tandem_shape`, `tandem_palette`, `tandem_layers`, `tandem_frames`,
 `tandem_lint`, `tandem_compare`, `tandem_diff`, `tandem_ref_palette`, `tandem_view_reference`, `tandem_import`, `tandem_export`, `tandem_variant`,
-`tandem_notes`, and for tile maps `tandem_map_list`, `tandem_map_create`, `tandem_map_read`, `tandem_map_view`, `tandem_map_paint`, `tandem_map_markers`, `tandem_map_layers`, `tandem_map_tiles`, `tandem_map_undo`, `tandem_map_import`, `tandem_map_export` …; ramps, audit and swap are `tandem_palette` actions, dither fill, pattern fill and gradient are
+`tandem_notes`, `tandem_projects` (list, create, rename, reorder, delete, move; the list, create, import and variant tools take `project`), and for tile maps `tandem_map_list`, `tandem_map_create`, `tandem_map_read`, `tandem_map_view`, `tandem_map_paint`, `tandem_map_markers`, `tandem_map_layers`, `tandem_map_tiles`, `tandem_map_undo`, `tandem_map_import`, `tandem_map_export` …; ramps, audit and swap are `tandem_palette` actions, dither fill, pattern fill and gradient are
 `tandem_shape` (every paint tool takes `onlyOver`), ticks and loop
 are `tandem_frames`, godot and preview are `tandem_export` kinds). It is registered for
 Claude at user level as `tandem`; elsewhere:
@@ -292,7 +292,9 @@ Pass `author` on edits (or set `TANDEM_AUTHOR`) so the person sees who painted.
 
 ```sh
 export TANDEM_AUTHOR=claude
-export TANDEM_DOC=$(bin/tandem sprite "Courier walk" 32x32)   # prints just the id
+export TANDEM_DOC=$(bin/tandem sprite "Courier walk" 32x32 --project forge)   # prints just the id
+bin/tandem projects; bin/tandem project new Forge; bin/tandem project move forge courier-walk map:club-floor-1
+bin/tandem docs --project forge  # or --project unsorted; TANDEM_PROJECT sets where new sprites and maps go
 bin/tandem ascii                 # read
 bin/tandem palette lospec endesga-32          # or: palette add '#123' '#456' ... / palette replace ...
 bin/tandem layers add Shading; bin/tandem frames add --copy

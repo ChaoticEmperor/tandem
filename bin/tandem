@@ -15,6 +15,10 @@ for (let i = 0; i < argv.length; i++) {
 }
 const cmd = pos.shift();
 const DOC = flags.doc || process.env.TANDEM_DOC || 'main';
+// where new sprites and maps go: --project <id|name> or TANDEM_PROJECT (lists filter only on --project)
+const PROJECT = flags.project !== undefined && flags.project !== true ? String(flags.project) : process.env.TANDEM_PROJECT || undefined;
+const inProject = PROJECT ? { project: PROJECT } : {};
+const listQuery = () => (flags.project !== undefined && flags.project !== true ? '?' + new URLSearchParams({ project: flags.project }) : '');
 const D = route => `/api/d/${encodeURIComponent(DOC)}/${route}`;
 const n = s => { const v = Number(s); if (!Number.isInteger(v)) die(`not a whole number: ${s}`); return v; };
 const c = s => (s === 'none' || s === 'clear' || s === 'null' ? null : /^\d+$/.test(s) ? Number(s) : s);
@@ -52,8 +56,14 @@ async function get(route) {
 const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUTHOR}")
   Pick a sprite with --doc <id> or TANDEM_DOC.
 
-  docs                           list the sprites
+  docs [--project P]             list the sprites (P: a project id or name, or unsorted)
   sprite <name> <W>x<H> [--json] make a new sprite; prints just its id (TANDEM_DOC=$(tandem sprite ...))
+  projects                       list the projects, with their sprite and map counts
+  project new <name>             make a project; prints its id
+  project rename <project> <name> | rm <project> | order <project> <index>
+                                 rm deletes the project only: its sprites and maps become Unsorted
+  project move <project|unsorted> <sprite>... [map:<id>...]   move sprites (and maps) into a project
+  --project P (or TANDEM_PROJECT) puts what sprite, import, variant, map new and map import make in P
   status                         size, version, who is here
   ascii [--plain] [--frame i] [--layer l]   the canvas as text: fixed palette letters, with rulers unless --plain
   png <out.png> [--scale 8] [--grid]
@@ -122,7 +132,7 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   colour: #rgb, #rrggbb, #rrggbbaa, a palette slot number, or none to clear
 
 Tile maps (pick one with --map <id> or TANDEM_MAP; a tileset is a sprite, see AGENTS.md):
-  maps                           list the maps
+  maps [--project P]             list the maps
   map new <name> <W>x<H> --tileset <sprite> [--redline]   make a map; prints its id (--redline: REDLINE stamps)
   map import <file.txt> [--name N] [--tileset sprite] [--into map --at x,y]
                                  REDLINE ASCII -> a new map (or over one); prints its id. Without a tileset,
@@ -161,7 +171,7 @@ async function mapCmd() {
     case 'new': {
       const size = /^(\d+)x(\d+)$/.exec(pos[1] || '');
       if (!pos[0] || !size) die('map new <name> <W>x<H> --tileset <sprite> [--redline]');
-      const j = await call('/api/maps', { name: pos[0], width: Number(size[1]), height: Number(size[2]), ...(flags.tileset ? { tileset: flags.tileset } : {}), ...(flags.redline ? { stamps: 'redline' } : {}) });
+      const j = await call('/api/maps', { name: pos[0], width: Number(size[1]), height: Number(size[2]), ...(flags.tileset ? { tileset: flags.tileset } : {}), ...(flags.redline ? { stamps: 'redline' } : {}), ...inProject });
       if (flags.json) console.log(JSON.stringify(j)); else console.log(j.id);
       break;
     }
@@ -169,7 +179,7 @@ async function mapCmd() {
       if (!pos[0] || !fs.existsSync(pos[0])) die('map import <file.txt> [--name N] [--tileset sprite] [--into map --at x,y]');
       const at = flags.at ? String(flags.at).split(',') : [];
       const qs = new URLSearchParams({ author: AUTHOR, name: flags.name || require('path').basename(pos[0]).replace(/\.\w+$/, '').replace(/[_-]+/g, ' '),
-        ...(flags.tileset ? { tileset: flags.tileset } : {}), ...(flags.into ? { into: flags.into } : {}), ...(at.length === 2 ? { x: at[0], y: at[1] } : {}) });
+        ...(flags.tileset ? { tileset: flags.tileset } : {}), ...(flags.into ? { into: flags.into } : {}), ...(at.length === 2 ? { x: at[0], y: at[1] } : {}), ...(flags.into ? {} : inProject) });
       const r = await fetch(BASE + '/api/maps/import?' + qs, { method: 'POST', headers: TOKEN_H, body: fs.readFileSync(pos[0]) });
       const j = await r.json(); if (!r.ok) die(j.error);
       if (flags.json) console.log(JSON.stringify(j)); else { console.log(j.id); console.error(`${j.width}x${j.height}, ${j.changed} cells, ${j.markers} markers, tileset ${j.tileset}`); }
@@ -274,12 +284,33 @@ async function mapCmd() {
 (async () => {
   switch (cmd) {
     case 'docs': {
-      for (const d of await (await get('/api/docs')).json()) console.log(`${d.id.padEnd(20)} ${d.width}x${d.height}  ${d.colours} colours  "${d.name}"`);
+      for (const d of await (await get('/api/docs' + listQuery())).json()) console.log(`${d.id.padEnd(20)} ${d.width}x${d.height}  ${d.colours} colours  "${d.name}"${d.project ? `  [${d.project}]` : ''}`);
+      break;
+    }
+    case 'projects': {
+      const l = await (await get('/api/projects')).json();
+      if (flags.json) { console.log(JSON.stringify(l)); break; }
+      const line = (id, name, c) => console.log(`${id.padEnd(20)} ${String(c.sprites).padStart(3)} sprite${c.sprites === 1 ? ' ' : 's'} ${String(c.maps).padStart(2)} map${c.maps === 1 ? ' ' : 's'}  "${name}"`);
+      for (const p of l.projects) line(p.id, p.name, p);
+      line('unsorted', 'Unsorted', l.unsorted);
+      break;
+    }
+    case 'project': {
+      const sub = pos.shift();
+      if (sub === 'new') { if (!pos[0]) die('project new <name>'); const j = await call('/api/projects', { name: pos.join(' ') }); console.log(flags.json ? JSON.stringify(j) : j.id); }
+      else if (sub === 'rename') { if (pos.length < 2) die('project rename <project> <new name>'); await post('/api/projects/rename', { id: pos[0], name: pos.slice(1).join(' ') }); }
+      else if (sub === 'rm' || sub === 'delete') { if (!pos[0]) die('project rm <project>'); await post('/api/projects/delete', { id: pos[0] }); }
+      else if (sub === 'order') { if (pos.length !== 2) die('project order <project> <index>'); const j = await call('/api/projects/reorder', { id: pos[0], to: n(pos[1]) }); console.log(JSON.stringify({ ok: true, order: j.projects.map(p => p.id) })); }
+      else if (sub === 'move') {
+        if (pos.length < 2) die('project move <project|unsorted> <sprite>... [map:<id>...]');
+        const [to, ...ids] = pos, project = to === 'unsorted' || to === 'none' ? null : to;
+        await post('/api/projects/move', { project, sprites: ids.filter(i => !i.startsWith('map:')), maps: ids.filter(i => i.startsWith('map:')).map(i => i.slice(4)) });
+      } else die('project new|rename|rm|order|move (tandem help)');
       break;
     }
     case 'sprite': {
       const m = /^(\d+)x(\d+)$/.exec(pos[1] || ''); if (!pos[0] || !m) die('sprite <name> <W>x<H>');
-      const j = await call('/api/docs', { name: pos[0], width: +m[1], height: +m[2] });
+      const j = await call('/api/docs', { name: pos[0], width: +m[1], height: +m[2], ...inProject });
       // Just the id on stdout, so TANDEM_DOC=$(tandem sprite ...) works; --json for the whole reply.
       console.log(flags.json ? JSON.stringify(j) : j.id);
       break;
@@ -440,7 +471,7 @@ async function mapCmd() {
       const [name, ...rest] = pos, map = {};
       for (const x of rest) { const [k, v] = x.split('='); if (!v) die('variant <name> <slot|#hex>=<colour> ...'); map[k] = v; }
       if (!name || !rest.length) die('variant <name> <slot|#hex>=<colour> ...');
-      const j = await call(D('variant'), { name, map });
+      const j = await call(D('variant'), { name, map, ...inProject });
       console.log(flags.json ? JSON.stringify(j) : j.id);
       break;
     }
@@ -466,7 +497,7 @@ async function mapCmd() {
         const r = await fetch(BASE + route, { method: 'POST', headers: TOKEN_H, body: fs.readFileSync(file) });
         const j = await r.json(); if (!r.ok) die(`${file}: ${j.error}`); return j;
       };
-      const qs = new URLSearchParams({ name, author: AUTHOR, ...(size ? { fw: size[1], fh: size[2] } : {}) });
+      const qs = new URLSearchParams({ name, author: AUTHOR, ...(size ? { fw: size[1], fh: size[2] } : {}), ...inProject });
       let j = await up('/api/import?' + qs, files[0]);
       const id = j.id;
       for (const f of files.slice(1)) j = await up(`/api/d/${encodeURIComponent(id)}/import-frame?author=${encodeURIComponent(AUTHOR)}`, f);
@@ -530,7 +561,7 @@ async function mapCmd() {
       break;
     }
     case 'maps': {
-      for (const m of await (await get('/api/maps')).json()) console.log(`${m.id.padEnd(20)} ${m.width}x${m.height}  ${m.tileW ?? '?'}px tiles  tileset ${m.tileset ?? '-'}  ${m.markers} markers  "${m.name}"`);
+      for (const m of await (await get('/api/maps' + listQuery())).json()) console.log(`${m.id.padEnd(20)} ${m.width}x${m.height}  ${m.tileW ?? '?'}px tiles  tileset ${m.tileset ?? '-'}  ${m.markers} markers  "${m.name}"${m.project ? `  [${m.project}]` : ''}`);
       break;
     }
     case 'map': await mapCmd(); break;
