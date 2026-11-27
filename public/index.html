@@ -153,7 +153,7 @@ main > * { min-height: 0; }
 .panel { position: relative; background: var(--paper); overflow: auto; overscroll-behavior: contain; }
 .panel.left { border-right: 1px solid var(--line); }
 .panel.right { border-left: 1px solid var(--line); }
-.group { border-bottom: 1px solid var(--line); }
+.group { position: relative; border-bottom: 1px solid var(--line); }
 .group > summary, .group > h2 {
   list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
   margin: 0; padding: var(--s3) var(--s4); font-size: var(--t-s); font-weight: 700; color: var(--ink); cursor: pointer; user-select: none;
@@ -188,8 +188,10 @@ main > * { min-height: 0; }
 .sub { border-top: 1px dashed var(--line); padding-top: var(--s3); }
 .sub > summary { cursor: pointer; font-size: var(--t-s); font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; }
 .sub > summary::-webkit-details-marker { display: none; }
-.sub > summary::before { content: "+"; width: 14px; color: var(--muted); font-weight: 700; }
-.sub[open] > summary::before { content: "–"; }
+/* the same chevron as the groups, smaller and on the left, so there is one disclosure idiom */
+.sub > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 2px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.sub[open] > summary::before { transform: rotate(45deg) translate(-1px, -1px); }
+.sub > summary:hover { color: var(--ink-2); }
 .sub[open] > summary { margin-bottom: var(--s2); }
 .sub > *:not(summary) + * { margin-top: var(--s2); }
 .pals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow: auto; overscroll-behavior: contain; }
@@ -459,8 +461,20 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .layer .nm:hover { background: rgba(0,0,0,.05); }
 .layer.hidden .nm { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(0,0,0,.25); }
 .layer .acts { grid-column: 3; display: flex; gap: 4px; padding: 0 0 4px 6px; }
-.icon-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
-.icon-row .btn { padding: 4px 6px; }
+/* a group's own toolbar sits in its header row, beside the count (shown only while the group is open) */
+.group.has-acts > summary .count { margin-left: 6px; margin-right: auto; }
+.hdr-acts { position: absolute; top: 7px; right: 36px; display: flex; gap: 2px; }
+/* menus: a small paper card under the button that opened it */
+.menu { position: fixed; z-index: 40; min-width: 168px; padding: 4px; display: flex; flex-direction: column; background: #fff; border-radius: var(--r-m);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 28px -8px rgba(0, 0, 0, .35); }
+.menu [role=menuitem] { position: relative; overflow: hidden; min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--r-s); background: none; text-align: left;
+  font-size: var(--t-s); font-weight: 600; color: var(--ink); white-space: nowrap; }
+.menu [role=menuitem]:hover, .menu [role=menuitem]:focus-visible { background: var(--paper-2); }
+.menu [role=menuitem]:focus-visible { outline-offset: -2px; box-shadow: none; }
+.menu [role=menuitem].danger-quiet { color: var(--danger); }
+.menu [role=menuitem].danger-quiet:hover { background: #f7e3e1; }
+.menu [role=menuitem].danger { background: var(--danger); color: #fff; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 
 /* ---- status bar ---- */
 .bar {
@@ -595,7 +609,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   </nav>
 
   <aside class="panel left" aria-label="Sprite settings">
-    <details class="group" open>
+    <details class="group" id="paletteGroup" open>
       <summary>Palette <span class="count" id="palCount"></span></summary>
       <div class="body">
         <div class="swatches" id="swatches" role="group" aria-label="Palette colours"></div>
@@ -659,7 +673,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       </div>
     </details>
 
-    <details class="group" open>
+    <details class="group" id="refGroup" open>
       <summary>References <span class="count" id="refCount"></span></summary>
       <div class="body">
         <ul class="refs" id="refList"></ul>
@@ -710,7 +724,7 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       </div>
     </details>
 
-    <details class="group">
+    <details class="group" id="canvasGroup">
       <summary>Canvas</summary>
       <div class="body">
         <div class="row">
@@ -849,8 +863,28 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   </div>
 
   <aside class="panel right" aria-label="Preview, layers and activity">
-    <section class="group">
-      <h2>Preview</h2>
+    <details class="group has-acts" id="layersGroup" open>
+      <summary>Layers <span class="count" id="layerCount"></span></summary>
+      <div class="hdr-acts" role="toolbar" aria-label="Layer actions">
+        <button class="icon-btn" id="addLayer" data-icon="plus" aria-label="Add a layer" title="Add a layer"></button>
+        <button class="icon-btn" id="dupLayer" data-icon="dup" aria-label="Duplicate this layer" title="Duplicate this layer"></button>
+        <button class="icon-btn" id="upLayer" data-icon="up" aria-label="Move this layer up" title="Move this layer up"></button>
+        <button class="icon-btn" id="downLayer" data-icon="down" aria-label="Move this layer down" title="Move this layer down"></button>
+        <button class="icon-btn" id="layerMore" data-icon="more" aria-label="More layer actions" title="More layer actions" aria-haspopup="menu" aria-expanded="false" aria-controls="layerMenu"></button>
+        <div class="menu" id="layerMenu" role="menu" aria-label="Layer actions" hidden>
+          <button role="menuitem" id="renameLayer">Rename…</button>
+          <button role="menuitem" id="mergeLayer">Merge down</button>
+          <button role="menuitem" class="danger-quiet" id="delLayer">Delete layer</button>
+        </div>
+      </div>
+      <div class="body">
+        <ul class="layers" id="layerList" aria-label="Layers, top first"></ul>
+        <label class="toggle" for="layerOpacity">Opacity <output id="opVal" for="layerOpacity" style="margin-left:auto;font-variant-numeric:tabular-nums">100%</output></label>
+        <input type="range" id="layerOpacity" min="0" max="100" value="100">
+      </div>
+    </details>
+    <details class="group" id="previewGroup" open>
+      <summary>Preview</summary>
       <div class="body">
         <div class="seg" role="radiogroup" aria-label="Preview mode" style="display:flex;gap:4px">
           <button class="chip" id="pvSingle" aria-pressed="true">Sprite</button>
@@ -868,9 +902,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
           <button class="chip bgc" data-bg="dark" aria-pressed="false" title="Dark #1b2420 (K cycles)"><i style="background:#1b2420"></i>Dark</button>
         </div>
       </div>
-    </section>
-    <section class="group">
-      <h2>Check</h2>
+    </details>
+    <details class="group" id="checkGroup" open>
+      <summary>Check</summary>
       <div class="body">
         <div class="row">
           <button class="btn" id="runLint" title="Hygiene and craft checks on the frame you are on">Check this frame</button>
@@ -905,34 +939,15 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         </div>
         <ul class="issues" id="cmpList" aria-live="polite"></ul>
       </div>
-    </section>
-    <section class="group">
-      <h2>Layers <span class="count" id="layerCount"></span></h2>
-      <div class="body">
-        <ul class="layers" id="layerList" aria-label="Layers, top first"></ul>
-        <div class="icon-row">
-          <button class="btn" id="addLayer">Add</button>
-          <button class="btn" id="dupLayer">Duplicate</button>
-          <button class="btn" id="upLayer" aria-label="Move layer up">Up</button>
-          <button class="btn" id="downLayer" aria-label="Move layer down">Down</button>
-        </div>
-        <div class="icon-row">
-          <button class="btn" id="renameLayer">Rename</button>
-          <button class="btn" id="mergeLayer">Merge down</button>
-          <button class="btn danger-quiet" id="delLayer">Delete</button>
-        </div>
-        <label class="toggle" for="layerOpacity">Opacity <output id="opVal" style="margin-left:auto;font-variant-numeric:tabular-nums">100%</output></label>
-        <input type="range" id="layerOpacity" min="0" max="100" value="100">
-      </div>
-    </section>
-    <section class="group">
-      <h2 id="feedHead">Activity</h2>
+    </details>
+    <details class="group" id="feedGroup" open>
+      <summary id="feedHead">Activity</summary>
       <div class="body"><ul class="feed" id="feed" role="log" aria-labelledby="feedHead"><li class="empty">Edits from you, other people and agents appear here.</li></ul></div>
-    </section>
-    <section class="group">
-      <h2>Agents</h2>
+    </details>
+    <details class="group" id="agentsGroup">
+      <summary>Agents</summary>
       <div class="body"><p class="hint">Agents paint through the same API. Point one at <code id="agentsLink" translate="no">/AGENTS.md</code>, or use the <code translate="no">bin/tandem</code> CLI.</p></div>
-    </section>
+    </details>
   </aside>
 </main>
 
@@ -1663,7 +1678,48 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     return true;
   }
 
+  // ---- menus: a button with aria-haspopup opens a role=menu card under it ----
+  // Arrow keys, Home and End move through the items, Escape closes and returns focus to the button,
+  // Tab or a click anywhere else closes it. An armed (confirm-twice) item keeps the menu open.
+  const openMenus = new Set();
+  function closeMenus(except) { for (const m of [...openMenus]) if (m.box !== except) m.close(); }
+  function menu(btn, box) {
+    const items = () => [...box.querySelectorAll('[role=menuitem]')].filter(b => !b.disabled && !b.hidden);
+    const m = { box, close(refocus) { if (box.hidden) return; box.hidden = true; btn.setAttribute('aria-expanded', 'false'); openMenus.delete(m); if (refocus) btn.focus(); } };
+    const place = () => {
+      const r = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+      box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+      box.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - 4 - h) : r.bottom + 4) + 'px';
+    };
+    const open = first => { closeMenus(box); box.hidden = false; btn.setAttribute('aria-expanded', 'true'); openMenus.add(m); place(); const it = items(); (first === 'last' ? it[it.length - 1] : it[0])?.focus(); };
+    btn.addEventListener('click', e => { e.stopPropagation(); box.hidden ? open() : m.close(); });
+    btn.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(e.key === 'ArrowUp' ? 'last' : 'first'); } });
+    box.addEventListener('keydown', e => {
+      const it = items(), i = it.indexOf(document.activeElement);
+      const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: it.length - 1 }[e.key];
+      if (go !== undefined) { e.preventDefault(); it[(go + it.length) % it.length]?.focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.close(true); }
+      else if (e.key === 'Tab') m.close();
+    });
+    box.addEventListener('click', e => { if (e.target.closest('[role=menuitem]')) m.close(true); });
+    return m;
+  }
+  document.addEventListener('click', () => closeMenus());
+  document.addEventListener('scroll', e => { if (!(e.target instanceof Node && [...openMenus].some(m => m.box.contains(e.target)))) closeMenus(); }, true);
+  addEventListener('resize', () => closeMenus());
+
+  // ---- disclosure: every group and sub-group remembers whether it was left open ----
+  {
+    let openState = {};
+    try { openState = JSON.parse(store.get('tandem.open') || '{}') || {}; } catch {}
+    for (const d of document.querySelectorAll('details.group[id], details.sub[id]')) {
+      if (typeof openState[d.id] === 'boolean') d.open = openState[d.id];
+      d.addEventListener('toggle', () => { openState[d.id] = d.open; store.set('tandem.open', JSON.stringify(openState)); });
+    }
+  }
+
   // ---- layers ----
+  menu($('layerMore'), $('layerMenu'));
   const EYE = ['............', '....####....', '..##....##..', '.#...##...#.', '#...####...#', '#...####...#', '.#...##...#.', '..##....##..', '....####....', '............'];
   const EYE_OFF = ['#...........', '.#..####....', '..##....##..', '.#.#.##...#.', '#...####...#', '#...####...#', '.#...###..#.', '..##....##..', '....####.#..', '..........#.'];
   const LOCK = ['....####....', '...#....#...', '...#....#...', '..########..', '..#......#..', '..#..##..#..', '..#..##..#..', '..#......#..', '..########..', '............'];
@@ -1681,6 +1737,9 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const nm = document.createElement('button'); nm.className = 'nm'; nm.textContent = l.name; nm.title = l.name;
       nm.setAttribute('aria-pressed', l.id === curLayer); nm.setAttribute('aria-label', `Paint on ${l.name}`);
       nm.onclick = () => { dropFloat(); sel = null; flush(); curLayer = l.id; renderLayers(); };
+      nm.title = `${l.name}: double-click or F2 to rename`; nm.setAttribute('aria-keyshortcuts', 'F2');
+      nm.ondblclick = () => { curLayer = l.id; renameLayer(); };
+      nm.onkeydown = e => { if (e.key === 'F2') { e.preventDefault(); curLayer = l.id; renameLayer(); } };
       li.appendChild(nm);
       if (l.draft) {
         const acts = document.createElement('div'); acts.className = 'acts';
@@ -1695,6 +1754,8 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
     const a = activeLayer(), idx = layers.indexOf(a), real = layers.filter(l => !l.draft).length;
     $('layerCount').textContent = layers.length;
+    // with one layer, Up and Down do nothing, so they are not shown at all
+    $('upLayer').hidden = $('downLayer').hidden = layers.length <= 1;
     $('upLayer').disabled = idx >= layers.length - 1; $('downLayer').disabled = idx <= 0;
     $('mergeLayer').disabled = idx <= 0 || !!(a && a.draft);
     $('delLayer').disabled = real <= 1 && !(a && a.draft);
@@ -1706,13 +1767,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
   $('upLayer').onclick = () => layerApi({ move: { id: curLayer, to: layers.indexOf(activeLayer()) + 1 } });
   $('downLayer').onclick = () => layerApi({ move: { id: curLayer, to: layers.indexOf(activeLayer()) - 1 } });
   $('mergeLayer').onclick = async () => { const j = await layerApi({ merge: curLayer }); if (j && j.layer) { curLayer = j.layer; renderLayers(); } };
-  armed($('delLayer'), () => `Delete “${activeLayer() ? activeLayer().name : 'this layer'}”?`, () => layerApi({ remove: curLayer }));
+  armed($('delLayer'), () => `Delete “${activeLayer() ? activeLayer().name : 'this layer'}”?`, () => { closeMenus(); layerApi({ remove: curLayer }); });
   $('layerOpacity').oninput = e => { const l = activeLayer(); if (l) { l.opacity = e.target.value / 100; $('opVal').textContent = `${e.target.value}%`; draw(); } };
   $('layerOpacity').onchange = e => layerApi({ set: { id: curLayer, opacity: e.target.value / 100 } });
-  $('renameLayer').onclick = () => {
+  $('renameLayer').onclick = () => renameLayer();
+  function renameLayer() {
     dlgMode = 'layer'; $('docDialogHead').textContent = 'Rename layer'; $('docSubmit').textContent = 'Rename layer';
     $('docName').value = activeLayer().name; $('docErr').textContent = ''; $('docSize').hidden = true; dlg.showModal(); $('docName').select();
-  };
+  }
 
   // ---- frames ----
   const thumbs = [];
@@ -2880,6 +2942,17 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     flip:   ['.....#......', '..#..#..#...', '.##..#..##..', '###..#..#+#.', '###..#..#.+#', '###..#..#..#', '###..#..#.+#', '###..#..#+#.', '.##..#..##..', '..#..#..#...', '.....#......', '............'],
     grey:   ['############', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '#####+++...#', '############'],
     squint: ['............', '............', '............', '.##########.', '#..........#', '#.+.####.+.#', '#..######..#', '.##########.', '............', '............', '............', '............'],
+    plus:   ['............', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.##########.', '.##########.', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '............'],
+    dup:    ['............', '.#######....', '.#.....#....', '.#.....#....', '.#..#######.', '.#..#..#..#.', '.#######..#.', '....#.....#.', '....#.....#.', '....#######.', '............', '............'],
+    up:     ['.....##.....', '....####....', '...######...', '..##.##.##..', '.##..##..##.', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '............'],
+    down:   ['............', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '.##..##..##.', '..##.##.##..', '...######...', '....####....', '.....##.....'],
+    more:   ['............', '............', '............', '............', '............', '.##..##..##.', '.##..##..##.', '............', '............', '............', '............', '............'],
+    trash:  ['....####....', '.##########.', '............', '..########..', '..#.#..#.#..', '..#.#..#.#..', '..#.#..#.#..', '..#.#..#.#..', '..#.#..#.#..', '..#......#..', '..########..', '............'],
+    eye:    ['............', '............', '....####....', '..##....##..', '.#...##...#.', '#...####...#', '#...####...#', '.#...##...#.', '..##....##..', '....####....', '............', '............'],
+    trace:  ['#.#.#.#.#.#.', '............', '#..........#', '....####....', '#..#....#..#', '...#....#...', '#..#....#..#', '...#....#...', '#...####...#', '............', '#.#.#.#.#.#.', '............'],
+    play:   ['............', '..##........', '..####......', '..######....', '..########..', '..#########.', '..#########.', '..########..', '..######....', '..####......', '..##........', '............'],
+    pause:  ['............', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '..###..###..', '............'],
+    x:      ['............', '.##......##.', '..##....##..', '...##..##...', '....####....', '.....##.....', '.....##.....', '....####....', '...##..##...', '..##....##..', '.##......##.', '............'],
     grid:   ['#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..', '#..#..#..#..', '############', '#..#..#..#..'],
   };
   function iconSvg(rows) {
