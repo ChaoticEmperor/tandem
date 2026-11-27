@@ -656,12 +656,26 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   .sprite-btn { min-width: 0; }
   .zoombox input[type=range] { display: none; }
 }
+/* a tablet-wide window puts the two panels side by side under the stage, instead of one 900px-wide column */
+@media (min-width: 640px) and (max-width: 960px) {
+  main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .rail, .stage { grid-column: 1 / -1; }
+  .panel.left { border-right: 1px solid var(--line); }
+}
+/* a phone keeps the frame strip for frames: the onion toggle drops under it */
+@media (max-width: 639px) {
+  .tl-row { flex-wrap: wrap; }
+  .tl-row > .frames { flex: 1 1 0; }
+  .tl-row > .onion-t { order: 9; flex-basis: 100%; margin-left: 0; }
+}
 @media (pointer: coarse) {
   select { height: 44px; }
   .btn, select, input[type=text], input[type=number] { min-height: 44px; }
   .chip { min-height: 44px; min-width: 44px; }
   .tool, .rail-btn { width: 44px; height: 44px; }
   .sw { min-height: 32px; }
+  .swatches:not(.minipal) { grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); }  /* else a 32px swatch overflows its 20px column */
+  .swatches { grid-template-columns: repeat(auto-fill, minmax(32px, 1fr)); }  /* else a 32px swatch overlaps its 20px column */
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
