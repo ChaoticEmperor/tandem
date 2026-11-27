@@ -25,6 +25,8 @@ const TARGET = {
   ...(flags.frame !== undefined ? { frame: Number(flags.frame) } : {}),
   ...(flags.draft ? { draft: true } : {}),
   ...(flags['only-over'] !== undefined && flags['only-over'] !== true ? { onlyOver: c(String(flags['only-over'])) } : {}),
+  // --mask x,y,w,h[;x,y,w,h...]: paint only inside these rectangles
+  ...(flags.mask !== undefined && flags.mask !== true ? { mask: String(flags.mask).split(';').map(r => { const v = r.split(',').map(Number); if (v.length !== 4 || v.some(n => !Number.isInteger(n))) die('--mask takes x,y,w,h rectangles joined by ;'); return v; }) } : {}),
 };
 async function call(route, body) {
   const r = await fetch(BASE + route, { method: 'POST', headers: { 'content-type': 'application/json', ...TOKEN_H }, body: JSON.stringify({ author: AUTHOR, ...body }) });
@@ -91,15 +93,16 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
   import <file.png> [more.png ...] [--name N] [--size 32x32]
                                  a PNG (a sheet splits into --size frames) or several PNGs as frames,
                                  in name order; prints the new sprite's id (--json for the details)
-  Paint commands take --layer <i|id|name>, --frame <i>, --draft (paint into your own draft layer)
-  and --only-over <slot|#hex|empty> (change only the pixels that have that colour now)
+  Paint commands take --layer <i|id|name>, --frame <i>, --draft (paint into your own draft layer),
+  --only-over <slot|#hex|empty> (change only the pixels that have that colour now)
+  and --mask x,y,w,h[;x,y,w,h] (change only pixels inside these rectangles; both combine)
 
   notes [--all] [--json]         this sprite's open notes (--all includes resolved ones)
   note add <text> [--at x,y] [--frame i]   leave a note, pinned to a pixel with --at (review comments)
   note resolve|reopen|delete <id>
   watch                          print live edits
 
-  Measuring against a reference from the library (--cell WxH --index i pick one cell of a sheet):
+  Measuring against a reference from the library (--cell WxH --index i pick one cell of a sheet, --crop x,y,w,h a part of the image):
   compare <ref> [--frame i] [--dark L]    shape, darkness, colours and fill, with notes
   diff <ref> [--frame i] [--png out.png --scale 8]
                                  pixel diff: exact, silhouette, placement, best shift and mismatches;
@@ -339,7 +342,7 @@ const HELP = `tandem <command>   (server ${BASE}, sprite "${DOC}", author "${AUT
     case 'compare': case 'diff': case 'ref-palette': {
       const ref = pos[0]; if (!ref) die(`${cmd} <ref> [--cell WxH --index i] (see: tandem refs)`);
       const qs = new URLSearchParams({ ref });
-      for (const k of ['cell', 'index', 'frame', 'dark']) if (flags[k] !== undefined && flags[k] !== true) qs.set(k, flags[k]);
+      for (const k of ['cell', 'index', 'frame', 'dark', 'crop']) if (flags[k] !== undefined && flags[k] !== true) qs.set(k, flags[k]);
       if (cmd === 'ref-palette') { qs.delete('ref'); qs.delete('frame'); qs.delete('dark'); }
       const route = cmd === 'ref-palette' ? `/api/refs/${encodeURIComponent(ref)}/palette` : D(cmd);
       const j = await (await get(`${route}?${qs}`)).json();
