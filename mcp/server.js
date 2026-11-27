@@ -26,7 +26,7 @@ async function http(method, route, body, raw) {
 const D = (sprite, route) => `/api/d/${encodeURIComponent(sprite)}/${route}`;
 const q = o => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== false) p.set(k, v === true ? '' : String(v)); const s = p.toString(); return s ? '?' + s : ''; };
 const who = a => ({ author: a.author || AUTHOR });
-const target = a => ({ ...(a.layer !== undefined ? { layer: a.layer } : {}), ...(a.frame !== undefined ? { frame: a.frame } : {}), ...(a.draft ? { draft: true } : {}) });
+const target = a => ({ ...(a.layer !== undefined ? { layer: a.layer } : {}), ...(a.frame !== undefined ? { frame: a.frame } : {}), ...(a.draft ? { draft: true } : {}), ...(a.mask ? { mask: a.mask } : {}) });
 const text = t => ({ content: [{ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t, null, 1) }] });
 const image = buf => ({ content: [{ type: 'image', data: buf.toString('base64'), mimeType: 'image/png' }] });
 
@@ -38,10 +38,12 @@ const where = {
   frame: { type: 'integer', description: 'Frame index from 0. Default 0.' },
   draft: { type: 'boolean', description: 'Paint into your own draft layer, which the person accepts or rejects.' },
   author: { type: 'string', description: 'Your name, shown to the person. Default from TANDEM_AUTHOR.' },
+  mask: { type: 'array', items: { type: ['array', 'object'] }, description: 'Clip the paint to these pixels, as a selection does: [x, y] pixels, [x, y, w, h] rects or {x, y, w, h}. A fill stays inside it.' },
 };
 const cellArgs = {
   cell: { type: 'string', description: 'Frame size of a reference sheet as WxH (e.g. 24x24), to measure one cell of it' },
   index: { type: 'integer', description: 'Which cell, from 0, left to right then down' },
+  crop: { type: 'string', description: 'Measure only this part of the reference, as x,y,w,h (at 1x); cell and index then count inside it' },
 };
 const colour = { type: ['string', 'integer', 'null'], description: '#rgb, #rrggbb, #rrggbbaa, a palette slot number, or null to clear' };
 
@@ -122,17 +124,17 @@ const TOOLS = [
     run: async a => text(await http('GET', D(a.sprite, a.animation ? 'anim-lint' : 'lint') + q({ frame: a.animation ? undefined : a.frame, layer: a.animation ? undefined : a.layer, checks: a.checks, doubles: a.doubles, ...(a.options || {}) }))) },
   { name: 'tandem_compare', description: "Compare a frame with a reference PNG from the library: size, shape, colours, dark-pixel share, fill, and notes on what differs. cell + index measure one cell of a sheet; an enlarged reference is measured at 1x and an opaque backdrop is ignored (the notes say so). dark overrides the dark cutoff (OKLab lightness, 0.33 by default plus the art's outline colours).",
     inputSchema: { type: 'object', required: ['sprite', 'ref'], properties: { ...sprite, ref: S, frame: N, ...cellArgs, dark: { type: 'number', description: 'OKLab L cutoff for dark pixels, 0 to 1' } } },
-    run: async a => text(await http('GET', D(a.sprite, 'compare') + q({ ref: a.ref, frame: a.frame, cell: a.cell, index: a.index, dark: a.dark }))) },
+    run: async a => text(await http('GET', D(a.sprite, 'compare') + q({ ref: a.ref, frame: a.frame, crop: a.crop, cell: a.cell, index: a.index, dark: a.dark }))) },
   { name: 'tandem_diff', description: "Pixel diff of a frame against a reference (or one cell of a sheet): exact (share of pixels whose colour matches), silhouette (overlap of the shapes), placement (shapes right even if colours differ), bestShift (the move of your frame within 2 px that scores best) and the mismatched pixels as [x, y, yours, theirs]. With image: true it returns the frame with mismatches framed in red instead. Use it to check a copy exercise or a registration; for original work prefer tandem_compare.",
     inputSchema: { type: 'object', required: ['sprite', 'ref'], properties: { ...sprite, ref: S, frame: N, ...cellArgs, image: B, scale: N } },
     run: async a => {
-      const qs = { ref: a.ref, frame: a.frame, cell: a.cell, index: a.index };
+      const qs = { ref: a.ref, frame: a.frame, crop: a.crop, cell: a.cell, index: a.index };
       if (a.image) return image(await http('GET', D(a.sprite, 'diff.png') + q({ ...qs, scale: a.scale || 8 }), null, true));
       return text(await http('GET', D(a.sprite, 'diff') + q(qs)));
     } },
   { name: 'tandem_ref_palette', description: "The distinct colours of a reference image (or one cell of a sheet) with pixel counts, commonest first: an eyedropper for building a palette to measure against.",
     inputSchema: { type: 'object', required: ['ref'], properties: { ref: S, ...cellArgs } },
-    run: async a => text(await http('GET', `/api/refs/${encodeURIComponent(a.ref)}/palette` + q({ cell: a.cell, index: a.index }))) },
+    run: async a => text(await http('GET', `/api/refs/${encodeURIComponent(a.ref)}/palette` + q({ crop: a.crop, cell: a.cell, index: a.index }))) },
   { name: 'tandem_references', description: "List the reference library, and which references a sprite uses (pass sprite). View one with tandem_view_reference. References are for proportions, palette and outline weight: paint original work, never copy one pixel for pixel.",
     inputSchema: { type: 'object', properties: { sprite: S } },
     run: async a => text({ library: await http('GET', '/api/refs'), ...(a.sprite ? { sprite: (await http('GET', D(a.sprite, 'canvas'))).refs } : {}) }) },
