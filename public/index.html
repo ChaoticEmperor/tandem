@@ -1558,8 +1558,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       recomposite(); renderLayers(); renderFrames();
       $('w').value = W; $('h').value = H; $('lock').checked = s.locked;
       if (slot >= doc.palette.length) slot = doc.palette.length ? 0 : EMPTY;
-      doc.refs = s.refs || []; doc.grid = s.grid || 0; $('tileGrid').value = String(doc.grid); if (![...$('tileGrid').options].some(o => o.value === String(doc.grid))) $('tileGrid').add(new Option(`${doc.grid} px`, String(doc.grid), true, true));
-      renderRefList(); drawRef(); draw();
+      doc.refs = s.refs || []; doc.refCrops = s.refCrops || {}; doc.grid = s.grid || 0; $('tileGrid').value = String(doc.grid); if (![...$('tileGrid').options].some(o => o.value === String(doc.grid))) $('tileGrid').add(new Option(`${doc.grid} px`, String(doc.grid), true, true));
+      renderRefList(); drawRef(); draw(); migrateCrops();
       if (resized) { kcur = null; kanchor = null; if (!store.get('tandem.zoom')) cell = fitCell(); }
       if (!cell) cell = fitCell();
       if (switched) { mask = null; notePin = null; renderPin(); }
@@ -3750,7 +3750,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
         const img = new Image(); img.onerror = () => res({ ...r, img: null }); img.src = r.url;
         img.onload = () => { const k = enlargement(img); res({ ...r, img: k > 1 ? shrink(img, k) : img, scale: k }); };
       })));
-      libLoaded = true; renderRefList(); draw(); drawRef();
+      libLoaded = true; renderRefList(); draw(); drawRef(); migrateCrops();
     } catch {}
   }
   // An enlarged reference (every pixel a k×k block) is measured at 1×, as the server's compare and diff do,
@@ -3779,6 +3779,7 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
   }
   const refPost = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: me, ...body }) });
   // ---- reference cells: one frame of a sheet, chosen per reference (remembered in this browser) ----
+  // (The crop is not here: it is saved on the sprite, so every browser and agent sees it. See setCrop.)
   let refCells = {};
   try { refCells = JSON.parse(store.get('tandem.refcells') || '{}') || {}; } catch {}
   // With no choice saved, a sheet that divides into sprite-sized cells defaults to them, following the frame,
@@ -3787,14 +3788,30 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     return iw && W && iw % W === 0 && ih % H === 0 && (iw > W || ih > H) ? { w: W, h: H, index: 0, follow: true } : {}; };
   const refMeta = name => refCells[name] || defaultMeta(library.find(r => r.name === name));
   function setMeta(name, patch) {
-    refCells[name] = { ...refMeta(name), ...patch };  // the first change keeps the default's other fields store.set('tandem.refcells', JSON.stringify(refCells));
+    refCells[name] = { ...refMeta(name), ...patch };  // the first change keeps the default's other fields
+    saveCells();
     renderRefTools(); drawRef(); draw();
+  }
+  const saveCells = () => store.set('tandem.refcells', JSON.stringify(refCells));
+  // Crops used to live in this browser (refCells[name].crop). The first time a sprite loads here, an old
+  // crop for one of its references moves to the sprite on the server, unless it already has one there.
+  const migrated = new Set();
+  async function migrateCrops() {
+    if (!doc || !libLoaded || migrated.has(doc.id)) return;
+    migrated.add(doc.id);
+    let changed = false;
+    for (const r of refs()) {
+      const old = refCells[r.name] && refCells[r.name].crop; if (!old) continue;
+      if (!(doc.refCrops || {})[r.name] && r.img && old.x + old.w <= r.img.width && old.y + old.h <= r.img.height) await api('refs', { crop: { name: r.name, ...old } });
+      delete refCells[r.name].crop; changed = true;
+    }
+    if (changed) saveCells();
   }
   const measureOnly = r => !!(r && (r.measureOnly ?? r.meta?.measureOnly));
   const MEASURE_WHY = 'Measure only: this reference’s licence allows measuring and comparing, not tracing, onion-skinning or copying.';
   // The part of the image a reference stands for: its crop (a rect saved in its settings, at 1×), else
   // the whole image. Cells are counted inside it.
-  const refCrop = r => { const c = refMeta(r.name).crop, iw = r.img.width, ih = r.img.height;
+  const refCrop = r => { const c = doc && doc.refCrops ? doc.refCrops[r.name] : null, iw = r.img.width, ih = r.img.height;
     return c && c.x >= 0 && c.y >= 0 && c.w >= 1 && c.h >= 1 && c.x + c.w <= iw && c.y + c.h <= ih ? c : null; };
   // The crop of the image to use: its chosen cell (row by row, from 0), or the whole (cropped) image.
   function refCell(r) {
@@ -3973,7 +3990,8 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     const r = refs().find(x => x.name === name); if (!r || !r.img) return;
     const whole = !c || (c.x === 0 && c.y === 0 && c.w === r.img.width && c.h === r.img.height);
     cropping = null;
-    setMeta(name, { crop: whole ? null : c, w: 0, h: 0, index: 0, follow: false });
+    api('refs', { crop: whole ? { name } : { name, x: c.x, y: c.y, w: c.w, h: c.h } }).then(j => { if (j) { doc.refCrops = j.refCrops || {}; renderRefTools(); drawRef(); draw(); } });
+    setMeta(name, { w: 0, h: 0, index: 0, follow: false });
     note(whole ? `${name}: the whole image again.` : `${name}: cropped to ${c.w}×${c.h} at ${c.x}, ${c.y}. Show, Trace, Onion and Diff use that part.`);
   }
   $('rtCrop').onclick = () => {

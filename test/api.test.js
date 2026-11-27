@@ -675,3 +675,48 @@ test('projects: a legacy sprite without the field loads Unsorted, keeps unknown 
     await s.stop();
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a reference crop is saved on the sprite, sent live, and used by diff unless the call names its own', async () => {
+  const id = await figure('Crop Sheet');
+  await post(`/api/d/${id}/frames`, { add: { copy: true } });
+  await post(`/api/d/${id}/pixels`, { pixels: [[2, 2, '#ffffff']], frame: 1 });
+  await upRef('crop-sheet.png', await bytes(`/api/d/${id}/sheet.png?columns=1`));   // 6x12: frame 0 above frame 1
+  assert.equal((await post(`/api/d/${id}/refs`, { crop: { name: 'crop-sheet.png', x: 0, y: 6, w: 6, h: 6 } })).status, 404, 'not attached yet');
+  await post(`/api/d/${id}/refs`, { add: 'crop-sheet.png' });
+  // a second browser listening to the sprite sees the crop arrive
+  const ac = new AbortController();
+  const live = (async () => {
+    const r = await fetch(base + `/api/d/${id}/events`, { signal: ac.signal }), rd = r.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    for (;;) { const { value } = await rd.read(); buf += dec.decode(value);
+      for (const m of buf.matchAll(/event: reset\ndata: (.*)\n/g)) { const s = JSON.parse(m[1]); if (s.refCrops && s.refCrops['crop-sheet.png']) return s.refCrops; } }
+  })();
+  await new Promise(r => setTimeout(r, 100));
+  const set = await post(`/api/d/${id}/refs`, { crop: { name: 'crop-sheet.png', x: 0, y: 6, w: 6, h: 6 } });
+  assert.equal(set.status, 200);
+  assert.deepEqual(await live, { 'crop-sheet.png': { x: 0, y: 6, w: 6, h: 6 } });
+  ac.abort();
+  assert.deepEqual((await get(`/api/d/${id}/canvas`)).refCrops, { 'crop-sheet.png': { x: 0, y: 6, w: 6, h: 6 } });
+  // diff now measures the cropped part (frame 1), unless crop=none or another crop is named
+  assert.equal((await get(`/api/d/${id}/diff?ref=crop-sheet.png&frame=1`)).exact, 1);
+  assert.match((await get(`/api/d/${id}/diff?ref=crop-sheet.png&frame=1&crop=none`)).size.note, /Sizes differ/);
+  assert.ok((await get(`/api/d/${id}/diff?ref=crop-sheet.png&frame=1&crop=0,0,6,6`)).exact < 1);
+  // another sprite with the same reference keeps its own (no) crop
+  const other = await figure('Crop Other');
+  await post(`/api/d/${other}/refs`, { add: 'crop-sheet.png' });
+  assert.deepEqual((await get(`/api/d/${other}/canvas`)).refCrops, {});
+  // a crop outside the image, or not whole pixels, is refused and changes nothing
+  assert.equal((await post(`/api/d/${id}/refs`, { crop: { name: 'crop-sheet.png', x: 0, y: 8, w: 6, h: 6 } })).status, 400);
+  assert.equal((await post(`/api/d/${id}/refs`, { crop: { name: 'crop-sheet.png', x: 0.5, y: 0, w: 6, h: 6 } })).status, 400);
+  assert.deepEqual((await get(`/api/d/${id}/canvas`)).refCrops, { 'crop-sheet.png': { x: 0, y: 6, w: 6, h: 6 } });
+  // it is written to the sprite's file
+  await new Promise(r => setTimeout(r, 450));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'docs', id + '.json'), 'utf8')).refCrops, { 'crop-sheet.png': { x: 0, y: 6, w: 6, h: 6 } });
+  // the whole image, or just the name, clears it; detaching drops it
+  await post(`/api/d/${id}/refs`, { crop: { name: 'crop-sheet.png', x: 0, y: 0, w: 6, h: 12 } });
+  assert.deepEqual((await get(`/api/d/${id}/canvas`)).refCrops, {});
+  await post(`/api/d/${id}/refs`, { crop: { name: 'crop-sheet.png', x: 0, y: 6, w: 6, h: 6 } });
+  await post(`/api/d/${id}/refs`, { remove: 'crop-sheet.png' });
+  await post(`/api/d/${id}/refs`, { add: 'crop-sheet.png' });
+  assert.deepEqual((await get(`/api/d/${id}/canvas`)).refCrops, {});
+});

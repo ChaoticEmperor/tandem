@@ -80,9 +80,16 @@ function slug(name) {
 }
 // Fields a sprite file holds. Anything else in a file (from a newer or older Tandem) is kept as it is
 // and written back on save; `pixels` is the pre-layers form, turned into a cel below.
-const DOC_FIELDS = ['id', 'name', 'width', 'height', 'palette', 'locked', 'layers', 'frames', 'version', 'updatedAt', 'refs', 'activity', 'grid', 'loop', 'notes', 'project'];
+const DOC_FIELDS = ['id', 'name', 'width', 'height', 'palette', 'locked', 'layers', 'frames', 'version', 'updatedAt', 'refs', 'activity', 'grid', 'loop', 'notes', 'project', 'refCrops'];
+// A reference crop is a rect at 1x, {x, y, w, h} in whole pixels, kept per sprite per attached reference.
+const isCrop = c => c && typeof c === 'object' && [c.x, c.y, c.w, c.h].every(Number.isInteger) && c.x >= 0 && c.y >= 0 && c.w >= 1 && c.h >= 1 && c.w <= 8192 && c.h <= 8192;
+function cleanCrops(src) {
+  const out = {};
+  if (src && typeof src === 'object') for (const [n, c] of Object.entries(src)) if (isCrop(c)) out[n] = { x: c.x, y: c.y, w: c.w, h: c.h };
+  return out;
+}
 function makeDoc(src) {
-  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid, loop, notes, project } = src;
+  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid, loop, notes, project, refCrops } = src;
   const extra = {};
   for (const [k, v] of Object.entries(src)) if (!DOC_FIELDS.includes(k) && k !== 'pixels' && k !== 'extra') extra[k] = v;
   if (src.extra && typeof src.extra === 'object') Object.assign(extra, src.extra);
@@ -96,7 +103,7 @@ function makeDoc(src) {
     id, name: String(name || id).slice(0, 60), width, height,
     palette: (palette || DEFAULT_PALETTE).slice(0, MAX_COLOURS), locked: !!locked,
     layers, frames, version: version || 0, updatedAt: updatedAt || Date.now(),
-    grid: Number.isInteger(grid) ? grid : 0, loop: exporter.LOOPS.includes(loop) ? loop : null, refs: Array.isArray(refs) ? refs : [], notes: Array.isArray(notes) ? notes.slice(-MAX_NOTES) : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
+    grid: Number.isInteger(grid) ? grid : 0, loop: exporter.LOOPS.includes(loop) ? loop : null, refs: Array.isArray(refs) ? refs : [], refCrops: cleanCrops(refCrops), notes: Array.isArray(notes) ? notes.slice(-MAX_NOTES) : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
     project: typeof project === 'string' && project ? project : null, extra,
     history: [], redo: new Map(), seq: 0, clients: new Set(), presence: new Map(), saveTimer: null,
   };
@@ -119,8 +126,9 @@ function writeNow(doc) {
   fs.renameSync(hfile + '.tmp', hfile);
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
   const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes } = doc;
-  // no project is written as no field at all, so an Unsorted sprite's file looks as it did before projects
-  fs.writeFileSync(tmp, JSON.stringify({ ...doc.extra, id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes, ...(doc.project ? { project: doc.project } : {}) }));
+  // no project (or no crops) is written as no field at all, so such a sprite's file looks as it did before them
+  const crops = Object.keys(doc.refCrops).length ? { refCrops: doc.refCrops } : {};
+  fs.writeFileSync(tmp, JSON.stringify({ ...doc.extra, id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes, ...crops, ...(doc.project ? { project: doc.project } : {}) }));
   fs.renameSync(tmp, file);
 }
 function loadAll() {
@@ -698,7 +706,7 @@ function frameSteps(doc, author, entry, dir) {
 
 // ---------- layer and frame structure ----------
 const WHY_WORDS = { resize: 'resized the sprite', clear: 'cleared the sprite', frames: 'changed the frames', layers: 'changed the layers',
-  accept: 'accepted a draft', reject: 'rejected a draft', draft: 'started a draft', refs: 'changed the references', grid: 'changed the tile grid', loop: 'changed how the animation plays' };
+  accept: 'accepted a draft', reject: 'rejected a draft', draft: 'started a draft', refs: 'changed the references', crop: 'cropped a reference', grid: 'changed the tile grid', loop: 'changed how the animation plays' };
 function structureChanged(doc, author, why) { if (author && WHY_WORDS[why]) record(doc, author, WHY_WORDS[why]); doc.version++; doc.updatedAt = Date.now(); save(doc); resetAll(doc, author, why); broadcastAll('docs', docList()); }
 function layerOp(doc, b, author) {
   const out = {};
@@ -950,7 +958,7 @@ function variantOf(doc, name, map, author, projectRef) {
   const frames = doc.frames.map(f => ({ ...f, cels: Object.fromEntries(Object.entries(f.cels).filter(([k]) => keep.has(k)).map(([k, c]) => [k, c.slice()])) }));
   const palette = doc.palette.slice();
   for (const [slot, hex] of map) palette[slot] = hex;
-  const copy = makeDoc({ id: slug(nm), name: nm, width: doc.width, height: doc.height, palette, locked: doc.locked, layers, frames, grid: doc.grid, refs: doc.refs.slice(), loop: doc.loop, project });
+  const copy = makeDoc({ id: slug(nm), name: nm, width: doc.width, height: doc.height, palette, locked: doc.locked, layers, frames, grid: doc.grid, refs: doc.refs.slice(), refCrops: { ...doc.refCrops }, loop: doc.loop, project });
   record(copy, author, `made this as a recoloured copy of "${doc.name}"`);
   save(copy); broadcastAll('docs', docList()); if (project) broadcastAll('projects', projectList());
   return { id: copy.id, name: copy.name, project, swapped: map.size, palette: copy.palette };
@@ -1044,7 +1052,7 @@ function rowsOf(doc, slots) {
 function state(doc) {
   const flat = composite(doc, doc.frames[0]), lp = exporter.loopOf(doc);
   return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt, project: projectOf(doc),
-    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, notes: notesOf(doc), ...lp,
+    palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, refCrops: doc.refCrops, notes: notesOf(doc), ...lp,
     loopWarning: exporter.loopWarning(doc.name, lp.loop), // a mode against the animation rule (a walk that ping-pongs)
     frames: doc.frames.map(f => ({ ...f, ticks: exporter.ticksOf(f) })),
     pixels: flat, rows: rowsOf(doc, flat) }; // pixels/rows: frame 0, all visible layers
@@ -1258,11 +1266,34 @@ function measureOnlyMatch(buf, img) {
 }
 // A library reference decoded and prepared for measuring: ?cell=WxH&index= picks one cell of a
 // sheet; an enlarged image is brought to 1x and an opaque backdrop cleared (measure.prepareRef).
-function loadRef(name, url) {
+// On a sprite, a reference with a crop saved on that sprite is measured cropped unless the call names
+// its own crop (crop=none measures the whole image).
+// {name, x, y, w, h} crops an attached reference on this sprite; {name} alone (or a rect of the whole
+// image) clears it. A PNG is checked against its size at 1x, as compare and diff will measure it.
+function setRefCrop(doc, c) {
+  if (!c || typeof c !== 'object' || typeof c.name !== 'string') throw httpError(400, 'crop is {"name", "x", "y", "w", "h"}, or {"name"} to clear it.');
+  const name = refName(c.name);
+  if (!doc.refs.includes(name)) throw httpError(404, `"${name}" is not attached to this sprite (POST refs {"add": name} first).`);
+  if (c.x === undefined && c.y === undefined && c.w === undefined && c.h === undefined) { delete doc.refCrops[name]; return; }
+  const rect = { x: c.x, y: c.y, w: c.w, h: c.h };
+  if (!isCrop(rect)) throw httpError(400, 'A crop is whole pixels at 1x: x, y ≥ 0 and w, h ≥ 1.');
+  if (/\.png$/i.test(name)) {
+    let img; try { img = check.decodePng(fs.readFileSync(path.join(REFS, name))); } catch { img = null; }
+    if (img) {
+      const whole = measure.prepareRef(img, {}); // its size at 1x
+      if (rect.x + rect.w > whole.width || rect.y + rect.h > whole.height) throw httpError(400, `The crop must lie inside ${name}, which is ${whole.width}×${whole.height} at 1×.`);
+      if (rect.x === 0 && rect.y === 0 && rect.w === whole.width && rect.h === whole.height) { delete doc.refCrops[name]; return; }
+    }
+  }
+  doc.refCrops[name] = rect;
+}
+function loadRef(name, url, doc) {
   let img;
   try { img = check.decodePng(fs.readFileSync(path.join(REFS, name))); }
   catch (e) { throw httpError(e.code === 'ENOENT' ? 404 : 400, e.code === 'ENOENT' ? `No reference called "${name}".` : `Could not read ${name}: ${e.message}`); }
-  try { return measure.prepareRef(img, { crop: url.searchParams.get('crop'), cell: url.searchParams.get('cell'), index: url.searchParams.get('index') ?? undefined }); }
+  const q = url.searchParams.get('crop'), saved = doc && doc.refCrops[name];
+  const crop = q === 'none' ? null : q !== null ? q : saved ? [saved.x, saved.y, saved.w, saved.h].join(',') : null;
+  try { return measure.prepareRef(img, { crop, cell: url.searchParams.get('cell'), index: url.searchParams.get('index') ?? undefined }); }
   catch (e) { throw httpError(e.status || 400, e.message); }
 }
 const doublesArg = q => {
@@ -1324,14 +1355,14 @@ async function docRoute(req, res, url, doc, route) {
       return send(res, 200, engineer.animReport(doc, composite, eo, q.get('checks'), route === 'lint' ? lintOf : null));
     }
     if (route === 'compare') {
-      const name = refName(url.searchParams.get('ref') || ''), ref = loadRef(name, url), dark = darkArg(url);
+      const name = refName(url.searchParams.get('ref') || ''), ref = loadRef(name, url, doc), dark = darkArg(url);
       const { frame } = viewSlots(doc, url);
       const mine = check.stats(rgbaFrame(doc, frame, { drafts: url.searchParams.get('drafts') !== '0' }), doc.width, doc.height, { dark });
       const theirs = check.stats(ref.rgba, ref.width, ref.height, { dark });
       return send(res, 200, { sprite: mine, reference: { name, ...ref.info, measureOnly: !!refMeta()[name]?.measureOnly, ...theirs }, notes: [...ref.notes, ...check.compare(mine, theirs)] });
     }
     if (route === 'diff' || route === 'diff.png') { // pixel diff of a frame against a reference (or one cell of it)
-      const name = refName(url.searchParams.get('ref') || ''), ref = loadRef(name, url);
+      const name = refName(url.searchParams.get('ref') || ''), ref = loadRef(name, url, doc);
       const { frame } = viewSlots(doc, url);
       const mine = { width: doc.width, height: doc.height, rgba: rgbaFrame(doc, frame, { drafts: url.searchParams.get('drafts') !== '0' }) };
       if (route === 'diff.png') {
@@ -1391,11 +1422,12 @@ async function docRoute(req, res, url, doc, route) {
       structureChanged(doc, author, b.loop !== undefined && b.grid === undefined ? 'loop' : 'grid');
       return send(res, 200, { ok: true, grid: doc.grid, ...exporter.loopOf(doc), ...(warning ? { warning } : {}) });
     }
-    if (route === 'refs') { // {add: name} attaches a library image to this sprite; {remove: name} detaches it
+    if (route === 'refs') { // {add: name} attaches a library image to this sprite; {remove: name} detaches it; {crop: {name, x, y, w, h}} crops it
+      if (b.crop !== undefined) setRefCrop(doc, b.crop);
       if (b.add) { const n = refName(b.add); if (!fs.existsSync(path.join(REFS, n))) throw httpError(404, `No reference called "${n}" in the library.`); if (!doc.refs.includes(n)) doc.refs.push(n); }
-      if (b.remove) doc.refs = doc.refs.filter(r => r !== b.remove);
-      structureChanged(doc, author, 'refs');
-      return send(res, 200, { ok: true, refs: doc.refs });
+      if (b.remove) { doc.refs = doc.refs.filter(r => r !== b.remove); delete doc.refCrops[b.remove]; }
+      structureChanged(doc, author, b.crop !== undefined && !b.add && !b.remove ? 'crop' : 'refs');
+      return send(res, 200, { ok: true, refs: doc.refs, refCrops: doc.refCrops });
     }
     if (route === 'notes') return send(res, 200, { ok: true, ...noteOp(doc, b, author) });
     if (route === 'layers') return send(res, 200, { ok: true, ...layerOp(doc, b, author) });
@@ -1641,7 +1673,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req);
       fs.rmSync(path.join(REFS, refName(b.name)), { force: true });
       setRefMeta(refName(b.name), { measureOnly: null });
-      for (const d of docs.values()) if (d.refs.includes(b.name)) { d.refs = d.refs.filter(r => r !== b.name); structureChanged(d, authorOf(b, req, url), 'refs'); }
+      for (const d of docs.values()) if (d.refs.includes(b.name)) { d.refs = d.refs.filter(r => r !== b.name); delete d.refCrops[b.name]; structureChanged(d, authorOf(b, req, url), 'refs'); }
       broadcastAll('refs', { author: authorOf(b, req, url), removed: b.name });
       return send(res, 200, { ok: true });
     }
