@@ -76,6 +76,8 @@ Every route below is per sprite: `/api/d/<id>/<route>`. The short form `/api/<ro
 
 - `cell=24x24&index=3` measures one cell of a sheet: `cell` is the frame size, `index` counts from 0,
   left to right, then down.
+- `crop=x,y,w,h` measures only that part of the reference (at 1×), before any `cell`, which then
+  counts inside the crop. The page's reference crop sends the same thing.
 - An enlarged reference (every pixel a k×k block) is measured at 1×; `cell` is then in 1× pixels.
 - An opaque backdrop (all four corners one colour, or key green) is treated as transparent. A plain
   colour is cleared only where it joins the border, so white eyes on a white backdrop stay.
@@ -130,7 +132,7 @@ These measure craft, not taste: a sheet can pass every check and still be wrong.
 | `palette` | `{"add": "#hex"}`, `{"set": {"index", "color"}}` (recolours every pixel in that slot), `{"remove": n, "into"?: m}`, `{"insert": {"at", "colors"}}` (later slots shift up; pixels keep their colours), `{"locked": true}`, `{"lospec": "endesga-32"}` or `{"colors": [...]}` (replace; pixels snap to the nearest new colour; `"mode": "append"` adds instead) |
 | `batch` | `{"ops": [{"op": "rows", "layer": 0, ...}, {"op": "rows", "layer": 1, ...}]}`: several paint calls in one request, in order (each its own undo step) |
 | `canvas` | `{"width", "height", "keep": true}` resizes. Without `keep` it clears the sprite for everyone: ask first |
-| `presence` | `{"x", "y"}` shows your cursor without painting |
+| `presence` | `{"x", "y"}` shows your cursor without painting; `"sel": {"x", "y", "w", "h"}` shows a selection box, plus `"rle"` for a lasso or wand shape (run lengths over the box, row by row, starting with an unselected run; at most 4000 runs) |
 | `settings` | `{"grid": 16}` sets the sprite's tile size (0 turns it off); `canvas.txt` and `canvas` report it. Keep tiles and parts on its lines |
 
 **Only over one colour:** every paint route (and every op in `batch`) takes `"onlyOver"`: a palette
@@ -138,6 +140,19 @@ slot, a `#hex` already in the palette, or `"empty"`. The edit then changes only 
 layer that have that colour now, so you can recolour, shade or texture one area without touching its
 neighbours (`{"op": "rect", ..., "onlyOver": 3}` over a whole sprite repaints just slot 3). A colour not
 in the palette is refused and nothing is painted.
+
+**Masks (selections):** every paint call above, and each `batch` op, takes an optional `"mask"`
+that clips it to some pixels, as a lasso or wand selection does in the page: a list of `[x, y]`
+pixels, `[x, y, w, h]` rects or `{"x", "y", "w", "h"}` (mixed freely; parts off the canvas are
+ignored; at most 100 000 entries, so send rects for big areas). Writes outside the mask are dropped
+and a `fill` stays inside it, as if its edge were a wall (starting outside it paints nothing). An
+empty list paints nothing; a malformed entry is refused (400) and nothing is painted.
+
+```json
+{"op": "fill", "x": 4, "y": 4, "color": 3, "mask": [[2, 2, 6, 3], [3, 5], [4, 5]]}
+```
+
+`mask` and `onlyOver` combine: a pixel changes only if it is in the mask and has that colour now.
 
 Every paint returns `{"ok": true, "changed": <pixels>, "version": <n>}`; an error returns
 `{"error": "…"}` saying what to change.

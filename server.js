@@ -259,6 +259,15 @@ function resolveTarget(doc, b, author) {
   }
   return { frame, layer };
 }
+// A selection shown to others: its box, plus rle for a lasso or wand mask (run lengths over the box,
+// row by row, starting with an unselected run). A bad or oversized rle is dropped: the box still shows.
+const SEL_RUNS = 4000;
+function selOf(s) {
+  if (!s || !['x', 'y', 'w', 'h'].every(k => Number.isInteger(s[k])) || s.w < 1 || s.h < 1 || s.w > MAX_SIDE || s.h > MAX_SIDE) return null;
+  const out = { x: s.x, y: s.y, w: s.w, h: s.h }, r = s.rle;
+  if (Array.isArray(r) && r.length <= SEL_RUNS && r.every(n => Number.isInteger(n) && n >= 0) && r.reduce((a, n) => a + n, 0) === s.w * s.h) out.rle = r;
+  return out;
+}
 const CLASH_MS = 10_000;
 function commit(doc, author, target, writes, label, { keepRedo = false } = {}) {
   const { frame, layer } = target;
@@ -288,6 +297,34 @@ function commit(doc, author, target, writes, label, { keepRedo = false } = {}) {
   touch(doc, author, changes[changes.length - 1][0], 'edit');
   save(doc);
   return { changed: changes.length, version: doc.version, layer: layer.id, frame: frameIndex(doc, frame), ...(overwrote.length ? { overwrote: overwrote.length } : {}) };
+}
+
+// mask: clips any paint call to these pixels, as a selection does in the page. A list of [x, y]
+// pixels, [x, y, w, h] rects or {x, y, w, h} (w, h default 1); parts off the canvas are ignored.
+// Returns a Uint8Array over the canvas (1 = paintable), or null when there is no mask.
+const MASK_MAX = 100_000;
+function maskOf(doc, m) {
+  if (m === undefined || m === null) return null;
+  const how = 'mask is a list of [x, y] pixels, [x, y, w, h] rects or {x, y, w, h}';
+  if (!Array.isArray(m)) throw httpError(400, `${how}.`);
+  if (m.length > MASK_MAX) throw httpError(400, `mask has ${m.length} entries, more than ${MASK_MAX}: send rects ([x, y, w, h]) for large areas.`);
+  const W = doc.width, H = doc.height, out = new Uint8Array(W * H);
+  m.forEach((e, n) => {
+    const v = Array.isArray(e) ? (e.length === 2 ? [...e, 1, 1] : e.length === 4 ? e : null) : e && typeof e === 'object' ? [e.x, e.y, e.w ?? 1, e.h ?? 1] : null;
+    if (!v || !v.every(Number.isInteger) || v[2] < 1 || v[3] < 1) throw httpError(400, `mask entry ${n} (${JSON.stringify(e)}): ${how}, whole numbers, w and h at least 1. Nothing was painted.`);
+    const x0 = Math.max(0, v[0]), y0 = Math.max(0, v[1]), x1 = Math.min(W, v[0] + v[2]), y1 = Math.min(H, v[1] + v[3]);
+    for (let y = y0; y < y1; y++) out.fill(1, y * W + x0, Math.max(y * W + x0, y * W + x1));
+  });
+  return out;
+}
+// Runs a paint op with its mask: the op sees target.mask (fill keeps inside it), then every write
+// outside the mask is dropped.
+// mask and onlyOver both clip: paintOp keeps writes over the onlyOver colour, maskedFn those in the mask.
+const maskedFn = fn => (doc, b, target) => maskedOp(doc, fn, b, target);
+function maskedOp(doc, fn, b, target) {
+  const mask = maskOf(doc, b.mask), writes = fn(doc, b, { ...target, mask });
+  if (mask) for (const i of writes.keys()) if (!mask[i]) writes.delete(i);
+  return writes;
 }
 
 const ops = {
@@ -338,7 +375,7 @@ const ops = {
     const src = celOf(doc, target.frame, target.layer, false) || new Array(doc.width * doc.height).fill(EMPTY);
     const W = doc.width;
     if (!dz && !pt && src[y * W + x] === s) return w;
-    for (const i of fillRegion(src, W, x, y, b.mode)) {
+    for (const i of fillRegion(src, W, x, y, b.mode, target.mask)) {
       const px = i % W, py = Math.floor(i / W);
       if (pt) { const v = pt.at(px, py); if (v !== KEEP) w.set(i, v); continue; }
       w.set(i, dz ? (colour.ditherOn(dz.m, px, py, dz.level) ? dz.b : dz.a) : s);
@@ -393,14 +430,16 @@ const ops = {
 };
 
 // The pixels a fill at (x, y) reaches on one cel: same slot, touching (4-way), diagonal (8-way) or all.
-function fillRegion(src, W, x, y, mode) {
+// mask (optional, a Uint8Array): the fill stays inside it, as if its edge were a wall.
+function fillRegion(src, W, x, y, mode, mask) {
   const want = src[y * W + x], out = [];
-  if (mode === 'all') { src.forEach((v, i) => { if (v === want) out.push(i); }); return out; }
+  if (mask && !mask[y * W + x]) return out;
+  if (mode === 'all') { src.forEach((v, i) => { if (v === want && (!mask || mask[i])) out.push(i); }); return out; }
   const diag = mode === 'diagonal';
   const seen = new Uint8Array(src.length), stack = [y * W + x];
   while (stack.length) {
     const i = stack.pop();
-    if (seen[i] || src[i] !== want) continue;
+    if (seen[i] || src[i] !== want || (mask && !mask[i])) continue;
     seen[i] = 1; out.push(i);
     const px = i % W;
     if (px > 0) stack.push(i - 1);
@@ -1193,7 +1232,7 @@ function loadRef(name, url) {
   let img;
   try { img = check.decodePng(fs.readFileSync(path.join(REFS, name))); }
   catch (e) { throw httpError(e.code === 'ENOENT' ? 404 : 400, e.code === 'ENOENT' ? `No reference called "${name}".` : `Could not read ${name}: ${e.message}`); }
-  try { return measure.prepareRef(img, { cell: url.searchParams.get('cell'), index: url.searchParams.get('index') ?? undefined }); }
+  try { return measure.prepareRef(img, { crop: url.searchParams.get('crop'), cell: url.searchParams.get('cell'), index: url.searchParams.get('index') ?? undefined }); }
   catch (e) { throw httpError(e.status || 400, e.message); }
 }
 const doublesArg = q => {
@@ -1335,7 +1374,7 @@ async function docRoute(req, res, url, doc, route) {
     if (route === 'redo') return send(res, 200, { ok: true, ...redo(doc, author) });
     if (route === 'presence') {
       const x = Number(b.x), y = Number(b.y);
-      const sel = b.sel && ['x', 'y', 'w', 'h'].every(k => Number.isInteger(b.sel[k])) ? { x: b.sel.x, y: b.sel.y, w: b.sel.w, h: b.sel.h } : null;
+      const sel = selOf(b.sel);
       const extra = { sel, ...(Number.isInteger(b.frame) ? { frame: b.frame } : {}) };
       if (inBounds(doc, x, y)) touch(doc, author, y * doc.width + x, b.kind || 'cursor', extra);
       else { doc.presence.delete(author); broadcast(doc, 'presence', [...doc.presence.values()]); }
@@ -1348,14 +1387,14 @@ async function docRoute(req, res, url, doc, route) {
         const fn = ops[o.op];
         if (!fn) throw httpError(400, `batch op ${n}: "${o.op}" is not a paint op (pixels, rows, rect, line, ellipse, fill, gradient). Ops before it were applied.`);
         const t = resolveTarget(doc, o, author);
-        results.push(commit(doc, author, t, paintOp(doc, o, t, fn), o.op));
+        results.push(commit(doc, author, t, paintOp(doc, o, t, maskedFn(fn)), o.op));
       }
       return send(res, 200, { ok: true, results });
     }
     if (ops[route]) {
       const target = resolveTarget(doc, b, author);
       const label = route === 'pixels' && ['stroke', 'shade', 'move'].includes(b.label) ? b.label : route;
-      return send(res, 200, { ok: true, ...commit(doc, author, target, paintOp(doc, b, target, ops[route]), label) });
+      return send(res, 200, { ok: true, ...commit(doc, author, target, paintOp(doc, b, target, maskedFn(ops[route])), label) });
     }
   }
   throw httpError(404, `No route ${req.method} ${url.pathname}. See GET /AGENTS.md.`);
