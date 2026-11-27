@@ -230,3 +230,43 @@ test('cells waiting for a deleted frame are dropped once no undo can bring the f
   await get(M('map')); await new Promise(r => setTimeout(r, 450));
   assert.equal(file().orphans, undefined, 'nothing waits for a frame that cannot come back');
 });
+
+test('a redone frame delete and a redone frame add still bring their cells back', async () => {
+  // delete, undo, redo, undo: the cells return each time the frame does
+  const { ts, M } = await newMap(4, 2);
+  await post(M('rect'), { layer: 'walls', x: 0, y: 0, w: 4, h: 1, tile: 3 });
+  const walls = async () => Promise.all([0, 1, 2, 3].map(x => cellOf(M, 'walls', x, 0)));
+  await post(`/api/d/${ts}/frames`, { remove: 3 }, 'eve');
+  assert.deepEqual(await walls(), [-1, -1, -1, -1]);
+  await post(`/api/d/${ts}/undo`, {}, 'eve');
+  assert.deepEqual(await walls(), [3, 3, 3, 3]);
+  await post(`/api/d/${ts}/redo`, {}, 'eve');
+  await new Promise(r => setTimeout(r, 50)); // let the deferred prune run: it must keep them
+  assert.deepEqual(await walls(), [-1, -1, -1, -1]);
+  await post(`/api/d/${ts}/undo`, {}, 'eve');
+  assert.deepEqual(await walls(), [3, 3, 3, 3], 'back after the redo too');
+  // add a frame, paint its tile, undo the add, redo it: the cell returns
+  await post(`/api/d/${ts}/frames`, { add: {} }, 'eve');
+  await post(M('cells'), { layer: 'walls', cells: [[0, 1, 4]] });
+  assert.equal(await cellOf(M, 'walls', 0, 1), 4);
+  await post(`/api/d/${ts}/undo`, {}, 'eve');
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(await cellOf(M, 'walls', 0, 1), -1);
+  await post(`/api/d/${ts}/redo`, {}, 'eve');
+  assert.equal(await cellOf(M, 'walls', 0, 1), 4, 'the added frame is back, and its cell with it');
+});
+
+test('deleting a frame used in 160,000 cells takes well under a second', async () => {
+  const { ts, M } = await newMap(400, 400);
+  await post(M('rect'), { layer: 'floor', x: 0, y: 0, w: 400, h: 400, tile: 3 });
+  const t0 = Date.now();
+  const r = await post(`/api/d/${ts}/frames`, { remove: 3 }, 'eve');
+  const ms = Date.now() - t0;
+  assert.equal(r.status, 200);
+  assert.equal(await cellOf(M, 'floor', 399, 399), -1);
+  assert.ok(ms < 1000, `took ${ms} ms`);
+  const t1 = Date.now();
+  await post(`/api/d/${ts}/undo`, {}, 'eve');
+  assert.ok(Date.now() - t1 < 1000, `undo took ${Date.now() - t1} ms`);
+  assert.equal(await cellOf(M, 'floor', 399, 399), 3);
+});
