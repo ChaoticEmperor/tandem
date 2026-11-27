@@ -258,14 +258,19 @@ main > * { min-height: 0; }
 
 /* references */
 .refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
-.refs li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px var(--s2); align-items: center; font-size: var(--t-s); }
+.refs li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-rows: auto 28px; gap: 0 var(--s2); align-items: center; font-size: var(--t-s); padding: 4px 4px 2px 6px; border-radius: var(--r-m); }
+.refs li > .name { grid-column: 2 / 4; }
+.refs .meta { min-width: 0; font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refs li.focus { background: #fbe9ef; box-shadow: inset 3px 0 0 var(--trace); }
+.icon-btn.trace[aria-pressed="true"] { background: var(--trace); color: #fff; }
+.icon-btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .refs img { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; background: #fff; border: 1px solid var(--line); border-radius: var(--r-s); grid-row: span 2; }
 .refs .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.refs .acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.refs .acts { display: flex; gap: 2px; }
 .refs .name { border: 0; background: none; padding: 0; text-align: left; font: inherit; font-weight: 600; color: inherit; min-width: 0; border-radius: 2px; }
 .refs button.name { cursor: pointer; }
 .refs button.name:hover { text-decoration: underline; }
-.refs li.focus .name { color: var(--trace); }
+.refs li.focus .name { color: #a3264f; }
 .refs .chip[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .mtag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 700; letter-spacing: .02em; color: #7a1f40; background: #fbe9ef; box-shadow: inset 0 0 0 1px #f0b8ca; vertical-align: 1px; white-space: nowrap; }
 .ref-tools h3 { margin: 0; font-size: var(--t-s); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -485,7 +490,7 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .menu [role=menuitem]:focus-visible { outline-offset: -2px; box-shadow: none; }
 .menu [role=menuitem].danger-quiet { color: var(--danger); }
 .menu [role=menuitem].danger-quiet:hover { background: #f7e3e1; }
-.menu [role=menuitem].danger { background: var(--danger); color: #fff; }
+.menu [role=menuitem].danger, .menu [role=menuitem].danger:hover { background: var(--danger); color: #fff; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 
 /* ---- status bar ---- */
@@ -2727,29 +2732,46 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     // forget a detached reference, but only once the library has loaded (before that every name looks detached)
     if (libLoaded) for (const k of ['trace', 'onion', 'focus']) if (refView[k] && !refs().some(r => r.name === refView[k])) refView[k] = null;
     if (!refView.focus && refView.trace) refView.focus = refView.trace;
+    closeMenus();
+    // a rebuild keeps the keyboard where it was: the same action on the same row
+    const ae = document.activeElement, keep = ae && ae.closest && ae.closest('#refList, #libList') ? ae.getAttribute('aria-label') : null;
     const ul = $('refList'); ul.innerHTML = '';
+    // a row: thumbnail, the name (opens its settings), then size and the row's icon actions
+    const icon = (name, label, pressed) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn'; b.innerHTML = iconSvg(ICONS[name]);
+      b.setAttribute('aria-label', label); b.title = label; if (pressed !== undefined) b.setAttribute('aria-pressed', pressed); return b; };
+    const rowMenu = (label, items) => {
+      const wrap = document.createElement('span'), b = icon('more', label), box = document.createElement('div');
+      box.className = 'menu'; box.setAttribute('role', 'menu'); box.setAttribute('aria-label', label); box.hidden = true;
+      box.id = `m${Math.random().toString(36).slice(2, 9)}`; b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', box.id);
+      for (const it of items) box.appendChild(it);
+      wrap.append(b, box); menu(b, box); return wrap;
+    };
+    const item = (text, cls) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.textContent = text; if (cls) b.className = cls; return b; };
+    const metaOf = r => { if (!r.img) return 'loading…'; const c = refCell(r); return c.whole ? `${r.img.width}×${r.img.height}` : `${c.count} cells`; };
     for (const r of refs()) {
-      const mo = measureOnly(r);
+      const mo = measureOnly(r), shown = refView.shown.includes(r.name), traced = refView.trace === r.name && !mo;
       const li = document.createElement('li'); if (refView.focus === r.name) li.className = 'focus';
       const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 36; im.height = 36;
-      const head = document.createElement('span'); head.style.cssText = 'display:flex;align-items:center;min-width:0';
       const name = document.createElement('button'); name.className = 'name'; name.textContent = r.name;
-      name.title = `${r.name}${r.img ? ` (${r.img.width}×${r.img.height})` : ''}: cell, grid and onion settings`;
+      name.title = `${r.name}: cell, grid and onion settings`;
       name.setAttribute('aria-pressed', refView.focus === r.name); name.setAttribute('aria-label', `Settings for ${r.name}`);
       name.onclick = () => focusRef(refView.focus === r.name ? null : r.name);
-      head.appendChild(name);
-      if (mo) { const t = document.createElement('span'); t.className = 'mtag'; t.textContent = 'measure only'; t.title = MEASURE_WHY; head.appendChild(t); }
+      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = metaOf(r); if (r.img) meta.title = `${r.img.width}×${r.img.height}`;
+      if (mo) { const t = document.createElement('span'); t.className = 'mtag'; t.textContent = 'measure only'; t.title = MEASURE_WHY; meta.appendChild(t); }
       const acts = document.createElement('span'); acts.className = 'acts';
-      const btn = (label, pressed, fn, aria) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; if (pressed !== null) b.setAttribute('aria-pressed', pressed); b.setAttribute('aria-label', `${aria} ${r.name}`); b.onclick = fn; acts.appendChild(b); return b; };
-      btn('Show', refView.shown.includes(r.name), () => { toggle(refView.shown, r.name); if (refView.shown.includes(r.name)) refView.focus = r.name; saveView(); focusRef(refView.focus); }, 'Show beside the canvas:');
-      const tb = btn('Trace', refView.trace === r.name && !mo, () => {
+      const eye = icon('eye', `Show ${r.name} beside the canvas`, shown);
+      eye.onclick = () => { toggle(refView.shown, r.name); if (refView.shown.includes(r.name)) refView.focus = r.name; saveView(); focusRef(refView.focus); };
+      const tb = icon('trace', `Trace ${r.name} over the canvas`, traced); tb.classList.add('trace');
+      tb.onclick = () => {
         if (mo) { note(MEASURE_WHY, true); return; }
         refView.trace = refView.trace === r.name ? null : r.name; if (!refView.trace) setMove(false); else refView.focus = r.name;
         saveView(); focusRef(refView.focus);
-      }, 'Trace over the canvas:');
+      };
       if (mo) { tb.setAttribute('aria-disabled', 'true'); tb.title = MEASURE_WHY; tb.setAttribute('aria-describedby', 'rtMeasure'); }
-      armed(btn('Detach', null, () => {}, 'Detach from this sprite:'), 'Sure?', () => api('refs', { remove: r.name }));
-      li.append(im, head, acts); ul.appendChild(li);
+      const det = item('Detach from this sprite', 'danger-quiet');
+      armed(det, `Detach ${r.name}?`, () => { closeMenus(); api('refs', { remove: r.name }); });
+      acts.append(eye, tb, rowMenu(`More for ${r.name}`, [det]));
+      li.append(im, name, meta, acts); ul.appendChild(li);
     }
     if (!refs().length) { const li = document.createElement('li'); li.className = 'hint empty'; li.textContent = 'No references on this sprite. Add images, drop them on the mat, or use one from the library.'; ul.appendChild(li); }
     // the rest of the library, ready to attach here
@@ -2760,13 +2782,17 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
       const li = document.createElement('li');
       const im = document.createElement('img'); im.src = r.url; im.alt = ''; im.width = 36; im.height = 36;
       const name = document.createElement('span'); name.className = 'name'; name.textContent = r.name; name.title = r.name;
+      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = r.img ? `${r.img.width}×${r.img.height}` : '';
       const acts = document.createElement('span'); acts.className = 'acts';
-      const use = document.createElement('button'); use.className = 'chip'; use.textContent = 'Use here'; use.setAttribute('aria-label', `Use ${r.name} on this sprite`);
+      const use = icon('plus', `Use ${r.name} on this sprite`);
       use.onclick = async () => { if (await api('refs', { add: r.name })) { if (!refView.shown.includes(r.name)) refView.shown.push(r.name); saveView(); } };
-      const del = document.createElement('button'); del.className = 'chip'; del.textContent = 'Delete'; del.setAttribute('aria-label', `Delete ${r.name} from the library`);
-      armed(del, 'Sure?', () => refPost('/api/refs/delete', { name: r.name }));
-      acts.append(use, del); li.append(im, name, acts); ll.appendChild(li);
+      // deleting from the library reaches every sprite in the project, so it waits behind the row menu
+      const del = item('Delete from the library…', 'danger-quiet');
+      armed(del, `Delete ${r.name} from the library?`, () => { closeMenus(); refPost('/api/refs/delete', { name: r.name }); });
+      acts.append(use, rowMenu(`More for ${r.name}`, [del]));
+      li.append(im, name, meta, acts); ll.appendChild(li);
     }
+    if (keep) [...document.querySelectorAll('#refList button, #libList button')].find(b => b.getAttribute('aria-label') === keep)?.focus();
     $('refCount').textContent = refs().length || '';
     renderCmpRefs(); renderRefTools();
   }
