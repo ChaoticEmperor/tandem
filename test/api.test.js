@@ -542,3 +542,136 @@ test('dark: a full-bleed tile has no outline family, so its base colour is not c
   for (let y = 1; y < 7; y++) for (let x = 1; x < 7; x++) f.set([...(x === 1 || y === 1 || x === 6 || y === 6 ? [0x32, 0x22, 0x2e] : [0xe5, 0x63, 0x35]), 255], (y * W + x) * 4);
   assert.equal(m.darkRule(f, W, H).rule.outline, '#32222e');
 });
+
+// ---- projects: group sprites and maps; a project's delete never deletes a sprite ----
+async function startServer(dir) {
+  const p = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), '--port', '0', '--data', dir, '--size', '8x4'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const url = await new Promise((resolve, reject) => {
+    p.stdout.on('data', d => { const m = /http:\/\/[\d.]+:(\d+)/.exec(String(d)); if (m) resolve(`http://127.0.0.1:${m[1]}`); });
+    p.on('exit', c => reject(new Error('server exited ' + c)));
+  });
+  const call = async (route, body) => {
+    const r = await fetch(url + route, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ author: 'test', ...body }) });
+    return { status: r.status, body: await r.json() };
+  };
+  const stop = async () => { const gone = new Promise(r => p.once('exit', r)); p.kill(); await gone; }; // saves on exit
+  return { url, call, stop };
+}
+
+test('projects: create, rename, reorder; names are unique; doc entries carry project', async () => {
+  const a = await post('/api/projects', { name: 'Forge characters' });
+  assert.equal(a.status, 200); assert.equal(a.body.id, 'forge-characters');
+  const b = await post('/api/projects', { name: 'Forge env' });
+  assert.equal((await post('/api/projects', { name: 'forge ENV' })).status, 409, 'same name in another case is refused');
+  assert.equal((await post('/api/projects', { name: '  ' })).status, 400);
+  const r = await post('/api/projects/rename', { id: b.body.id, name: 'Forge environment' });
+  assert.equal(r.body.name, 'Forge environment'); assert.equal(r.body.id, 'forge-env', 'the id stays when renamed');
+  await post('/api/projects/reorder', { id: 'forge-env', to: 0 });
+  let l = await get('/api/projects');
+  assert.deepEqual(l.projects.map(p => p.id).slice(0, 2), ['forge-env', 'forge-characters']);
+  await post('/api/projects/reorder', { ids: ['forge-characters', 'forge-env'] });
+  l = await get('/api/projects');
+  assert.deepEqual(l.projects.map(p => [p.id, p.order]), [['forge-characters', 0], ['forge-env', 1]]);
+  assert.equal((await post('/api/projects/reorder', { ids: ['forge-env'] })).status, 400, 'a reorder must name every project');
+  // new sprites land in a project by id or by name; the list and canvas carry it
+  const s = await post('/api/docs', { name: 'Knight', width: 8, height: 8, project: 'forge-characters' });
+  assert.equal(s.body.project, 'forge-characters');
+  await post('/api/docs', { name: 'Anvil', width: 8, height: 8, project: 'Forge environment' });
+  assert.equal((await post('/api/docs', { name: 'Lost', project: 'nope' })).status, 404, 'an unknown project is refused, not ignored');
+  const docs = await get('/api/docs');
+  assert.equal(docs.find(d => d.id === 'knight').project, 'forge-characters');
+  assert.equal(docs.find(d => d.id === 'anvil').project, 'forge-env');
+  assert.equal(docs.find(d => d.id === 'main').project, null, 'existing sprites start Unsorted');
+  assert.equal((await get('/api/d/knight/canvas')).project, 'forge-characters');
+  l = await get('/api/projects');
+  assert.equal(l.projects.find(p => p.id === 'forge-characters').sprites, 1);
+  assert.equal(l.unsorted.sprites, l.total.sprites - 2);
+});
+
+test('projects: filter the doc list, move many sprites and maps at once, copies keep the project', async () => {
+  const fc = await get('/api/docs?project=forge-characters');
+  assert.deepEqual(fc.map(d => d.id), ['knight']);
+  const uns = await get('/api/docs?project=unsorted');
+  assert.ok(uns.length > 0 && uns.every(d => d.project === null));
+  assert.equal((await get('/api/docs?project=all')).length, (await get('/api/docs')).length);
+  assert.equal((await fetch(base + '/api/docs?project=nope')).status, 404);
+  // move several, with one bad id: nothing moves
+  await post('/api/docs', { name: 'Mage', width: 8, height: 8 });
+  await post('/api/docs', { name: 'Rogue', width: 8, height: 8 });
+  const bad = await post('/api/projects/move', { project: 'forge-characters', sprites: ['mage', 'rogue', 'ghost'] });
+  assert.equal(bad.status, 404);
+  assert.equal((await get('/api/docs?project=forge-characters')).length, 1, 'a failed move moves nothing');
+  const ok = await post('/api/projects/move', { project: 'forge-characters', sprites: ['mage', 'rogue'] });
+  assert.equal(ok.body.sprites, 2);
+  assert.deepEqual((await get('/api/docs?project=forge-characters')).map(d => d.id), ['knight', 'mage', 'rogue']);
+  // back to Unsorted with null
+  await post('/api/projects/move', { project: null, sprites: ['rogue'] });
+  assert.equal((await get('/api/docs')).find(d => d.id === 'rogue').project, null);
+  // maps move, filter and count the same way
+  const m = await post('/api/maps', { name: 'Forge floor', width: 4, height: 4, project: 'forge-env' });
+  assert.equal(m.body.project, 'forge-env');
+  await post('/api/maps', { name: 'Loose map', width: 4, height: 4 });
+  assert.deepEqual((await get('/api/maps?project=forge-env')).map(x => x.id), ['forge-floor']);
+  await post('/api/projects/move', { project: 'forge-env', maps: ['loose-map'] });
+  assert.equal((await get('/api/projects')).projects.find(p => p.id === 'forge-env').maps, 2);
+  // a recoloured copy lands in its source's project unless told otherwise
+  await post('/api/d/knight/palette', { colors: ['#123456'] });
+  const v = await post('/api/d/knight/variant', { name: 'Knight red', map: { 0: '#aa0000' } });
+  assert.equal(v.body.project, 'forge-characters');
+  const v2 = await post('/api/d/knight/variant', { name: 'Knight blue', map: { 0: '#0000aa' }, project: null });
+  assert.equal(v2.body.project, null);
+  // import takes ?project=
+  const png = Buffer.from(await (await fetch(base + '/api/d/knight/canvas.png')).arrayBuffer());
+  const imp = await (await fetch(base + '/api/import?name=Knight%20import&project=forge-characters&author=t', { method: 'POST', body: png })).json();
+  assert.equal(imp.project, 'forge-characters');
+});
+
+test('projects: deleting one never deletes its sprites or maps; they become Unsorted', async () => {
+  const before = (await get('/api/docs')).length;
+  const r = await post('/api/projects/delete', { id: 'forge-characters' });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.unsorted.sprites >= 4);
+  const docs = await get('/api/docs');
+  assert.equal(docs.length, before, 'every sprite is still there');
+  for (const id of ['knight', 'mage', 'knight-red']) assert.equal(docs.find(d => d.id === id).project, null);
+  assert.equal((await get('/api/projects')).projects.some(p => p.id === 'forge-characters'), false);
+  assert.equal((await fetch(base + '/api/docs?project=forge-characters')).status, 404);
+  await new Promise(res => setTimeout(res, 450)); // past the save debounce
+  const file = JSON.parse(fs.readFileSync(path.join(dataDir, 'docs', 'knight.json'), 'utf8'));
+  assert.equal('project' in file, false, 'an Unsorted sprite is written without the field');
+  assert.equal((await post('/api/projects/delete', { id: 'forge-characters' })).status, 404);
+});
+
+test('projects: a legacy sprite without the field loads Unsorted, keeps unknown fields, and projects survive a restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tandem-proj-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    // an old single-layer file (before layers, before projects) with a field this Tandem does not know
+    const legacy = { id: 'old', name: 'Old', width: 2, height: 1, palette: ['#000000'], pixels: [0, -1], version: 3, futureField: { keep: true } };
+    fs.writeFileSync(path.join(dir, 'docs', 'old.json'), JSON.stringify(legacy));
+    let s = await startServer(dir);
+    let docs = (await s.call('/api/docs')).body;
+    assert.deepEqual(docs.map(d => [d.id, d.project]), [['old', null]]);
+    assert.equal((await s.call('/api/d/old/canvas')).body.pixels[0], 0, 'its pixels load unchanged');
+    await s.call('/api/projects', { name: 'Bench' });
+    await s.call('/api/projects', { name: 'Master' });
+    await s.call('/api/projects/reorder', { ids: ['master', 'bench'] });
+    await s.call('/api/docs', { name: 'New one', width: 4, height: 4, project: 'bench' });
+    await s.call('/api/maps', { name: 'Level', width: 4, height: 4 });
+    const mv = await s.call('/api/projects/move', { project: 'bench', sprites: ['old'], maps: ['level'] });
+    assert.deepEqual([mv.body.sprites, mv.body.maps], [1, 1]);
+    await s.stop();
+    const file = JSON.parse(fs.readFileSync(path.join(dir, 'docs', 'old.json'), 'utf8'));
+    assert.equal(file.project, 'bench');
+    assert.deepEqual(file.futureField, { keep: true }, 'saving keeps fields it does not know');
+    assert.equal(file.version, 3);
+    assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'projects.json'), 'utf8')).projects.length === 2);
+    s = await startServer(dir);
+    const l = (await s.call('/api/projects')).body;
+    assert.deepEqual(l.projects.map(p => [p.id, p.name, p.sprites, p.maps]), [['master', 'Master', 0, 0], ['bench', 'Bench', 2, 1]]);
+    docs = (await s.call('/api/docs?project=bench')).body;
+    assert.deepEqual(docs.map(d => d.id), ['new-one', 'old']);
+    assert.equal((await s.call('/api/maps?project=bench')).body[0].id, 'level');
+    await s.stop();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

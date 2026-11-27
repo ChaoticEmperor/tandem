@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const engineer = require('./lib/engineer');
 const colour = require('./lib/colour');
 const exporter = require('./lib/export');
+const projectsLib = require('./lib/projects');
 
 const args = parseArgs(process.argv.slice(2));
 const PORT = Number(args.port ?? process.env.TANDEM_PORT ?? 7480);
@@ -27,6 +28,7 @@ const DOCS = path.join(DATA, 'docs');
 const REFS = path.join(DATA, 'refs');
 const REF_TYPES = { '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 const MAX_SIDE = 256;
+const projects = projectsLib.create({ DATA, httpError });
 // Access: requests from this machine are always allowed. Others need the token, sent as the
 // x-tandem-token header, ?token= (once; the page then keeps it in a cookie), or that cookie.
 // The token comes from TANDEM_TOKEN, else data/token (made on first start that shares beyond localhost).
@@ -76,8 +78,14 @@ function slug(name) {
   while (docs.has(id)) id = `${base}-${n++}`;
   return id;
 }
+// Fields a sprite file holds. Anything else in a file (from a newer or older Tandem) is kept as it is
+// and written back on save; `pixels` is the pre-layers form, turned into a cel below.
+const DOC_FIELDS = ['id', 'name', 'width', 'height', 'palette', 'locked', 'layers', 'frames', 'version', 'updatedAt', 'refs', 'activity', 'grid', 'loop', 'notes', 'project'];
 function makeDoc(src) {
-  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid, loop, notes } = src;
+  const { id, name, width, height, palette, locked, version, updatedAt, refs, activity, grid, loop, notes, project } = src;
+  const extra = {};
+  for (const [k, v] of Object.entries(src)) if (!DOC_FIELDS.includes(k) && k !== 'pixels' && k !== 'extra') extra[k] = v;
+  if (src.extra && typeof src.extra === 'object') Object.assign(extra, src.extra);
   checkSize(width, height);
   let { layers, frames } = src;
   if (!layers || !frames) { // a single-layer sprite from before layers existed
@@ -89,6 +97,7 @@ function makeDoc(src) {
     palette: (palette || DEFAULT_PALETTE).slice(0, MAX_COLOURS), locked: !!locked,
     layers, frames, version: version || 0, updatedAt: updatedAt || Date.now(),
     grid: Number.isInteger(grid) ? grid : 0, loop: exporter.LOOPS.includes(loop) ? loop : null, refs: Array.isArray(refs) ? refs : [], notes: Array.isArray(notes) ? notes.slice(-MAX_NOTES) : [], activity: Array.isArray(activity) ? activity.slice(-60) : [],
+    project: typeof project === 'string' && project ? project : null, extra,
     history: [], redo: new Map(), seq: 0, clients: new Set(), presence: new Map(), saveTimer: null,
   };
   docs.set(id, doc);
@@ -110,7 +119,8 @@ function writeNow(doc) {
   fs.renameSync(hfile + '.tmp', hfile);
   const file = path.join(DOCS, doc.id + '.json'), tmp = file + '.tmp';
   const { id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes } = doc;
-  fs.writeFileSync(tmp, JSON.stringify({ id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes }));
+  // no project is written as no field at all, so an Unsorted sprite's file looks as it did before projects
+  fs.writeFileSync(tmp, JSON.stringify({ ...doc.extra, id, name, width, height, palette, locked, layers, frames, version, updatedAt, refs, activity, grid, loop, notes, ...(doc.project ? { project: doc.project } : {}) }));
   fs.renameSync(tmp, file);
 }
 function loadAll() {
@@ -146,10 +156,29 @@ function loadAll() {
   }
 }
 function sizeArg() { return [Number(args.width || 32), Number(args.height || args.width || 32)]; }
-function docList() {
-  return [...docs.values()].sort((a, b) => a.name.localeCompare(b.name))
+// A sprite's project as listed: one that names a project no longer in the list counts as Unsorted.
+const projectOf = d => (d.project && projects.has(d.project) ? d.project : null);
+// filter: undefined for every sprite, null for Unsorted, else a project id
+function docList(filter) {
+  return [...docs.values()].filter(d => filter === undefined || projectOf(d) === filter).sort((a, b) => a.name.localeCompare(b.name))
     .map(d => ({ id: d.id, name: d.name, width: d.width, height: d.height, colours: d.palette.length,
-      layers: d.layers.filter(l => !l.draft).length, frames: d.frames.length, version: d.version, updatedAt: d.updatedAt }));
+      layers: d.layers.filter(l => !l.draft).length, frames: d.frames.length, version: d.version, updatedAt: d.updatedAt, project: projectOf(d) }));
+}
+// ?project=<id or name>, or unsorted; absent (or "all") lists everything
+function projectFilter(url) {
+  const q = url.searchParams.get('project');
+  return q === null || q === '' || q === 'all' ? undefined : projects.resolve(q);
+}
+function projectList() {
+  const count = (arr, id) => arr.filter(x => x === id).length;
+  const sp = [...docs.values()].map(projectOf), mp = maps.projectsOf();
+  return { projects: projects.all().map(p => ({ ...p, sprites: count(sp, p.id), maps: count(mp, p.id) })),
+    unsorted: { sprites: count(sp, null), maps: count(mp, null) }, total: { sprites: sp.length, maps: mp.length } };
+}
+function projectsChanged({ sprites = false, maps: mapsToo = false } = {}) {
+  broadcastAll('projects', projectList());
+  if (sprites) broadcastAll('docs', docList());
+  if (mapsToo) broadcastAll('maps', maps.list());
 }
 function getDoc(id) {
   const doc = docs.get(id);
@@ -913,17 +942,18 @@ function swapMap(doc, spec) {
   return out;
 }
 // A recoloured copy of a sprite: same pixels and frames (drafts left out), new palette colours.
-function variantOf(doc, name, map, author) {
+function variantOf(doc, name, map, author, projectRef) {
+  const project = projectRef === undefined ? projectOf(doc) : projects.resolve(projectRef);
   const nm = String(name || `${doc.name} variant`).trim().slice(0, 60) || `${doc.name} variant`;
   const layers = doc.layers.filter(l => !l.draft).map(l => ({ ...l }));
   const keep = new Set(layers.map(l => l.id));
   const frames = doc.frames.map(f => ({ ...f, cels: Object.fromEntries(Object.entries(f.cels).filter(([k]) => keep.has(k)).map(([k, c]) => [k, c.slice()])) }));
   const palette = doc.palette.slice();
   for (const [slot, hex] of map) palette[slot] = hex;
-  const copy = makeDoc({ id: slug(nm), name: nm, width: doc.width, height: doc.height, palette, locked: doc.locked, layers, frames, grid: doc.grid, refs: doc.refs.slice(), loop: doc.loop });
+  const copy = makeDoc({ id: slug(nm), name: nm, width: doc.width, height: doc.height, palette, locked: doc.locked, layers, frames, grid: doc.grid, refs: doc.refs.slice(), loop: doc.loop, project });
   record(copy, author, `made this as a recoloured copy of "${doc.name}"`);
-  save(copy); broadcastAll('docs', docList());
-  return { id: copy.id, name: copy.name, swapped: map.size, palette: copy.palette };
+  save(copy); broadcastAll('docs', docList()); if (project) broadcastAll('projects', projectList());
+  return { id: copy.id, name: copy.name, project, swapped: map.size, palette: copy.palette };
 }
 
 // ---------- activity (per sprite, kept with the sprite) ----------
@@ -1013,7 +1043,7 @@ function rowsOf(doc, slots) {
 }
 function state(doc) {
   const flat = composite(doc, doc.frames[0]), lp = exporter.loopOf(doc);
-  return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt,
+  return { id: doc.id, name: doc.name, width: doc.width, height: doc.height, version: doc.version, updatedAt: doc.updatedAt, project: projectOf(doc),
     palette: doc.palette, locked: doc.locked, grid: doc.grid, layers: doc.layers, refs: doc.refs, notes: notesOf(doc), ...lp,
     loopWarning: exporter.loopWarning(doc.name, lp.loop), // a mode against the animation rule (a walk that ping-pongs)
     frames: doc.frames.map(f => ({ ...f, ticks: exporter.ticksOf(f) })),
@@ -1338,12 +1368,12 @@ async function docRoute(req, res, url, doc, route) {
       return send(res, 200, { ok: true, width: w, height: h, version: doc.version });
     }
     if (route === 'palette') {
-      if (b.swap && b.swap.copy) return send(res, 200, { ok: true, ...variantOf(doc, typeof b.swap.copy === 'string' ? b.swap.copy : undefined, swapMap(doc, b.swap), author) });
+      if (b.swap && b.swap.copy) return send(res, 200, { ok: true, ...variantOf(doc, typeof b.swap.copy === 'string' ? b.swap.copy : undefined, swapMap(doc, b.swap), author, b.swap.project ?? b.project) });
       return send(res, 200, { ok: true, ...(await paletteOp(doc, { ...b, author })) });
     }
     if (route === 'variant') { // {name, map: {slot or "#hex": "#hex"}}: a recoloured copy (factions, biomes, equipment)
       if (!b.map || typeof b.map !== 'object' || !Object.keys(b.map).length) throw httpError(400, 'variant needs map: {slot or "#hex": "#newhex", ...}.');
-      return send(res, 200, { ok: true, ...variantOf(doc, b.name, swapMap(doc, { map: b.map }), author) });
+      return send(res, 200, { ok: true, ...variantOf(doc, b.name, swapMap(doc, { map: b.map }), author, b.project) });
     }
     if (route === 'settings') { // {grid: 0 | 2..256}: the sprite's tile size, shown on the canvas and in canvas.txt
       if (b.grid !== undefined) {
@@ -1407,7 +1437,10 @@ const SHORT = new Set(['notes', 'batch', 'godot.tres', 'preview.png', 'variant',
 const maps = require('./lib/maps').create({
   DATA, httpError, encodePng, send, readJson, readBody, authorOf, newId, sse, broadcastAll, allClients, rgbaFrame,
   getSprite: id => docs.get(id),
-  createSprite(src, author) { // a tileset made for an imported map
+  resolveProject: ref => projects.resolve(ref),
+  hasProject: id => projects.has(id),
+  projectsChanged: () => broadcastAll('projects', projectList()),
+  createSprite(src, author) { // a tileset made for an imported map (in the map's project)
     const doc = makeDoc({ ...src, id: slug(src.name) });
     record(doc, author, `made this as the tileset of an imported map`);
     save(doc); broadcastAll('docs', docList());
@@ -1432,7 +1465,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/AGENTS.md') return send(res, 200, fs.readFileSync(path.join(__dirname, 'AGENTS.md')), 'text/markdown; charset=utf-8');
 
     // project
-    if (p === '/api/docs' && req.method === 'GET') return send(res, 200, docList());
+    if (p === '/api/docs' && req.method === 'GET') return send(res, 200, docList(projectFilter(url)));
     if (p === '/api/docs' && req.method === 'POST') {
       const b = await readJson(req);
       const [dw, dh] = sizeArg();
@@ -1440,9 +1473,10 @@ const server = http.createServer(async (req, res) => {
       checkSize(w, h);
       const name = String(b.name || 'Untitled').trim().slice(0, 60) || 'Untitled';
       const palette = b.palette ? [...new Set(b.palette.map(color).filter(Boolean))].slice(0, MAX_COLOURS) : null;
-      const doc = makeDoc({ id: slug(b.id || name), name, width: w, height: h, palette });
-      save(doc); broadcastAll('docs', docList());
-      return send(res, 200, { ok: true, id: doc.id, name: doc.name, width: w, height: h });
+      const project = projects.resolve(b.project);
+      const doc = makeDoc({ id: slug(b.id || name), name, width: w, height: h, palette, project });
+      save(doc); broadcastAll('docs', docList()); if (project) broadcastAll('projects', projectList());
+      return send(res, 200, { ok: true, id: doc.id, name: doc.name, width: w, height: h, project });
     }
     if (p === '/api/docs/rename' && req.method === 'POST') {
       const b = await readJson(req), doc = getDoc(b.id);
@@ -1463,8 +1497,51 @@ const server = http.createServer(async (req, res) => {
       if (fs.existsSync(hfile)) fs.renameSync(hfile, path.join(DATA, 'trash', `${doc.id}-${stamp}.history.json`));
       docs.delete(doc.id);
       for (const c of doc.clients) sse(c, 'deleted', { id: doc.id, author: authorOf(b, req, url) });
-      broadcastAll('docs', docList());
+      broadcastAll('docs', docList()); broadcastAll('projects', projectList());
       return send(res, 200, { ok: true });
+    }
+
+    // projects: a list in data/projects.json; each sprite and map names its own (absent = Unsorted)
+    if (p === '/api/projects' && req.method === 'GET') return send(res, 200, projectList());
+    if (p === '/api/projects' && req.method === 'POST') {
+      const b = await readJson(req), pr = projects.add(b.name, b.id);
+      projectsChanged();
+      return send(res, 200, { ok: true, ...pr });
+    }
+    if (p === '/api/projects/rename' && req.method === 'POST') {
+      const b = await readJson(req), pr = projects.rename(projects.resolve(b.id) ?? b.id, b.name);
+      projectsChanged();
+      return send(res, 200, { ok: true, ...pr });
+    }
+    if (p === '/api/projects/reorder' && req.method === 'POST') {
+      const b = await readJson(req);
+      projects.reorder(b.ids ? b : { ...b, id: projects.resolve(b.id) ?? b.id });
+      projectsChanged();
+      return send(res, 200, { ok: true, ...projectList() });
+    }
+    if (p === '/api/projects/delete' && req.method === 'POST') {
+      // never deletes a sprite or map: each one in the project becomes Unsorted
+      const b = await readJson(req), id = projects.resolve(b.id);
+      if (!id) throw httpError(400, 'delete needs the id of a project.');
+      let sprites = 0;
+      for (const d of docs.values()) if (d.project === id) { d.project = null; save(d); sprites++; }
+      const mapsMoved = maps.clearProject(id);
+      const gone = projects.remove(id);
+      projectsChanged({ sprites: true, maps: true });
+      return send(res, 200, { ok: true, id: gone.id, name: gone.name, unsorted: { sprites, maps: mapsMoved } });
+    }
+    if (p === '/api/projects/move' && req.method === 'POST') {
+      // {project: id | name | null, sprites: [ids], maps: [ids]}: every id is checked before anything moves
+      const b = await readJson(req), project = projects.resolve(b.project);
+      const list = v => (v === undefined ? [] : Array.isArray(v) ? v : [v]).map(String);
+      const ids = [...list(b.sprites), ...list(b.ids), ...list(b.id)], mapIds = list(b.maps);
+      if (!ids.length && !mapIds.length) throw httpError(400, 'move needs sprites: [ids] and/or maps: [ids], and project (null for Unsorted).');
+      const sprites = [...new Set(ids)].map(getDoc);
+      maps.checkIds(mapIds);
+      for (const d of sprites) if (d.project !== project) { d.project = project; save(d); }
+      const movedMaps = maps.setProject(mapIds, project);
+      projectsChanged({ sprites: sprites.length > 0, maps: movedMaps > 0 || mapIds.length > 0 });
+      return send(res, 200, { ok: true, project, sprites: sprites.length, maps: movedMaps });
     }
 
     // import: PNG files become a sprite. POST /api/import?name=&fw=&fh= with the PNG as the body makes a
@@ -1482,7 +1559,8 @@ const server = http.createServer(async (req, res) => {
         if (img.width % fw || img.height % fh) throw httpError(400, `The image is ${img.width}×${img.height}, which does not divide into ${fw}×${fh} frames.`);
         checkSize(fw, fh);
         const name = String(url.searchParams.get('name') || 'Imported').trim().slice(0, 60) || 'Imported';
-        doc = makeDoc({ id: slug(name), name, width: fw, height: fh, palette: [] });
+        const project = projects.resolve(url.searchParams.get('project'));
+        doc = makeDoc({ id: slug(name), name, width: fw, height: fh, palette: [], project });
         doc.frames = [];
       } else {
         doc = getDoc(p.split('/')[3]); fw = doc.width; fh = doc.height;
@@ -1514,7 +1592,8 @@ const server = http.createServer(async (req, res) => {
       if (!doc.palette.length) doc.palette = DEFAULT_PALETTE.slice();
       record(doc, author, p === '/api/import' ? `imported ${doc.frames.length} frame${doc.frames.length === 1 ? '' : 's'} from a PNG` : 'imported a frame');
       structureChanged(doc, author, 'frames');
-      return send(res, 200, { ok: true, id: doc.id, name: doc.name, width: fw, height: fh, frames: doc.frames.length, added: added.length, colours: doc.palette.length, softPixels: soft });
+      if (p === '/api/import' && doc.project) broadcastAll('projects', projectList());
+      return send(res, 200, { ok: true, id: doc.id, name: doc.name, project: projectOf(doc), width: fw, height: fh, frames: doc.frames.length, added: added.length, colours: doc.palette.length, softPixels: soft });
     }
 
     if (req.method === 'GET' && p === '/api/godot-readme') return send(res, 200, exporter.GODOT_README, 'text/plain; charset=utf-8');
@@ -1591,6 +1670,7 @@ function shutdown(sig) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
+projects.load();
 loadAll();
 maps.loadAll();
 server.listen(PORT, HOST, () => {
