@@ -523,6 +523,10 @@
   const stampChar = m => (map.stamps.find(s => s.kind === m.kind && s.name === m.name) || {}).char;
   function renderLayers() {
     const ul = $('mLayerList'); if (!ul || !map) return;
+    // a rename in progress: a reset from someone else must not rebuild the row under the typing (nor
+    // let the old field's blur save half a name). Its layer gone: drop the rename.
+    if (renamingLayer && !map.layers.some(l => l.id === renamingLayer)) renamingLayer = null;
+    else if (renamingLayer && ul.querySelector('input.rn')) return;
     ul.innerHTML = '';
     for (const l of [...map.layers].reverse()) {
       const li = document.createElement('li');

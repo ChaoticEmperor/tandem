@@ -3818,19 +3818,34 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
     renderRefTools(); drawRef(); draw();
   }
   const saveCells = () => store.set('tandem.refcells', JSON.stringify(refCells));
-  // Crops used to live in this browser (refCells[name].crop). The first time a sprite loads here, an old
-  // crop for one of its references moves to the sprite on the server, unless it already has one there.
-  const migrated = new Set();
+  // Crops used to live in this browser, one per reference name for every sprite (refCells[name].crop).
+  // Once per load, each such crop moves to every sprite that has that reference attached and no crop of
+  // its own on the server. It leaves this browser only when every one of those saves succeeded; one whose
+  // image did not load, or that does not fit it, stays here to try again next time.
+  let migrating = false, migratedAll = false;
   async function migrateCrops() {
-    if (!doc || !libLoaded || migrated.has(doc.id)) return;
-    migrated.add(doc.id);
-    let changed = false;
-    for (const r of refs()) {
-      const old = refCells[r.name] && refCells[r.name].crop; if (!old) continue;
-      if (!(doc.refCrops || {})[r.name] && r.img && old.x + old.w <= r.img.width && old.y + old.h <= r.img.height) await api('refs', { crop: { name: r.name, ...old } });
-      delete refCells[r.name].crop; changed = true;
-    }
-    if (changed) saveCells();
+    if (migrating || migratedAll || !libLoaded || !docs.length) return;
+    const names = Object.keys(refCells).filter(n => refCells[n] && refCells[n].crop);
+    if (!names.length) { migratedAll = true; return; }
+    migrating = true;
+    try {
+      const of = new Map();
+      for (const d of docs) { const j = await fetch(`/api/d/${encodeURIComponent(d.id)}/refs`).then(r => (r.ok ? r.json() : null)).catch(() => null); if (j) of.set(d.id, j); else return; }
+      let changed = false;
+      for (const name of names) {
+        const old = refCells[name].crop, r = library.find(x => x.name === name);
+        if (!r || !r.img || !(old.x >= 0 && old.y >= 0 && old.x + old.w <= r.img.width && old.y + old.h <= r.img.height)) continue;
+        let ok = true;
+        for (const [id, j] of of) {
+          if (!(j.refs || []).includes(name) || (j.refCrops || {})[name]) continue;
+          const res = await post(`/api/d/${encodeURIComponent(id)}/refs`, { crop: { name, x: old.x, y: old.y, w: old.w, h: old.h } });
+          if (!res) ok = false;
+        }
+        if (ok) { delete refCells[name].crop; changed = true; }
+      }
+      if (changed) saveCells();
+      migratedAll = !Object.values(refCells).some(c => c && c.crop);
+    } finally { migrating = false; }
   }
   const measureOnly = r => !!(r && (r.measureOnly ?? r.meta?.measureOnly));
   const MEASURE_WHY = 'Measure only: this reference’s licence allows measuring and comparing, not tracing, onion-skinning or copying.';
@@ -4231,13 +4246,20 @@ dialog .field + .hint, dialog .row + .hint { margin-top: 8px; }
       }, delay);
     };
     const hide = () => { clearTimeout(t); tip.classList.remove('on'); clearTimeout(cool); cool = setTimeout(() => { warm = false; }, 500); };
-    for (const b of document.querySelectorAll('.rail .tool, .rail .rail-btn')) {
-      b.addEventListener('pointerenter', () => { clearTimeout(cool); show(b, warm ? 0 : 350); });
-      b.addEventListener('pointerleave', hide);
-      b.addEventListener('focus', () => { if (b.matches(':focus-visible')) show(b, 0); });
-      b.addEventListener('blur', hide);
-    }
-    document.querySelector('.rail').addEventListener('scroll', hide, { passive: true });
+    // Delegated, so a rail built later (the tile map's, in maps.js) gets its tooltips too: binding each
+    // button at load left every map tool without one.
+    const RAIL_BTN = '.rail .tool, .rail .rail-btn';
+    let over = null;
+    document.addEventListener('pointerover', e => {
+      const b = e.target.closest && e.target.closest(RAIL_BTN);
+      if (b === over) return;
+      if (over && !b) hide();
+      over = b; if (b) { clearTimeout(cool); show(b, warm ? 0 : 350); }
+    });
+    document.addEventListener('pointerout', e => { if (over && !(e.relatedTarget && over.contains(e.relatedTarget))) { over = null; hide(); } });
+    document.addEventListener('focusin', e => { const b = e.target.closest && e.target.closest(RAIL_BTN); if (b && b.matches(':focus-visible')) show(b, 0); });
+    document.addEventListener('focusout', e => { if (e.target.closest && e.target.closest(RAIL_BTN)) hide(); });
+    document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('rail')) hide(); }, { capture: true, passive: true });
   }
   function gridLinesTileOnly(s) {
     const t = tile(); ctx.strokeStyle = 'rgba(22,34,30,.55)'; ctx.lineWidth = 1.5; ctx.beginPath();

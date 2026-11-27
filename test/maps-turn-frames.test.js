@@ -177,3 +177,96 @@ test('a map follows its tileset\'s frames when they move, and an undone delete b
   assert.deepEqual(await Promise.all([0, 1, 2, 3].map(x => cellOf(M, 'floor', x, 0))), [0, 1, 2 | (5 << 24), 3]);
   assert.deepEqual((await get(`/api/tilesets/${ts}`)).tiles.map(t => t.name), ['zero', 'one', 'two', 'three']);
 });
+
+test('map undo and redo never write a deleted frame\'s tile: the cell waits for the frame instead', async () => {
+  const { ts, M } = await newMap(4, 4);
+  // undo onto a deleted frame: (1,1) was tile 3, then painted 1; frame 3 is deleted; map undo
+  await post(M('cells'), { layer: 'floor', cells: [[1, 1, 3]] });
+  await post(M('cells'), { layer: 'floor', cells: [[1, 1, 1]] });
+  // redo onto a deleted frame: an empty walls cell painted 3, undone
+  await post(M('cells'), { layer: 'walls', cells: [[2, 2, 3]] }, 'bob');
+  await post(M('undo'), {}, 'bob');
+  assert.equal(await cellOf(M, 'walls', 2, 2), -1);
+  // an undo whose own tile is on the deleted frame: (3,3) painted 3 on empty
+  await post(M('cells'), { layer: 'floor', cells: [[3, 3, 3]] }, 'cy');
+  await post(`/api/d/${ts}/frames`, { remove: 3 }, 'eve');
+  assert.equal(await cellOf(M, 'floor', 3, 3), -1, 'its frame is gone');
+  const u = await post(M('undo'), {});
+  assert.equal(u.body.undid, 'cells');
+  assert.equal(await cellOf(M, 'floor', 1, 1), -1, 'empty, not tile 0');
+  await post(M('redo'), {}, 'bob');
+  assert.equal(await cellOf(M, 'walls', 2, 2), -1, 'empty, not tile 0');
+  await post(M('undo'), {}, 'cy'); // takes (3,3) back to empty: it no longer waits for the frame
+  // the frame comes back: the cells that wait for it return, (3,3) stays empty
+  await post(`/api/d/${ts}/undo`, {}, 'eve');
+  assert.equal(await cellOf(M, 'floor', 1, 1), 3, 'undo left it waiting for tile 3');
+  assert.equal(await cellOf(M, 'walls', 2, 2), 3, 'redo left it waiting for tile 3');
+  assert.equal(await cellOf(M, 'floor', 3, 3), -1);
+  // nothing outside 0..count-1 or an object reached the chunks
+  const j = await get(M('chunks'));
+  for (const c of j.chunks) for (const r of Object.values(c.layers)) for (let k = 0; k < r.length; k += 2) assert.ok(Number.isInteger(r[k]) && (r[k] === -1 || (r[k] & 0xffffff) < 4));
+});
+
+test('rows over a turned tile with its own character keeps the turn', async () => {
+  const { M } = await newMap(3, 1);
+  await post(M('cells'), { layer: 'floor', cells: [[0, 0, 1, 'r90'], [1, 0, 2, 'h']] });
+  const r = await post(M('rows'), { layer: 'floor', rows: ['#3'] }); // # is tile 1 (same), 3 replaces tile 2
+  assert.equal(r.body.changed, 1);
+  assert.equal(await cellOf(M, 'floor', 0, 0), 1 | (5 << 24), 'still turned');
+  assert.equal(await cellOf(M, 'floor', 1, 0), 3, 'a new tile is painted plain');
+  await post(M('rows'), { layer: 'auto', rows: ['#'] });
+  assert.equal(XF(await cellOf(M, 'walls', 0, 0)), 0, 'auto moves it to walls: a different layer, painted plain');
+});
+
+test('cells waiting for a deleted frame are dropped once no undo can bring the frame back', async () => {
+  const { id, ts, M } = await newMap(2, 1);
+  await post(M('cells'), { layer: 'floor', cells: [[0, 0, 3], [1, 0, 0]] });
+  await post(`/api/d/${ts}/frames`, { remove: 3 }, 'eve');
+  await get(M('map')); await new Promise(r => setTimeout(r, 450));
+  const file = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'maps', id + '.json'), 'utf8'));
+  assert.equal(Object.values(file().orphans || {}).flat().length, 1, 'one cell waits');
+  // 500 later edits push the frame's removal out of eve's undo history (HISTORY = 500)
+  for (let i = 0; i < 500; i++) await post(`/api/d/${ts}/pixels`, { pixels: [[0, 0, i % 2 ? 1 : 2]] }, 'eve');
+  await get(M('map')); await new Promise(r => setTimeout(r, 450));
+  assert.equal(file().orphans, undefined, 'nothing waits for a frame that cannot come back');
+});
+
+test('a redone frame delete and a redone frame add still bring their cells back', async () => {
+  // delete, undo, redo, undo: the cells return each time the frame does
+  const { ts, M } = await newMap(4, 2);
+  await post(M('rect'), { layer: 'walls', x: 0, y: 0, w: 4, h: 1, tile: 3 });
+  const walls = async () => Promise.all([0, 1, 2, 3].map(x => cellOf(M, 'walls', x, 0)));
+  await post(`/api/d/${ts}/frames`, { remove: 3 }, 'eve');
+  assert.deepEqual(await walls(), [-1, -1, -1, -1]);
+  await post(`/api/d/${ts}/undo`, {}, 'eve');
+  assert.deepEqual(await walls(), [3, 3, 3, 3]);
+  await post(`/api/d/${ts}/redo`, {}, 'eve');
+  await new Promise(r => setTimeout(r, 50)); // let the deferred prune run: it must keep them
+  assert.deepEqual(await walls(), [-1, -1, -1, -1]);
+  await post(`/api/d/${ts}/undo`, {}, 'eve');
+  assert.deepEqual(await walls(), [3, 3, 3, 3], 'back after the redo too');
+  // add a frame, paint its tile, undo the add, redo it: the cell returns
+  await post(`/api/d/${ts}/frames`, { add: {} }, 'eve');
+  await post(M('cells'), { layer: 'walls', cells: [[0, 1, 4]] });
+  assert.equal(await cellOf(M, 'walls', 0, 1), 4);
+  await post(`/api/d/${ts}/undo`, {}, 'eve');
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(await cellOf(M, 'walls', 0, 1), -1);
+  await post(`/api/d/${ts}/redo`, {}, 'eve');
+  assert.equal(await cellOf(M, 'walls', 0, 1), 4, 'the added frame is back, and its cell with it');
+});
+
+test('deleting a frame used in 160,000 cells takes well under a second', async () => {
+  const { ts, M } = await newMap(400, 400);
+  await post(M('rect'), { layer: 'floor', x: 0, y: 0, w: 400, h: 400, tile: 3 });
+  const t0 = Date.now();
+  const r = await post(`/api/d/${ts}/frames`, { remove: 3 }, 'eve');
+  const ms = Date.now() - t0;
+  assert.equal(r.status, 200);
+  assert.equal(await cellOf(M, 'floor', 399, 399), -1);
+  assert.ok(ms < 1000, `took ${ms} ms`);
+  const t1 = Date.now();
+  await post(`/api/d/${ts}/undo`, {}, 'eve');
+  assert.ok(Date.now() - t1 < 1000, `undo took ${Date.now() - t1} ms`);
+  assert.equal(await cellOf(M, 'floor', 399, 399), 3);
+});
