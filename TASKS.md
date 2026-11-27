@@ -59,6 +59,13 @@ pixel-art tooling, and the 2026-11-26 sprite test against a studio's top-down sp
 - [x] Access token for LAN sharing (this machine always allowed); launchd service scripts
 - [x] Projects that group sprites and maps (data/projects.json, a `project` field per file, absent = Unsorted): switcher, manage and move dialogs in the page, `/api/projects`, `tandem projects` / `tandem project`, `tandem_projects`; deleting a project never deletes a sprite
 - [x] Large maps in chunks and tile maps (touch support dropped: not needed)
+- [x] Reference crop saved on the sprite (`refCrops`, live to every browser and agent; compare and diff use it), not per browser
+- [x] Tile maps: flip and rotate a placed tile per cell (Z, Shift+Z, X, Y; `turn`, `transform`), in the PNG and the Godot scene; REDLINE text unchanged
+- [x] Tile maps: switch a map's tileset from the page; rename a layer inline (F2 or double-click), not a prompt
+- [x] Tile maps follow the tileset's frames by id when frames move, are added or deleted (an undone delete brings the cells back)
+- [x] Mirror drawing keys: X left-right, Y top-bottom (both: four ways), shown in the tooltips
+- [x] Tool options wrap onto a second row when the stage is narrow (1000 px), instead of scrolling out of sight
+- [x] Preview panel rings the pinned notes on the frame ("Pinned notes" toggle)
 
 ## From the 2026-11-26 study agents (reference and compare)
 - [x] `compare?cell=WxH&index=` so a frame is measured against its cell of a reference sheet, not the whole sheet
