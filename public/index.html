@@ -406,9 +406,11 @@ code { overflow-wrap: anywhere; font-size: 12px; background: var(--paper-2); pad
 .preview[data-bg="grey"] { background: #808080; }
 .preview[data-bg="brown"] { background: #5b4a3a; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; }
-.chip.bgc { display: inline-flex; align-items: center; gap: 5px; }
-.chip.bgc i { width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.3); }
-.chip.bgc[aria-pressed="true"] i { box-shadow: 0 0 0 1px rgba(255,255,255,.55); }
+/* backdrops: four colour squares in one row, named in their titles */
+.bg-row { align-items: center; }
+.chip.bgc { display: inline-grid; place-items: center; width: 28px; padding: 0; }
+.chip.bgc i { width: 16px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.3); }
+.chip.bgc[aria-pressed="true"] { background: #fff; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .preview figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .preview canvas { image-rendering: pixelated; display: block; }
 .preview figcaption { font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -958,12 +960,14 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
         <div class="preview" id="preview">
           <figure><canvas id="pv1" role="img" aria-label="Preview at real size"></canvas><figcaption>1×</figcaption></figure>
           <figure><canvas id="pv2" role="img" aria-label="Preview at double size"></canvas><figcaption>2×</figcaption></figure>
+          <figure id="pvBigFig" hidden><canvas id="pvBig" role="img" aria-label="Preview, enlarged"></canvas><figcaption id="pvBigCap"></figcaption></figure>
         </div>
-        <div class="chips" role="group" aria-label="Backdrop, for the preview and the canvas" id="bgChips">
-          <button class="chip bgc" data-bg="checker" aria-pressed="true" title="Checkerboard: shows what is transparent (K cycles)"><i style="background:repeating-conic-gradient(#c9d0c8 0 25%,#fff 0 50%) 0 0/6px 6px"></i>Checker</button>
-          <button class="chip bgc" data-bg="grey" aria-pressed="false" title="Neutral grey #808080: catches contrast drops (K cycles)"><i style="background:#808080"></i>Grey</button>
-          <button class="chip bgc" data-bg="brown" aria-pressed="false" title="Muddy brown #5b4a3a, like a game floor (K cycles)"><i style="background:#5b4a3a"></i>Brown</button>
-          <button class="chip bgc" data-bg="dark" aria-pressed="false" title="Dark #1b2420 (K cycles)"><i style="background:#1b2420"></i>Dark</button>
+        <div class="chips bg-row" role="group" aria-label="Backdrop, for the preview and the canvas" id="bgChips">
+          <span class="ck-lab" aria-hidden="true">Backdrop</span>
+          <button class="chip bgc" data-bg="checker" aria-pressed="true" title="Checkerboard: shows what is transparent (K cycles)" aria-label="Backdrop: checker"><i style="background:repeating-conic-gradient(#c9d0c8 0 25%,#fff 0 50%) 0 0/6px 6px"></i></button>
+          <button class="chip bgc" data-bg="grey" aria-pressed="false" title="Neutral grey #808080: catches contrast drops (K cycles)" aria-label="Backdrop: grey"><i style="background:#808080"></i></button>
+          <button class="chip bgc" data-bg="brown" aria-pressed="false" title="Muddy brown #5b4a3a, like a game floor (K cycles)" aria-label="Backdrop: brown"><i style="background:#5b4a3a"></i></button>
+          <button class="chip bgc" data-bg="dark" aria-pressed="false" title="Dark #1b2420 (K cycles)" aria-label="Backdrop: dark"><i style="background:#1b2420"></i></button>
         </div>
       </div>
     </details>
@@ -2255,7 +2259,10 @@ dialog .presets { display: flex; gap: 4px; flex-wrap: wrap; }
     }
     g.putImageData(img, 0, 0);
     const n = pvMode === 'tile' ? 3 : 1, ox = pvOffset ? Math.floor(W / 2) : 0, oy = pvOffset ? Math.floor(H / 2) : 0;
-    for (const [id, k] of [['pv1', 1], ['pv2', 2]]) {
+    // a third, larger figure fills the room a small sprite leaves in the box (3× or 4×)
+    const room = $('preview').clientWidth - 24 - W * n * 3 - 24, big = Math.min(4, Math.floor(room / (W * n)));
+    $('pvBigFig').hidden = big <= 2; $('pvBigCap').textContent = `${big}×`;
+    for (const [id, k] of [['pv1', 1], ['pv2', 2], ...(big > 2 ? [['pvBig', big]] : [])]) {
       const c = $(id), dpr = window.devicePixelRatio || 1, cw = W * n * k, ch = H * n * k;
       c.width = cw * dpr; c.height = ch * dpr; c.style.width = cw + 'px'; c.style.height = ch + 'px';
       const x = c.getContext('2d'); x.setTransform(dpr * k, 0, 0, dpr * k, 0, 0); x.imageSmoothingEnabled = false;
